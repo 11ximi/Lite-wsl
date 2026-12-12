@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/app"
@@ -348,6 +347,6 @@ func mainWindowOptions(a *app.App) mygo.WindowOptions {
 		Height:         800,
 		MinWidth:       760,
 		MinHeight:      520,
-		Content:        ui.View(a.View),
+		Content:        mainContent(a),
 	}
 }

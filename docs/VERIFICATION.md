@@ -110,9 +110,48 @@
 - `TestHairlinesSurviveFractionalScaling` 在 1×/1.25×/1.5×/2× 下断言面板 1 DIP 边框仍有可见像素，避免分数缩放取整后边框消失。
 - `TestPressScaleHonorsReducedMotion` 断言 `ReduceMotion` 开启时不出现 0.97 按压缩放、关闭时正常缩放并回弹；`TestMeterReducedMotionJumpsToMeasuredValue` 断言减弱动效下进度条直接跳到实测值；`TestHoverEntersImmediatelyAndLeavesWithFade` 断言悬停移入 0 ms、移出为渐隐而不是跳变。
 
+### 真实 Windows 端到端安装（发布后补测）
+
+在授权下用 `dist/mirrorverify`（临时程序，走同一 `mirror.Install` + `wsl.Client.Import`）对真实 WSL 执行一次完整镜像安装：
+
+| 项 | 结果 |
+| --- | --- |
+| 下载 | 356,739,129 字节，SHA-256 与固定值一致后才进入导入 |
+| 导入 | `wsl --import` 用时 11.8 秒，注册为 WSL 2 |
+| 发行版内容 | `wsl -d … --exec sh -c 'cat /etc/os-release'` 返回 `Ubuntu 24.04 LTS` |
+| 磁盘 | `ext4.vhdx` 1,321,205,760 字节 |
+| 清理 | `wsl --unregister` 后发行版列表只剩用户原有的 `archlinux`，测试目录已删除 |
+
+原始输出：`dist/mirror-verify.log`。仍未覆盖：导入过程中取消、导入失败重试路径（只有模拟后端与单元测试证据）。
+
+### 帧节奏（真实窗口）
+
+`-tags frame_probe` 构建（`content_probe.go` + `frame_probe.go`，默认构建不包含）在真实窗口连续请求 300 帧并记录帧间隔，三次运行：
+
+| 运行 | p50 帧间隔 | p95 帧间隔 | 平均 |
+| --- | --- | --- | --- |
+| 1 | 18.00 ms | 20.79 ms | 52.2 fps |
+| 2 | 18.22 ms | 21.76 ms | 51.0 fps |
+| 3 | 19.23 ms | 22.73 ms | 约 51 fps |
+
+首帧含窗口初始化（263–483 ms）已排除在 p50/p95 之外。原始输出：`dist/frame-probe-foreground.json`。
+
+同一台机器的 Windows「动画效果 / client area animation」为关闭（`SPI_GETCLIENTAREAANIMATION = 0`，探针 `reduce_motion: true`），所以实际运行走的是减弱动效路径；这也意味着该机器上不会看到过渡动画，是系统设置而非应用缺陷。
+
+### 真实窗口的无障碍与毛玻璃
+
+- 用 UI Automation 枚举真实窗口，得到 70 个元素，按钮暴露 `InvokePattern`、列表项暴露 `ScrollItemPattern`、搜索框暴露 `Value/TextPattern`；`设置`、`刷新`、`终端 archlinux` 等名称可被读屏获取。
+- 通过 UIA `Invoke` 命中「设置」按钮打开设置面板并 `PrintWindow` 截图（`dist/win-settings-modal-100.png`）：设置分类、语言切换、开关、底部 `版本 0.2.0 · settings.json` 均在真实 DirectWrite 渲染下正常，模态外内容可见被压暗的玻璃层。
+- 未能从截图判断：焦点环顺序、屏幕阅读器朗读顺序、真实 GPU 合成下的模糊半径观感。
+
+### 覆盖安装与真实数据启动
+
+- 结束正在运行的 v0.1.0（PID 12276）后，用 `LiteWSL-Setup-0.2.0.exe /S /D=D:\YiXiMi` 覆盖安装，退出码 0。
+- 安装后的 `D:\YiXiMi\lite-wsl.exe` 与候选构建 SHA-256 完全一致（`f535fa3f…325b`）。
+- 以默认数据目录启动真实应用并截图（`dist/win-installed-realdata.png`）：识别到用户真实发行版 `archlinux`、WSL 3.0.5.0，内存 1.6 GiB、磁盘 19G/1007G、负载 0.54 均来自真实采样。
+
 ### 仍未验证
 
-- 未在本机执行真实镜像 `wsl --import`（会创建新发行版）；导入成功/失败/取消三种路径只有模拟后端与单元测试证据。
-- 本机单显示器 96 DPI，未做物理 125%/150% 缩放切换与跨显示器拖拽验收；`WM_DPICHANGED` 由 MyGo `v0.9.2`（`internal/windows/window.go:609`）处理，本仓库未修改该路径。
-- 毛玻璃合成、GPU 呈现帧率、托盘与放置/缩放的人工观感仍未测量。
-- 安装包覆盖安装需用户先从托盘退出旧版；本轮安装包构建走 `LITE_WSL_INSTALL=0`，未替换正在运行的旧版本。
+- 本机单显示器 96 DPI，无法做物理 125%/150% 切换与跨显示器拖拽。已确认的事实：MyGo 以 `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` 运行（`mygo/internal/windows/app.go:153`），布局按 DIP 计算；渲染在 1.25×/1.5×/2× 下已用真实 `App.View` 导出并断言发丝线不消失。`WM_DPICHANGED` 处理属 MyGo `internal/windows/window.go:609`，本仓库未修改该路径。
+- 托盘交互、窗口快捷键（Alt-Tab/贴靠）的人工观感未验收。
+- 模糊除截图观感外没有量化指标。
