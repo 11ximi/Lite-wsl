@@ -3,11 +3,11 @@
 基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面。
 界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。
 
-## 下载 v0.2.1
+## 下载 v0.2.2
 
-从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.1) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
+从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.2) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
 
-安装包默认安装到 `D:\YiXiMi`，也可在安装向导中选择其他目录。升级前请从托盘退出旧版。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.1 发行说明](docs/releases/v0.2.1.md)。
+安装包默认安装到 `D:\YiXiMi`，也可在安装向导中选择其他目录。升级前请从托盘退出旧版。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.2 发行说明](docs/releases/v0.2.2.md)。
 
 ## 功能
 

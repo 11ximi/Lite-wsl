@@ -75,7 +75,7 @@ func request(ctx context.Context, client *http.Client, source Source, sample int
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "LiteWSL/0.2.1")
+	req.Header.Set("User-Agent", "LiteWSL/0.2.2")
 	req.Header.Set("Accept-Encoding", "identity")
 	if sample > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", sample-1))
