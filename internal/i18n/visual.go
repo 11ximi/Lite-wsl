@@ -73,7 +73,7 @@ func init() {
 		"settings.noMatch":    {"没有匹配的设置项", "No matching settings"},
 		"settings.catGeneral": {"常规", "General"},
 		"settings.catTools":   {"外部工具", "Tools"},
-		"settings.versionTag": {"版本 0.2.0 · settings.json", "v0.2.0 · settings.json"},
+		"settings.versionTag": {"版本 0.2.1 · settings.json", "v0.2.1 · settings.json"},
 		"status.shortcuts":    {"F5 刷新 · Ctrl+, 设置", "F5 Refresh · Ctrl+, Settings"},
 	}
 	for k, v := range entries {

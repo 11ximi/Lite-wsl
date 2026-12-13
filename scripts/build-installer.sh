@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 # 生成 Windows 安装包并静默升级 D:/YiXiMi/lite-wsl.exe。
 # 可用环境变量覆盖：LITE_WSL_INSTALL_DIR（安装包与程序目录）、ISCC。
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.2.0}"
+version="${version:-0.2.1}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/YiXiMi}"
 
 iscc="${ISCC:-}"

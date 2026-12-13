@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.1
+
+- 程序、安装器与快捷方式改用 Lite 系列图标。提供 Windows ARM64 交叉编译包，未经 ARM64 实机测试。详见[发行说明](docs/releases/v0.2.1.md)。
+
 ## v0.2.0
 
 镜像源安装与动效/缩放松紧，详细范围、验证分层及限制见 [发行说明](docs/releases/v0.2.0.md)。
