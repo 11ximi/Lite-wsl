@@ -1,0 +1,166 @@
+package app
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/tasks"
+	"lite-wsl/internal/theme"
+	"lite-wsl/internal/wsl"
+)
+
+func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
+	a := previewApp(t)
+	a.SetAccentColor("#2db7a3")
+	if a.Settings.AccentColor != "#2DB7A3" || a.AccentDraft != "#2DB7A3" {
+		t.Fatalf("accent normalize failed: %+v draft=%q", a.Settings, a.AccentDraft)
+	}
+	a.SetFontFamily("Microsoft YaHei UI")
+	if a.Settings.FontFamily != "Microsoft YaHei UI" || a.FontDraft != "Microsoft YaHei UI" {
+		t.Fatalf("font not stored: %q", a.Settings.FontFamily)
+	}
+	v, err := a.Store.Load()
+	if err != nil || v.AccentColor != "#2DB7A3" || v.FontFamily != "Microsoft YaHei UI" {
+		t.Fatalf("custom appearance not persisted: %+v %v", v, err)
+	}
+	var accent ui.Color
+	var font string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		a.configureDesign(c)
+		accent = design(c).Accent
+		font = c.Theme().Font
+	}, 100, 60, ui.TesterOptions{})
+	tt.Frame()
+	if accent != ui.Hex("#2DB7A3") {
+		t.Fatalf("custom accent not resolved into design tokens: %+v", accent)
+	}
+	if !strings.HasPrefix(font, "Microsoft YaHei UI, ") || !strings.Contains(font, "Segoe UI") {
+		t.Fatalf("custom font stack invalid: %q", font)
+	}
+	// Invalid input must be rejected without corrupting the applied value.
+	a.SetAccentColor("bad")
+	if a.SettingsErr == "" || a.Settings.AccentColor != "#2DB7A3" {
+		t.Fatalf("invalid accent accepted: err=%q accent=%q", a.SettingsErr, a.Settings.AccentColor)
+	}
+	a.SetFontFamily("Bad,Font")
+	if a.SettingsErr == "" || a.Settings.FontFamily != "Microsoft YaHei UI" {
+		t.Fatalf("invalid font accepted: err=%q font=%q", a.SettingsErr, a.Settings.FontFamily)
+	}
+	a.SetAccentColor("")
+	a.SetFontFamily("")
+	if a.Settings.AccentColor != "" || a.Settings.FontFamily != "" || a.currentUIFont() != uiFont {
+		t.Fatalf("reset failed: accent=%q font=%q", a.Settings.AccentColor, a.Settings.FontFamily)
+	}
+}
+
+func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
+	a := previewApp(t)
+	a.Settings.Theme = "opaque-glass"
+	a.ThemeIdx = themeIndex("opaque-glass")
+	var shell, pane, modal, side ui.Color
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		a.configureDesign(c)
+		d := design(c)
+		shell = shellChrome(c, d)
+		pane = workspacePaneBg(c, d)
+		modal = modalGlassBg(d)
+		side = modalSidebarBg(d)
+	}, 100, 60, ui.TesterOptions{})
+	tt.SetVibrancy(true)
+	tt.Frame()
+	th, _ := theme.Lookup("opaque-glass")
+	if shell != ui.Hex(th.Sidebar) || pane != ui.Hex(th.Page) || modal.A != 255 || side.A != 255 || shell.A != 255 {
+		t.Fatalf("opaque glass allowed translucency: shell=%+v pane=%+v modal=%+v side=%+v", shell, pane, modal, side)
+	}
+}
+
+func TestAppearanceUIHasExtraThemesAccentAndFont(t *testing.T) {
+	a := previewApp(t)
+	a.Page = "settings"
+	a.SettingsTab = 2
+	tt := ui.NewTester(a.View, 1400, 1200)
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	for _, want := range []string{"Opaque Glass", "Catppuccin Latte", "Everforest Dark", "强调色", "界面字体"} {
+		if !tt.HasText(want) {
+			t.Fatalf("appearance UI missing %q", want)
+		}
+	}
+	btn, ok := tt.AccessByRole(ui.RoleButton, a.t("settings.accentPreset", "#2DB7A3"))
+	if !ok {
+		t.Fatal("accent preset button missing")
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.Frame()
+	if a.Settings.AccentColor != "#2DB7A3" || a.AccentDraft != "#2DB7A3" {
+		t.Fatalf("accent preset did not apply: %q draft=%q", a.Settings.AccentColor, a.AccentDraft)
+	}
+}
+
+func TestWSLUpdateActionSubmitsLongTask(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	a.Page = "settings"
+	a.SettingsQuery = "升级"
+	tt := ui.NewTester(a.View, 1220, 900)
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	click(t, tt, a.t("wslUpdate.action"))
+	waitTask(t, a, tasks.Succeeded)
+	calls := fb.callsOf("updatewsl")
+	if len(calls) != 1 {
+		t.Fatalf("WSL update backend call count=%d calls=%+v", len(calls), calls)
+	}
+}
+
+func TestCustomizationPreviews(t *testing.T) {
+	dir := os.Getenv("LITE_WSL_PREVIEW_DIR")
+	if dir == "" {
+		t.Skip("set LITE_WSL_PREVIEW_DIR to export previews")
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	render := func(name string, a *App, w, h int, dark bool) {
+		tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
+		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+		tt.Frame()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dark := range []bool{false, true} {
+		suffix := map[bool]string{false: "light", true: "dark"}[dark]
+		a := previewApp(t)
+		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetAccentColor("#2DB7A3")
+		a.OpenSettings()
+		a.SettingsTab = 2
+		render("appearance-v03-"+suffix, a, 1220, 900, dark)
+
+		a = previewApp(t)
+		a.SetThemeID("opaque-glass")
+		a.OpenSettings()
+		a.SettingsTab = 0
+		a.SettingsQuery = "升级"
+		render("wsl-update-v03-"+suffix, a, 1220, 800, true)
+
+		a = previewApp(t)
+		a.SetThemeID("opaque-glass")
+		a.Select("Ubuntu")
+		a.DetailOpen = true
+		render("opaque-glass-home-"+suffix, a, 1220, 800, true)
+	}
+}

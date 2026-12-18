@@ -140,6 +140,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 	a, store := newTestApp(t, fb)
 	updates := &fakeUpdates{automatic: true}
 	a.Updates = updates
+	a.SettingsQuery = "更新"
 	a.OpenSettings()
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
@@ -235,6 +236,7 @@ func TestWaitingAutomaticUpdateOffersImmediateSilentInstall(t *testing.T) {
 	a, _ := newTestApp(t, fb)
 	updates := &fakeUpdates{automatic: true, autoInstall: true}
 	a.Updates = updates
+	a.SettingsQuery = "更新"
 	a.OpenSettings()
 	a.Update = UpdateInfo{Available: true, Version: "0.2.4", Kind: "waiting", Auto: true, Stage: "当前有任务运行，完成后将自动安装并重启。"}
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})

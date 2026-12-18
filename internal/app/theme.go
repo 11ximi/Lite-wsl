@@ -1,20 +1,26 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/settings"
 	"lite-wsl/internal/theme"
 )
 
 // themeOption 是设置页的一个主题条目：内置模式或经典主题。
 type themeOption struct{ ID, Name string }
 
-// themeOptions 固定顺序：跟随系统、浅色、深色，然后是 6 套经典主题。
+// themeOptions 固定顺序：跟随系统、浅色、深色、6 套经典主题和额外主题。
 func themeOptions() []themeOption {
 	opts := []themeOption{{"system", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}}
 	for _, id := range theme.Classic {
 		if t, ok := theme.Lookup(id); ok {
 			opts = append(opts, themeOption{ID: t.ID, Name: t.Name})
 		}
+	}
+	for _, t := range theme.Extra {
+		opts = append(opts, themeOption{ID: t.ID, Name: t.Name})
 	}
 	return opts
 }
@@ -38,7 +44,20 @@ func (a *App) systemDark(c *ui.Context) bool {
 
 // currentTheme 解析当前主题；system 跟随系统，经典主题固定外观。
 func (a *App) currentTheme(c *ui.Context) theme.Theme {
-	return theme.Resolve(a.Settings.Theme, a.systemDark(c))
+	t := theme.Resolve(a.Settings.Theme, a.systemDark(c))
+	if accent := theme.NormalizeAccent(a.Settings.AccentColor); accent != "" {
+		t.Accent = accent
+	}
+	return t
+}
+
+// currentUIFont 返回界面字体栈；自定义字体作为首选，并始终保留内置回退栈。
+func (a *App) currentUIFont() string {
+	custom := strings.TrimSpace(a.Settings.FontFamily)
+	if custom == "" {
+		return uiFont
+	}
+	return custom + ", " + uiFont
 }
 
 // ApplyTheme 通过注入的函数应用主题，避免测试环境触碰桌面 API。
@@ -71,6 +90,39 @@ func (a *App) SetThemeID(id string) {
 }
 
 // persistTheme 在切换后立即写入设置；失败时保留内存选择并提示。
+// SetAccentColor 校验并立即应用自定义强调色；空字符串恢复主题默认强调色。
+func (a *App) SetAccentColor(value string) {
+	value = strings.TrimSpace(value)
+	if value != "" {
+		if !theme.ValidAccent(value) {
+			a.SettingsErr = a.t("settings.accentInvalid")
+			return
+		}
+		value = theme.NormalizeAccent(value)
+	}
+	a.Settings.AccentColor = value
+	a.AccentDraft = value
+	a.persistTheme()
+	if a.SettingsErr == "" {
+		a.ApplyTheme()
+	}
+}
+
+// SetFontFamily 校验并立即应用自定义界面字体；空字符串恢复内置字体栈。
+func (a *App) SetFontFamily(value string) {
+	value = strings.TrimSpace(value)
+	if !settings.ValidFontFamily(value) {
+		a.SettingsErr = a.t("settings.fontInvalid")
+		return
+	}
+	a.Settings.FontFamily = value
+	a.FontDraft = value
+	a.persistTheme()
+	if a.SettingsErr == "" {
+		a.ApplyTheme()
+	}
+}
+
 func (a *App) persistTheme() {
 	if a.Store == nil {
 		return
@@ -101,6 +153,6 @@ func (a *App) configureDesign(c *ui.Context) {
 	base.Success, base.Danger, base.Warning, base.Focus = d.Success, d.Danger, d.Warning, d.Accent
 	base.Selection = d.Selection
 	base.FontSize, base.Radius, base.Spacing = bodySize, controlRadius, 4
-	base.Font = uiFont
+	base.Font = a.currentUIFont()
 	c.SetTheme(base)
 }

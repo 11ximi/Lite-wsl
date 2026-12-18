@@ -75,7 +75,9 @@ func (a *App) recordResourceHistory() {
 		a.ResourceHistory = map[string]*distroResourceHistory{}
 	}
 	running := map[string]bool{}
+	known := map[string]bool{}
 	for _, d := range a.Distros {
+		known[d.Name] = true
 		if d.State == wsl.Running {
 			running[d.Name] = true
 		} else if h, ok := a.ResourceHistory[d.Name]; ok {
@@ -85,6 +87,14 @@ func (a *App) recordResourceHistory() {
 			h.PrevProcTicks = nil
 			h.Last = resourceSample{}
 			h.CPU, h.Mem, h.Net = nil, nil, nil
+		}
+	}
+	// 已删除/注销的发行版不再保留历史窗口，避免长时间运行积累已不存在的条目。
+	if len(a.Distros) > 0 {
+		for name := range a.ResourceHistory {
+			if !known[name] {
+				delete(a.ResourceHistory, name)
+			}
 		}
 	}
 	for name, r := range a.Resources {
@@ -201,7 +211,10 @@ func (a *App) recordResourceHistory() {
 			nextProcTicks[p.PID] = p.CPUTicks
 		}
 
+		// Prev 只参与下一轮差分；清空进程切片，当前快照只由 Last 持有。
 		prevCopy := sample
+		prevCopy.Processes = nil
+		prevCopy.CorePct = nil
 		h.Prev = &prevCopy
 		h.Last = sample
 		h.PrevCoreTicks = append(h.PrevCoreTicks[:0], r.CPUCoreTicks...)
@@ -271,7 +284,7 @@ func colorWithAlpha(c ui.Color, alpha float32) ui.Color {
 // maxVal <= 0 时自动按序列峰值缩放（适合网络吞吐率）。
 func sparklineChart(c *ui.Context, key string, points []float32, maxVal float32, stroke ui.Color, emptyLabel string, height ...float32) {
 	d := design(c)
-	pts := append([]float32(nil), points...)
+	pts := points
 	chartH := float32(76)
 	if len(height) > 0 && height[0] > 0 {
 		chartH = height[0]

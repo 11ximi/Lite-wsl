@@ -49,6 +49,8 @@ func (a *App) applySettingsFields() {
 	}
 	a.ThemeIdx = themeIndex(a.ThemeSetting)
 	a.SettingsPoll = strconv.Itoa(a.Settings.PollSeconds)
+	a.AccentDraft = a.Settings.AccentColor
+	a.FontDraft = a.Settings.FontFamily
 }
 
 func (a *App) t(key string, args ...any) string { return i18n.T(a.Lang, key, args...) }
@@ -254,6 +256,20 @@ func (a *App) Launch(kind string, d wsl.Distro, cmd string) {
 }
 
 func creationKey(name string) string { return "create:" + strings.ToLower(strings.TrimSpace(name)) }
+
+// UpdateWSL 在任务系统中执行 wsl --update，失败原文由任务记录展示，不自动终止发行版。
+func (a *App) UpdateWSL() {
+	if a.Tasks == nil {
+		return
+	}
+	if _, e := a.Tasks.Submit(a.taskContext(), "wsl-update", "wsl-update", a.t("wslUpdate.task"), func(ctx context.Context, stage func(string)) error {
+		stage(a.t("wslUpdate.running"))
+		return a.Backend.UpdateWSL(ctx)
+	}); e != nil {
+		a.Toast = e.Error()
+	}
+	a.invalidate()
+}
 
 func (a *App) Install(name string) {
 	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "install", a.t("install.install")+" "+name, func(ctx context.Context, stage func(string)) error {

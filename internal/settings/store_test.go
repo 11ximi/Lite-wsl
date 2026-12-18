@@ -64,3 +64,38 @@ func TestAutoCheckDefaultsOnAndPersistsExplicitOff(t *testing.T) {
 		t.Fatalf("automatic install preference did not round-trip: %+v %v", v, err)
 	}
 }
+
+func TestAccentAndFontValidationPersistence(t *testing.T) {
+	s := NewStore(t.TempDir())
+	v := Defaults()
+	v.AccentColor = "#ff5500"
+	v.FontFamily = "Microsoft YaHei UI"
+	if err := s.Save(v); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || got.AccentColor != "#FF5500" || got.FontFamily != "Microsoft YaHei UI" {
+		t.Fatalf("appearance settings not persisted: %+v %v", got, err)
+	}
+	for _, badAccent := range []string{"red", "#12345", "#GGGGGG"} {
+		v.AccentColor = badAccent
+		if err := s.Save(v); err == nil {
+			t.Fatalf("invalid accent saved: %q", badAccent)
+		}
+	}
+	v.AccentColor = ""
+	for _, badFont := range []string{strings.Repeat("A", 65), "Bad,Font", "Bad;Font", "Bad\nFont", `Bad"Font`, "Bad{Font}"} {
+		v.FontFamily = badFont
+		if err := s.Save(v); err == nil {
+			t.Fatalf("invalid font saved: %q", badFont)
+		}
+	}
+	// 旧配置中的非法值在读取时回退为空，不让整份设置失效。
+	if err := os.WriteFile(s.Path, []byte(`{"language":"zh","theme":"dark","pollSeconds":2,"accentColor":"bad","fontFamily":"Bad\nFont"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Load()
+	if err != nil || got.AccentColor != "" || got.FontFamily != "" {
+		t.Fatalf("invalid appearance values should be cleared: %+v %v", got, err)
+	}
+}

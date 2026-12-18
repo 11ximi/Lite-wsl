@@ -9,6 +9,8 @@ type Theme struct {
 	Page, Sidebar, Surface, Raise, Border string
 	Text, Muted, Accent, Selection        string
 	Success, Warning, Danger              string
+	// Opaque 标记该主题即使窗口支持背景材质也保持完全不透明。
+	Opaque bool
 }
 
 // Builtin 判断是否为三种内置模式；system 跟随系统，light/dark 使用中性主题。
@@ -37,6 +39,11 @@ func Normalize(id string) string {
 // Lookup 按 ID 查找 6 套经典主题之一。
 func Lookup(id string) (Theme, bool) {
 	for _, t := range Themes {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	for _, t := range Extra {
 		if t.ID == id {
 			return t, true
 		}

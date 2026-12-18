@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/theme"
 )
 
@@ -241,7 +242,9 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 
 					if showAppearance && a.settingsMatchesQuery(
 						a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"),
+						a.t("settings.accent"), a.t("settings.accentHint"), a.t("settings.font"), a.t("settings.fontHint"),
 						"theme", "light", "dark", "arc", "tern", "one dark", "nord", "dracula", "tokyo", "gruvbox", "catppuccin",
+						"accent", "color", "font", "opaque glass", "latte", "everforest", "kanagawa", "rose pine", "ayu", "solarized", "github",
 					) {
 						matched++
 						a.viewSettingsAppearanceSection(c, themeColumns)
@@ -258,7 +261,7 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 
 					if showGeneral && a.settingsMatchesQuery(
 						a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.trayHint"),
-						a.t("settings.poll"), a.t("settings.pollHint"), "tray", "poll",
+						a.t("settings.poll"), a.t("settings.pollHint"), a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "tray", "poll", "update wsl", "wsl --update", "升级 wsl",
 					) {
 						matched++
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -271,6 +274,26 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 								settingRow(c, a.t("settings.poll"), a.t("settings.pollHint"), func() {
 									compactInput(c, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
 									ui.Text(c, a.t("settings.secondsUnit")).FontSize(metaSize).TextColor(d.Text3)
+								})
+								insetSeparator(c)
+								running := false
+								if a.Tasks != nil {
+									for _, task := range a.Tasks.Snapshot() {
+										if task.Kind == "wsl-update" && (task.State == tasks.Pending || task.State == tasks.Running) {
+											running = true
+										}
+									}
+								}
+								settingRow(c, a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
+									if running {
+										ui.Icon(c, icons["refresh"]).FontSize(iconSm).TextColor(d.Accent).Shrink(0)
+										ui.Text(c, a.t("wslUpdate.running")).FontSize(metaSize).TextColor(d.Text3).SingleLine()
+										return
+									}
+									actionButton(c.Key("wsl-update"), a.t("wslUpdate.action"), "download", secondary).OnClick(func() {
+										a.UpdateWSL()
+										a.invalidate()
+									})
 								})
 							})
 						})
@@ -399,6 +422,58 @@ func (a *App) viewUpdates(c *ui.Context) {
 	})
 }
 
+func (a *App) viewAccentSetting(c *ui.Context) {
+	d := design(c)
+	current := theme.NormalizeAccent(a.Settings.AccentColor)
+	ui.Column(c).FillWidth().Padding(11, 14).Gap(8).Children(func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.Text(c, a.t("settings.accent")).FontSize(bodySize).FontWeight(500)
+			ui.Text(c, a.t("settings.accentHint")).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+		})
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+			for _, hex := range theme.AccentPresets {
+				color := ui.Hex(hex)
+				selected := strings.EqualFold(current, hex)
+				swatch := ui.ButtonBase(c.Key("accent-"+hex)).Label(a.t("settings.accentPreset", hex)).Tooltip(hex).
+					Size(24, 24).Radius(pillRadius).Background(color).Border(2, d.Line2).AccessSelected(selected).Center()
+				if selected {
+					swatch.Border(2, d.Text)
+					swatch.Children(func() { ui.Icon(c, icons["check"]).FontSize(12).TextColor(readableOn(color)) })
+				}
+				applyPressScale(c, swatch)
+				swatch.OnClick(func() { a.SetAccentColor(hex); a.invalidate() })
+			}
+			compactInput(c, "accent-hex", a.t("settings.accentHex"), &a.AccentDraft, 96)
+			actionButton(c.Key("accent-apply"), a.t("settings.apply"), "check", secondary).OnClick(func() {
+				a.SetAccentColor(a.AccentDraft)
+				a.invalidate()
+			})
+			if current != "" {
+				actionButton(c.Key("accent-reset"), a.t("settings.restoreDefault"), "refresh", ghost).OnClick(func() {
+					a.SetAccentColor("")
+					a.invalidate()
+				})
+			}
+		})
+	})
+}
+
+func (a *App) viewFontSetting(c *ui.Context) {
+	settingRow(c, a.t("settings.font"), a.t("settings.fontHint"), func() {
+		compactInput(c, "font-family", a.t("settings.font"), &a.FontDraft, 150)
+		actionButton(c.Key("font-apply"), a.t("settings.apply"), "check", secondary).OnClick(func() {
+			a.SetFontFamily(a.FontDraft)
+			a.invalidate()
+		})
+		if a.Settings.FontFamily != "" {
+			actionButton(c.Key("font-reset"), a.t("settings.restoreDefault"), "refresh", ghost).OnClick(func() {
+				a.SetFontFamily("")
+				a.invalidate()
+			})
+		}
+	})
+}
+
 func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
 	d := design(c)
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -439,6 +514,10 @@ func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
 			})
 
 			insetSeparator(c)
+			a.viewAccentSetting(c)
+			insetSeparator(c)
+			a.viewFontSetting(c)
+			insetSeparator(c)
 
 			// 主题卡按可用空间排为两列或三列，并提供完整名称提示。
 			ui.Column(c).FillWidth().Padding(11, 14).Gap(9).Children(func() {
@@ -460,6 +539,9 @@ func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
 					if t, ok := theme.Lookup(id); ok {
 						swatches = append(swatches, swatchItem{id: t.ID, name: t.Name, th: t, dark: t.Appearance == "dark"})
 					}
+				}
+				for _, t := range theme.Extra {
+					swatches = append(swatches, swatchItem{id: t.ID, name: t.Name, th: t, dark: t.Appearance == "dark"})
 				}
 				ui.Grid(c).Key("classic-themes").Columns(columns).Gap(8).Children(func() {
 					for _, sw := range swatches {

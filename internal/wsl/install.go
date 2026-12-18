@@ -36,3 +36,9 @@ func (c *Client) Install(ctx context.Context, name string) error {
 	_, e = c.call(ctx, true, nil, "--install", "-d", name, "--no-launch")
 	return e
 }
+
+// UpdateWSL 通过 wsl --update 升级系统 WSL 组件本身；不自动关闭发行版或重启系统。
+func (c *Client) UpdateWSL(ctx context.Context) error {
+	_, err := c.call(ctx, true, nil, "--update")
+	return err
+}

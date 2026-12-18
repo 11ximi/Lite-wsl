@@ -96,6 +96,10 @@ func (f *fakeBackend) WriteDistroConfig(ctx context.Context, d wsl.Distro, text 
 	f.record("writeconf", d.Name, text)
 	return "/etc/wsl.conf.bak-1", nil
 }
+func (f *fakeBackend) UpdateWSL(ctx context.Context) error {
+	f.record("updatewsl", "", "")
+	return nil
+}
 func (f *fakeBackend) RunAction(ctx context.Context, a actions.Action, d wsl.Distro) (string, error) {
 	f.record("action:"+a.ID, d.Name, "")
 	return "", nil

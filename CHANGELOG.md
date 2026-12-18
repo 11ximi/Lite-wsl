@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.0
+
+- 内存优化：Go 运行时采用更积极的 GC（`GOGC=50`）与 64 MiB 软内存上限，窗口隐藏时异步归还空闲 Go 堆；资源历史清理已删除发行版、上一帧不再保留进程切片、图表不再每帧复制曲线数据。实测 Go 堆约 4 MiB，剩余常驻主要为 MyGo 原生渲染器/字体表面。
+- 新增 WSL 自身升级入口（设置 → 常规 → 升级 WSL）：后台任务执行 `wsl --update`，运行中禁止重复触发，失败保留原始错误，不自动关闭或停止发行版。
+- 主题扩展：新增 Catppuccin Latte、GitHub Light、Solarized Light、Rosé Pine Dawn、Everforest Dark、Kanagawa Wave、Rosé Pine、Ayu Mirage、Opaque Glass、Opaque Glass Light 共 10 套主题；不透明玻璃主题即使在支持背景材质的窗口也强制使用完全不透明的壳层/卡片/弹窗表面。
+- 外观自定义：新增自定义强调色（预设色板 + `#RRGGBB` 输入/应用/恢复默认）与自定义界面字体（输入字体名称，自动追加内置回退栈），校验后立即生效并持久化到 `settings.json` 的 `accentColor` / `fontFamily`；非法值回退默认且不破坏旧设置。
+
 ## v0.2.8
 
 - 手动“检查更新”增加明确状态反馈：检查期间按钮禁用并显示“正在检查更新…”，已是最新版本时显示“已是最新版本（当前版本）”，检查失败继续保留错误原文；启动时静默自动检查已是最新时不打扰界面。

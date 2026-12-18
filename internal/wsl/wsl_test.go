@@ -426,3 +426,15 @@ func TestIDELauncherScriptBehaviour(t *testing.T) {
 		t.Fatalf("已存在的发行版路径应直接执行: %v %q", e, got)
 	}
 }
+
+func TestUpdateWSLCallsLongRunningUpdate(t *testing.T) {
+	f := &fakeRunner{replies: []platform.Result{ok("更新完成\n")}}
+	c := New(f)
+	if err := c.UpdateWSL(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	req := f.last()
+	if req.Program != "wsl.exe" || len(req.Args) != 1 || req.Args[0] != "--update" {
+		t.Fatalf("unexpected update request: %+v", req)
+	}
+}

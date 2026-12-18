@@ -12,7 +12,15 @@
 - 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
 - Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
 
-### v0.2.8 更新检查状态反馈补充
+### v0.3.0 内存与定制功能验证
+
+- 内存：`main.go` 设置 `debug.SetGCPercent(50)`、`debug.SetMemoryLimit(64 << 20)`，隐藏窗口时 `debug.FreeOSMemory()`；资源历史清理已删除发行版并减少 `Prev` 进程切片复制，`sparklineChart` 不再每帧复制点数组。
+- Windows demo 采样（同一候选 exe，暖启动稳态）：基线见 `dist/perf/v028-baseline*.json`，调优候选采样见 `dist/perf/memory-test2.json`；`runtime.ReadMemStats` 诊断显示 Go `HeapAlloc≈3.9 MB / HeapSys≈12 MB / Sys≈18 MB`，说明 80 MB+ 私有大头来自 MyGo 原生渲染与系统图形缓冲，不能通过 Go GC 完全消除。改动后实测 Go 堆受控、隐藏后归还，整体 working set 基线受字体/系统缓存冷热影响约 20 MB，结论按暖采样对比。
+- 功能单测：`internal/theme` 新增 10 套主题查找/校验/强调色工具；`internal/settings` 覆盖 `accentColor`/`fontFamily` 校验、持久化与非法旧值回退；`internal/app` 覆盖自定义强调色/字体生效与重置、不透明玻璃在 `SetVibrancy(true)` 下仍为实色、外观页新控件与主题卡、`wsl --update` 后台任务提交与 fake runner 参数、资源历史清理。
+- 预览：已导出并目检 `dist/v03-preview/appearance-v03-{dark,light}.png`、`opaque-glass-home-{dark,light}.png`、`wsl-update-v03-{dark,light}.png`。
+- 未实机验证：真实 Windows `wsl --update` 的 UAC/Store 更新流程、自定义系统字体在 DirectWrite 下的实际字形效果、ARM64 与自动更新静默重启交接。
+
+## v0.2.8 更新检查状态反馈补充
 
 - `TestAutoUpdaterManualCheckReportsUpToDateAndSilentCheckStaysQuiet`：手动检查版本相等时设置 `Checked/UpToDate` 且无错误；启动静默检查最新版不显示提示。
 - `TestUpdateSettingsShowsCheckingAndUpToDateStatus`：检查中按钮禁用并显示“正在检查更新…”，完成后显示“已是最新版本（当前版本）”。
