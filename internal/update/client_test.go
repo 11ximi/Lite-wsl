@@ -15,11 +15,22 @@ import (
 type memoryTransport struct{ files map[string][]byte }
 
 func (m memoryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.String() == releasePageURL {
+		return &http.Response{
+			StatusCode: http.StatusFound, Status: "302 Found",
+			Header: http.Header{"Location": []string{"https://github.com/" + repository + "/releases/tag/v0.2.3"}},
+			Body:   io.NopCloser(strings.NewReader("")), Request: r,
+		}, nil
+	}
 	body, ok := m.files[r.URL.String()]
 	if !ok {
 		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("missing")), Request: r}, nil
 	}
-	return &http.Response{StatusCode: 200, Status: "200 OK", ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(string(body))), Request: r}, nil
+	respBody := io.NopCloser(strings.NewReader(string(body)))
+	if r.Method == http.MethodHead {
+		respBody = http.NoBody
+	}
+	return &http.Response{StatusCode: 200, Status: "200 OK", ContentLength: int64(len(body)), Body: respBody, Request: r}, nil
 }
 
 func fixture(t *testing.T, arch, payload string) (*Client, string, string) {
@@ -30,25 +41,15 @@ func fixture(t *testing.T, arch, payload string) (*Client, string, string) {
 	if arch == "arm64" {
 		name = "LiteWSL-Setup-0.2.3-arm64.exe"
 	}
-	base := "https://github.com/" + repository + "/releases/download/v0.2.3/"
-	meta := `{"tag_name":"v0.2.3","body":"Notes","assets":[{"name":"` + name + `","browser_download_url":"` + base + name + `","size":` + itoa(len(payload)) + `},{"name":"SHA256SUMS.txt","browser_download_url":"` + base + `SHA256SUMS.txt","size":80}]}`
+	base := releaseDownloadBase + "v0.2.3/"
+	page := "https://github.com/" + repository + "/releases/tag/v0.2.3"
 	c := New("0.2.2", arch, t.TempDir())
 	c.HTTP.Transport = memoryTransport{files: map[string][]byte{
-		latestURL: []byte(meta), base + name: []byte(payload), base + "SHA256SUMS.txt": []byte(sum + "  " + name + "\n"),
+		page:                    []byte("<html>release</html>"),
+		base + name:             []byte(payload),
+		base + "SHA256SUMS.txt": []byte(sum + "  " + name + "\n"),
 	}}
 	return c, sum, name
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }
 
 func TestStableReleaseChecksArchitectureChecksumAndDownload(t *testing.T) {

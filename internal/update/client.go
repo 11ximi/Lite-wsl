@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,11 +19,12 @@ import (
 )
 
 const (
-	repository             = "11ximi/Lite-wsl"
-	latestURL              = "https://api.github.com/repos/" + repository + "/releases/latest"
-	MaxPackageBytes  int64 = 256 << 20
-	maxMetadataBytes int64 = 1 << 20
-	DownloadAttempts       = 3
+	repository                = "11ximi/Lite-wsl"
+	releasePageURL            = "https://github.com/" + repository + "/releases/latest"
+	releaseDownloadBase       = "https://github.com/" + repository + "/releases/download/"
+	MaxPackageBytes     int64 = 256 << 20
+	maxMetadataBytes    int64 = 64 << 10
+	DownloadAttempts          = 3
 )
 
 type Release struct {
@@ -118,8 +118,7 @@ func (c *Client) get(ctx context.Context, address string) (*http.Response, error
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Lite-WSL/"+c.Current)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	if address != latestURL {
+	if address != releasePageURL {
 		req.Header.Set("Accept", "application/octet-stream")
 	}
 	resp, err := c.HTTP.Do(req)
@@ -250,21 +249,6 @@ func (b *stallBody) Close() error {
 	return b.r.Close()
 }
 
-type asset struct {
-	Name   string `json:"name"`
-	URL    string `json:"browser_download_url"`
-	Digest string `json:"digest"`
-	Size   int64  `json:"size"`
-}
-
-type metadata struct {
-	Tag        string  `json:"tag_name"`
-	Body       string  `json:"body"`
-	Draft      bool    `json:"draft"`
-	Prerelease bool    `json:"prerelease"`
-	Assets     []asset `json:"assets"`
-}
-
 func validAssetURL(address, tag, name string) bool {
 	u, err := url.Parse(address)
 	return err == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil && u.RawQuery == "" && u.Fragment == "" &&
@@ -298,24 +282,18 @@ func checksum(b []byte, name string) (string, error) {
 	return digest(found)
 }
 
-// Check returns nil for an equal/older release. Only the running architecture's installer is accepted.
+// Check reads the public releases/latest redirect and SHA256SUMS.txt, avoiding GitHub API
+// rate limits entirely. Release bodies are not displayed or returned.
 func (c *Client) Check(ctx context.Context) (*Release, error) {
-	b, err := c.read(ctx, latestURL, maxMetadataBytes)
+	tag, err := c.latestTag(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var m metadata
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, err
-	}
-	if m.Draft || m.Prerelease {
-		return nil, nil
-	}
-	isNew, err := newer(m.Tag, c.Current)
+	isNew, err := newer(tag, c.Current)
 	if err != nil || !isNew {
 		return nil, err
 	}
-	v := strings.TrimPrefix(m.Tag, "v")
+	v := strings.TrimPrefix(tag, "v")
 	name := "LiteWSL-Setup-" + v
 	switch c.Arch {
 	case "amd64":
@@ -325,48 +303,127 @@ func (c *Client) Check(ctx context.Context) (*Release, error) {
 		return nil, fmt.Errorf("unsupported update architecture %q", c.Arch)
 	}
 	name += ".exe"
-	var installer, sums *asset
-	for i := range m.Assets {
-		a := &m.Assets[i]
-		if a.Name == name {
-			if installer != nil {
-				return nil, errors.New("duplicate update installer")
-			}
-			installer = a
-		}
-		if a.Name == "SHA256SUMS.txt" {
-			if sums != nil {
-				return nil, errors.New("duplicate checksum asset")
-			}
-			sums = a
-		}
+	assetURL := releaseDownloadBase + url.PathEscape(tag) + "/" + url.PathEscape(name)
+	if !validAssetURL(assetURL, tag, name) {
+		return nil, errors.New("invalid installer URL")
 	}
-	if installer == nil {
-		return nil, fmt.Errorf("release %s has no installer for %s", m.Tag, c.Arch)
+	sumsURL := releaseDownloadBase + url.PathEscape(tag) + "/SHA256SUMS.txt"
+	sums, err := c.read(ctx, sumsURL, maxMetadataBytes)
+	if err != nil {
+		return nil, fmt.Errorf("release checksums unavailable: %w", err)
 	}
-	if installer.Size <= 0 || installer.Size > MaxPackageBytes || !validAssetURL(installer.URL, m.Tag, name) {
-		return nil, errors.New("invalid installer URL or size")
-	}
-	var hash string
-	if installer.Digest != "" {
-		if !strings.HasPrefix(installer.Digest, "sha256:") {
-			return nil, errors.New("unsupported installer digest")
-		}
-		hash, err = digest(strings.TrimPrefix(installer.Digest, "sha256:"))
-	} else {
-		if sums == nil || !validAssetURL(sums.URL, m.Tag, sums.Name) {
-			return nil, errors.New("release has no trusted SHA256SUMS.txt")
-		}
-		var data []byte
-		data, err = c.read(ctx, sums.URL, 64<<10)
-		if err == nil {
-			hash, err = checksum(data, name)
-		}
-	}
+	hash, err := checksum(sums, name)
 	if err != nil {
 		return nil, err
 	}
-	return &Release{Tag: m.Tag, Version: v, Notes: m.Body, PageURL: "https://github.com/" + repository + "/releases/tag/" + url.PathEscape(m.Tag), Name: name, URL: installer.URL, SHA256: hash, Size: installer.Size}, nil
+	size, err := c.assetSize(ctx, assetURL)
+	if err != nil {
+		return nil, err
+	}
+	return &Release{
+		Tag: tag, Version: v, PageURL: "https://github.com/" + repository + "/releases/tag/" + url.PathEscape(tag),
+		Name: name, URL: assetURL, SHA256: hash, Size: size,
+	}, nil
+}
+
+func (c *Client) latestTag(ctx context.Context) (string, error) {
+	for attempt := 1; attempt <= DownloadAttempts; attempt++ {
+		tag, err := c.latestTagOnce(ctx)
+		if err == nil {
+			return tag, nil
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if !retryableDownloadError(err) || attempt == DownloadAttempts {
+			if retryableDownloadError(err) {
+				return "", fmt.Errorf("latest release request failed after %d attempts: %w", attempt, err)
+			}
+			return "", err
+		}
+		if err := c.retryPause(ctx, attempt); err != nil {
+			return "", err
+		}
+	}
+	return "", errors.New("latest release lookup failed")
+}
+
+func (c *Client) latestTagOnce(ctx context.Context) (string, error) {
+	resp, err := c.get(ctx, releasePageURL)
+	if err != nil {
+		return "", err
+	}
+	final := resp.Request.URL
+	resp.Body.Close()
+	prefix := "/" + repository + "/releases/tag/"
+	if final.Host != "github.com" || final.RawQuery != "" || final.Fragment != "" || !strings.HasPrefix(final.EscapedPath(), prefix) {
+		return "", errors.New("latest release page did not redirect to a stable tag")
+	}
+	tag, err := url.PathUnescape(strings.TrimPrefix(final.EscapedPath(), prefix))
+	if err != nil || tag == "" || strings.Contains(tag, "/") {
+		return "", errors.New("invalid latest release tag")
+	}
+	if _, err := version(tag); err != nil {
+		return "", err
+	}
+	return tag, nil
+}
+
+func (c *Client) retryPause(ctx context.Context, attempt int) error {
+	if c.RetryDelay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(time.Duration(attempt) * c.RetryDelay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (c *Client) assetSize(ctx context.Context, address string) (int64, error) {
+	for attempt := 1; attempt <= DownloadAttempts; attempt++ {
+		size, err := c.assetSizeOnce(ctx, address)
+		if err == nil {
+			return size, nil
+		}
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		if !retryableDownloadError(err) || attempt == DownloadAttempts {
+			if retryableDownloadError(err) {
+				return 0, fmt.Errorf("installer size request failed after %d attempts: %w", attempt, err)
+			}
+			return 0, err
+		}
+		if err := c.retryPause(ctx, attempt); err != nil {
+			return 0, err
+		}
+	}
+	return 0, errors.New("installer size request failed")
+}
+
+func (c *Client) assetSizeOnce(ctx context.Context, address string) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, address, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("User-Agent", "Lite-WSL/"+c.Current)
+	req.Header.Set("Accept", "application/octet-stream")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, &httpStatusError{code: resp.StatusCode, status: resp.Status}
+	}
+	if resp.ContentLength <= 0 || resp.ContentLength > MaxPackageBytes {
+		return 0, errors.New("invalid installer size")
+	}
+	return resp.ContentLength, nil
 }
 
 // Download removes only its own staging directory on failure, never the installed app.

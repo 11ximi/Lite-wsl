@@ -223,8 +223,8 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			if updates.downloaded != 1 {
 				t.Fatalf("下载按钮点击未触发: %d", updates.downloaded)
 			}
-			if !tt.HasText("这是一段很长的发行说明") {
-				t.Fatal("更新摘要未显示")
+			if tt.HasText("这是一段很长的发行说明") || tt.HasText("Lite WSL v0.2.4") {
+				t.Fatal("更新卡片不应显示发布详情")
 			}
 		})
 	}
@@ -346,5 +346,28 @@ func TestUpdateEntryFitsTitleBarAtMinimumWidth(t *testing.T) {
 				t.Fatalf("width=%d: titlebar controls overlap: %+v / %+v", width, buttons[i-1], buttons[i])
 			}
 		}
+	}
+}
+
+func TestSettingsBottomFootersShareBaseline(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	a.Updates = &fakeUpdates{automatic: true}
+	a.OpenSettings()
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	left, ok := tt.Access(a.t("settings.versionTag"))
+	if !ok {
+		t.Fatal("找不到设置版本页脚")
+	}
+	right, ok := tt.Access(a.t("settings.savedStatus"))
+	if !ok {
+		t.Fatal("找不到设置保存状态")
+	}
+	lc := left.Bounds.Y + left.Bounds.H/2
+	rc := right.Bounds.Y + right.Bounds.H/2
+	if diff := lc - rc; diff < -1 || diff > 1 {
+		t.Fatalf("设置底部左右页脚未对齐: left=%+v center=%.1f right=%+v center=%.1f", left.Bounds, lc, right.Bounds, rc)
 	}
 }

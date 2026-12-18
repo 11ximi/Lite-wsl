@@ -120,7 +120,7 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 		if compactNav {
 			navW = 152
 		}
-		ui.Column(c).Width(navW).Shrink(0).FillHeight().Padding(12, 10).Gap(8).
+		ui.Column(c).Width(navW).Shrink(0).FillHeight().Padding(12, 10, 0, 10).Gap(8).
 			Background(leftBg).BorderWidth(0, 1, 0, 0).BorderColor(d.Line1).Children(func() {
 			ui.Text(c, a.t("page.settings")).FontSize(cardTitleSize).FontWeight(600).Padding(2, 6).SingleLine()
 
@@ -194,9 +194,13 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 				}
 			})
 
-			ui.Box(c).Height(1).FillWidth().Background(d.Line1)
-			ui.Text(c, a.t("settings.versionTag")).Font(monoFont).
-				FontSize(10).TextColor(d.Text4).Padding(2, 4).SingleLine()
+			ui.Column(c).Shrink(0).FillWidth().Gap(0).Children(func() {
+				ui.Box(c).Height(1).FillWidth().Background(d.Line1)
+				ui.Row(c).Height(34).FillWidth().Padding(0, 4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, a.t("settings.versionTag")).Font(monoFont).
+						FontSize(10).TextColor(d.Text4).SingleLine()
+				})
+			})
 		})
 
 		// 右栏保留固定标题和关闭入口，内容与底部操作分开滚动。
@@ -314,31 +318,6 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 	})
 }
 
-// updateSummary keeps release notes to one readable sentence in the settings card; the full
-// release page remains one click away.
-func updateSummary(notes string, limit int) string {
-	for _, line := range strings.Split(strings.ReplaceAll(notes, "\r\n", "\n"), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "```") ||
-			strings.HasPrefix(line, "---") || strings.HasPrefix(line, "![") || strings.HasPrefix(line, "<") {
-			continue
-		}
-		line = strings.TrimLeft(line, "-*+ ")
-		line = strings.ReplaceAll(line, "`", "")
-		line = strings.ReplaceAll(line, "**", "")
-		line = strings.Join(strings.Fields(line), " ")
-		if line == "" {
-			continue
-		}
-		runes := []rune(line)
-		if len(runes) > limit {
-			return string(runes[:limit]) + "…"
-		}
-		return line
-	}
-	return ""
-}
-
 func (a *App) viewUpdates(c *ui.Context) {
 	d := design(c)
 	current, arch, automatic, autoInstall := a.Updates.Interfaces()
@@ -372,11 +351,7 @@ func (a *App) viewUpdates(c *ui.Context) {
 			})
 			if a.Update.Available {
 				insetSeparator(c)
-				desc := updateSummary(a.Update.Notes, 120)
-				if desc == "" {
-					desc = a.Update.Stage
-				}
-				settingRow(c, a.t("update.available")+" "+a.Update.Version, desc, func() {
+				settingRow(c, a.t("update.available")+" "+a.Update.Version, "", func() {
 					switch a.Update.Kind {
 					case "":
 						actionButton(c, a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
@@ -553,7 +528,7 @@ func (a *App) viewSettingsGlobalSection(c *ui.Context) {
 
 func (a *App) viewWSLConfigStickyBar(c *ui.Context, barBg ui.Color) {
 	d := design(c)
-	ui.Row(c.Key("wslconfig-sticky-bar")).Shrink(0).FillWidth().Padding(9, 18).Gap(8).AlignItems(ui.Center).
+	ui.Row(c.Key("wslconfig-sticky-bar")).Shrink(0).FillWidth().Height(34).Padding(0, 18).Gap(8).AlignItems(ui.Center).
 		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
 		wslDirty := a.wslConfigDirty()
 		statusText := a.WSLConfigPath
@@ -587,7 +562,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 		a.viewWSLConfigStickyBar(c, barBg)
 		return
 	}
-	ui.Row(c.Key("settings-sticky-bar")).Shrink(0).FillWidth().Padding(9, 18).Gap(8).AlignItems(ui.Center).
+	ui.Row(c.Key("settings-sticky-bar")).Shrink(0).FillWidth().Height(34).Padding(0, 18).Gap(8).AlignItems(ui.Center).
 		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
 		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			switch {
