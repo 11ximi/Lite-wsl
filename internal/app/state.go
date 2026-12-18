@@ -21,24 +21,28 @@ type Confirm struct {
 }
 
 type UpdateInfo struct {
-	Available bool
-	Version   string
-	Notes     string
-	PageURL   string
-	Stage     string
-	Kind      string
-	Release   *update.Release
-	Package   update.Package
-	Error     string
+	Available         bool
+	Version           string
+	Notes             string
+	PageURL           string
+	Stage             string
+	Kind              string
+	Release           *update.Release
+	Package           update.Package
+	Error             string
+	Auto              bool
+	Downloaded, Total int64
 }
 
 type UpdateBridge interface {
-	Interfaces() (current, arch string, automatic bool)
+	Interfaces() (current, arch string, automatic, autoInstall bool)
 	SetAutomatic(bool) error
+	SetAutoInstall(bool) error
 	Check()
 	Download()
-	Install()
+	Install(bool)
 	OpenPage(string)
+	ResumeAuto()
 }
 
 type App struct {
@@ -135,8 +139,9 @@ type App struct {
 	ActionDraft                            actions.Action
 	SettingsPoll, SettingsMsg, SettingsErr string
 	// 仅用于设置页未保存状态栏对比，不改变持久化语义。
-	SettingsBaselineReady     bool
-	SettingsBaseline          settings.Settings
-	SettingsBaselinePoll      string
-	SettingsBaselineAutomatic bool
+	SettingsBaselineReady       bool
+	SettingsBaseline            settings.Settings
+	SettingsBaselinePoll        string
+	SettingsBaselineAutomatic   bool
+	SettingsBaselineAutoInstall bool
 }

@@ -18,7 +18,7 @@
 | 在线安装 | 模拟验证 | 在线安装页 | `install.go`、`app_test.go` | 受 `wsl --list --online` 与 `--install --no-launch` 能力影响；未真实安装 |
 | tar 导入、导出、克隆 | 模拟验证 + Native 选择器接线 | 导入/导出/克隆标签页 | `backup.go`、`backup_test.go` | 导出禁止覆盖；克隆清理自有临时目录；真实文件选择未在 Windows 点击验收 |
 | 导入/导出/克隆页内选择发行版 | 模拟验证 + headless UI | 导入 / 导出 / 克隆 | `view_backup.go`、`updates_backup_test.go` | 目标绑定身份；失效时禁用；未真实导出/导入 |
-| 自动更新检查、下载与安装交接 | 模拟验证（本地假 HTTP 与假进程） | 设置 → 常规 → 软件更新；标题栏与命令栏入口 | `internal/update/`、`updater.go`、`updater_test.go`、`update/*_test.go` | 稳定版、架构匹配、大小/SHA-256、失败清理、收紧重定向与 PowerShell 等待脚本；未真实联网检查/下载/Windows 退出安装；是发布摘要/校验和完整性校验，不是独立签名 |
+| 自动更新检查、下载与安装交接 | 模拟验证 + 真实公网检查/下载（v0.2.3 发布后） | 设置 → 常规 → 软件更新；标题栏与命令栏入口 | `internal/update/`、`updater.go`、`updater_test.go`、`update/*_test.go` | 稳定版、架构匹配、大小/SHA-256、失败清理、收紧重定向、真实字节进度、网络中断最多 3 次重试（校验错误不重试）、响应头/无数据停滞超时与 PowerShell 等待脚本；自动安装（默认关闭）校验后退出、静默安装并重启，运行中任务完成后再继续；真实 Windows 静默安装/重启交接未实机验收；是发布摘要/校验和完整性校验，不是独立签名 |
 | 启动耗时与资源文字 | 模拟验证 + 真实只读阴性核实 | 列表资源列、详情、底栏 | `resources.go`、`resource_format.go`、`poller_test.go` | 明确标为共享 VM 内存、df 根文件系统、load；未实现 CPU%，未用 load 冒充 |
 | 安装路径、GUID、VHD 文件名大小 | 模拟验证 + 真实只读 | 详情概览 | `manage.go`、`wsl-readonly.json`、`registry-readonly.txt` | 详情分别显示 VHD 文件字节数与 VHDX 元数据虚拟容量 |
 | Linux 系统信息 | 模拟验证 | 详情概览 | `manage.go::SystemInfo` | 停止态拒绝查询且不自动启动；真实读取未执行 |

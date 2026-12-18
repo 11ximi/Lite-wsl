@@ -423,6 +423,7 @@ func (a *App) SaveSettings() {
 	}
 	a.Settings.PollSeconds = n
 	a.Settings.AutoCheckUpdates = a.autoUpdateEnabled()
+	a.Settings.AutoInstallUpdates = a.autoInstallEnabled()
 	if e := a.Settings.Validate(); e != nil {
 		a.SettingsErr = e.Error()
 		return

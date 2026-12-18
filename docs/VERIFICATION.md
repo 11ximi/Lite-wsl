@@ -2,6 +2,23 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v0.9.2`（`go.mod` 固定）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### 更新卡片与自动安装补充
+
+- 更新设置卡片只渲染 Release 说明的单行摘要；`TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes` 以超长 Markdown 在 960×640 与 1220×800 验证“下载并校验”按钮可见、位于窗口内且可点击；完整说明通过发行页打开。
+- 自动更新新增 `autoInstallUpdates` 偏好（旧设置缺省为关闭）；`TestAutoUpdaterAutomaticChainDownloadsSilentlyAndSetsQuit`、`TestAutoUpdaterAutomaticInstallWaitsForRunningTasksThenResumes`、`TestAutoUpdaterEnablingAutomaticInstallOnFoundUpdateStartsChain` 与 `TestInstallAutomaticRunsSilentAndRelaunches` 覆盖自动下载、二次哈希校验、静默 `/S` 参数、退出等待、重启已安装程序、任务忙碌等待与 `ResumeAuto` 恢复。
+- `main.go` 在任务完成刷新通道调用 `AutoUpdater.ResumeAuto`，通过 `Dispatch` 回到 UI 线程再提交安装状态。
+- 已重新导出并目检 `dist/review-previews-fix/settings-update-{light,dark}.png`：自动检查、自动安装、版本检查、更新摘要及操作按钮在浅深主题下均清晰可见。
+- 仍未验证：Windows 真机 `/S` 静默安装、重启后的进程与自动更新失败弹窗；仅验证生成的 PowerShell 脚本内容与 headless 状态机。
+- 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
+- Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
+
+## v0.2.4 发布验证
+
+- 修复更新卡片只显示摘要；新增自动下载、静默安装并重启选项（默认关闭，`ResumeAuto` 等待长任务完成）。
+- 针对 `unexpected EOF` 增加下载重试与真实字节进度：最多 3 次尝试，SHA-256 不匹配不重试；HTTP/1.1、TLS 10 秒、响应头 20 秒、无数据停滞 45 秒与元数据检查 30 秒超时。
+- 默认安装/构建目录改为 `D:\LiteWsl`（`installer/lite-wsl.nsi`、`installer/lite-wsl.iss`、`scripts/build-*.sh`、README），旧目录已注册用户升级时保持原安装位置。
+- 本地打包验证见发布打包记录；未在 Windows 真机验证静默安装/重启交接。
+
 ## v0.2.3 发布打包
 
 - 版本号同步到 `0.2.3`：`mygo.json`、`internal/app/updater.go`、`internal/i18n/visual.go`、`installer/lite-wsl.nsi`、`scripts/build-installer-nsis.sh`、`README.md`、`CHANGELOG.md` 与 `docs/releases/v0.2.3.md`。

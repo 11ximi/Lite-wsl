@@ -12,17 +12,18 @@ import (
 )
 
 type Settings struct {
-	Language         string `json:"language"`
-	Theme            string `json:"theme"`
-	CloseToTray      bool   `json:"closeToTray"`
-	TerminalCommand  string `json:"terminalCommand"`
-	IDEPath          string `json:"idePath"`
-	PollSeconds      int    `json:"pollSeconds"`
-	AutoCheckUpdates bool   `json:"autoCheckUpdates"`
+	Language           string `json:"language"`
+	Theme              string `json:"theme"`
+	CloseToTray        bool   `json:"closeToTray"`
+	TerminalCommand    string `json:"terminalCommand"`
+	IDEPath            string `json:"idePath"`
+	PollSeconds        int    `json:"pollSeconds"`
+	AutoCheckUpdates   bool   `json:"autoCheckUpdates"`
+	AutoInstallUpdates bool   `json:"autoInstallUpdates"`
 }
 
 func Defaults() Settings {
-	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 5, AutoCheckUpdates: true}
+	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 5, AutoCheckUpdates: true, AutoInstallUpdates: false}
 }
 
 type Store struct{ Path string }

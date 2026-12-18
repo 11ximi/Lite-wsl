@@ -3,11 +3,11 @@
 基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面。
 界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。
 
-## 下载 v0.2.3
+## 下载 v0.2.4
 
-从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
+从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.4) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
 
-安装包默认安装到 `D:\YiXiMi`，也可在安装向导中选择其他目录。v0.2.3 起可在设置中手动检查更新或由程序启动时检查 GitHub 稳定版，下载并校验安装包；下载与退出安装均需确认（旧版无此入口时请从托盘退出后手动升级）。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.3 发行说明](docs/releases/v0.2.3.md)。
+安装包默认安装到 `D:\LiteWsl`，也可在安装向导中选择其他目录。设置中可手动检查更新，或开启「自动下载、安装并重启」：校验通过后自动退出、静默安装并重新启动；下载显示真实字节进度，网络中断自动重试最多 3 次，手动模式仍显示交互式 NSIS 向导（旧版无此入口时请从托盘退出后手动升级）。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.4 发行说明](docs/releases/v0.2.4.md)。
 
 ## 功能
 
@@ -17,7 +17,7 @@
 - tar 导入、导出、克隆（导出临时 tar 后导入）；路径、重名、目录占用校验。
 - 导入 / 导出 / 克隆页内独立选择源发行版（不随侧栏切换改变）；导入明确从归档创建新发行版。
 - 任务状态、阶段、错误详情、互斥与取消（取消只停止客户端等待，不回滚 WSL 作业）。
-- 软件更新：默认启动时检查 GitHub 稳定发行版，也可在设置中手动检查；仅匹配当前版本更新的同架构 NSIS 安装包，下载后校验大小与 SHA-256；点击「退出并安装」才退出应用并交给 PowerShell 等待助手启动交互式安装向导（不结束进程）。检查失败、无对应架构或校验失败不会提供安装。
+- 软件更新：默认启动时检查 GitHub 稳定发行版，也可在设置中手动检查；仅匹配当前版本更新的同架构 NSIS 安装包，下载后校验大小与 SHA-256。可在设置 → 常规开启「自动下载、安装并重启」：校验通过后自动退出、静默安装并重新启动，有运行中的任务时等待任务结束；默认关闭，手动模式点「退出并安装」后显示交互式 NSIS 向导。检查失败、无对应架构或校验失败不会提供安装，也不会结束其他进程。
 - 运行中发行版的资源文字信息（内存、磁盘、负载），不会为监控启动已停止发行版。
 - `.wslconfig` 与发行版 `/etc/wsl.conf` 编辑：`.wslconfig` 同时提供图形化设置与直接编辑文件（悬浮编辑层）两种方式，共享同一份草稿；保留注释、未知键、BOM 与换行风格；保存前备份，写入带冲突检测与陈旧锁回收。
 - 自定义动作：名称、命令、`$DISTRO_NAME`/`$DISTRO_ID` 变量、终端运行、JSON 导入导出。
@@ -43,16 +43,16 @@
 go test ./...
 go run . --demo        # 需要桌面显示环境
 
-# Windows exe（无 WebView2），默认输出到 D:/YiXiMi/lite-wsl.exe
+# Windows exe（无 WebView2），默认输出到 D:/LiteWsl/lite-wsl.exe
 ./scripts/build-windows.sh
 # 自定义输出目录：
 LITE_WSL_OUT_DIR=dist ./scripts/build-windows.sh
 # 等价于：
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview \
-  -ldflags '-H=windowsgui' -o /mnt/d/YiXiMi/lite-wsl.exe .
+  -ldflags '-H=windowsgui' -o /mnt/d/LiteWsl/lite-wsl.exe .
 ```
 
-WSL 中默认写入 `/mnt/d/YiXiMi`；该目录不可用时脚本回退到 `dist/`。
+WSL 中默认写入 `/mnt/d/LiteWsl`；该目录不可用时脚本回退到 `dist/`。
 
 大功能更新后，在 WSL 中执行以下命令生成安装包并安装新版。本机没有 Inno Setup 时可用 NSIS 版本，行为一致（构建 → 打包 → 静默安装 → 校验哈希）：
 
@@ -60,12 +60,12 @@ WSL 中默认写入 `/mnt/d/YiXiMi`；该目录不可用时脚本回退到 `dist
 bash scripts/build-installer-nsis.sh
 ```
 
-NSIS 版安装包位于 `D:\YiXiMi\LiteWSL-Setup-<版本号>.exe`，安装目录同样是 `D:\YiXiMi`，会创建开始菜单、桌面快捷方式与卸载项，并在安装后校验已安装程序与候选构建一致。目标 exe 正在运行时安装会中止，不结束你的进程。可用 `MAKENSIS_EXE` 指定 Windows NSIS 编译器；未指定时自动检查常见安装目录。
+NSIS 版安装包位于 `D:\LiteWsl\LiteWSL-Setup-<版本号>.exe`，安装目录同样是 `D:\LiteWsl`，会创建开始菜单、桌面快捷方式与卸载项，并在安装后校验已安装程序与候选构建一致。目标 exe 正在运行时安装会中止，不结束你的进程。可用 `MAKENSIS_EXE` 指定 Windows NSIS 编译器；未指定时自动检查常见安装目录。
 
 只构建发行包、不改动已安装程序：
 
 ```bash
-LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/YiXiMi/release \
+LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/LiteWsl/release \
   bash scripts/build-installer-nsis.sh
 ```
 
@@ -77,13 +77,13 @@ Inno Setup 版本（需要 Windows 已安装 Inno Setup 6）：
 bash scripts/build-installer.sh
 ```
 
-安装包保存在 `D:\YiXiMi\LiteWSL-Setup-<版本号>.exe`，程序安装到 `D:\YiXiMi\lite-wsl.exe`。脚本检测到程序仍在运行时会停止，请先从托盘退出。安装会替换旧版程序、创建桌面和开始菜单快捷方式，并刷新图标缓存；文件哈希核对通过后才删除旧版本安装包。安装日志保存在 `D:\YiXiMi\LiteWSL-Setup.log`。可用 `ISCC` 指定编译器路径，用 `LITE_WSL_INSTALL_DIR` 指定 WSL 格式的安装及安装包输出目录。
+安装包保存在 `D:\LiteWsl\LiteWSL-Setup-<版本号>.exe`，程序安装到 `D:\LiteWsl\lite-wsl.exe`。脚本检测到程序仍在运行时会停止，请先从托盘退出。安装会替换旧版程序、创建桌面和开始菜单快捷方式，并刷新图标缓存；文件哈希核对通过后才删除旧版本安装包。安装日志保存在 `D:\LiteWsl\LiteWSL-Setup.log`。可用 `ISCC` 指定编译器路径，用 `LITE_WSL_INSTALL_DIR` 指定 WSL 格式的安装及安装包输出目录。
 
 若默认代理下载模块失败，可临时使用 `GOPROXY=https://goproxy.cn go mod download`，版本仍由 `go.mod` 固定。
 
 ## 运行
 
-- 正式运行：在 Windows 上双击 `D:\YiXiMi\lite-wsl.exe`。应用数据位于 MyGo 用户数据目录（Windows 为 `%AppData%\Lite WSL`），设置与动作不会导入或覆盖原 Rust 应用配置。
+- 正式运行：在 Windows 上双击 `D:\LiteWsl\lite-wsl.exe`。应用数据位于 MyGo 用户数据目录（Windows 为 `%AppData%\Lite WSL`），设置与动作不会导入或覆盖原 Rust 应用配置。
 - 演示：`lite-wsl.exe --demo`，仅模拟数据。
 - 托盘不可用时窗口仍是完整入口；关闭到托盘只在托盘创建成功时生效。
 - 长任务（安装、导入、导出、注销）不设客户端超时；取消只取消本应用等待。

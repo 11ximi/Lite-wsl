@@ -5,41 +5,48 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"lite-wsl/internal/platform"
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.2.3"
+const Version = "0.2.4"
+
+const updateCheckTimeout = 30 * time.Second
 
 // AutoUpdater bridges the network/package package to the UI thread. Operations never overlap;
 // results commit only while the controller is active and belong to the same generation.
 type AutoUpdater struct {
-	app       *App
-	client    *update.Client
-	runner    platform.Runner
-	mu        sync.Mutex
-	op        string
-	gen       uint64
-	active    bool
-	automatic bool
-	checked   bool
+	app         *App
+	client      *update.Client
+	runner      platform.Runner
+	mu          sync.Mutex
+	op          string
+	gen         uint64
+	active      bool
+	automatic   bool
+	autoInstall bool
+	checked     bool
 }
 
 func NewAutoUpdater(a *App, runner platform.Runner, version, arch string) *AutoUpdater {
 	base, _ := os.UserCacheDir()
 	cache := filepath.Join(base, "Lite WSL", "updates")
-	return &AutoUpdater{app: a, client: update.New(version, arch, cache), runner: runner, automatic: a.Settings.AutoCheckUpdates,
-		active: true}
+	return &AutoUpdater{
+		app: a, client: update.New(version, arch, cache), runner: runner,
+		automatic: a.Settings.AutoCheckUpdates, autoInstall: a.Settings.AutoInstallUpdates,
+		active: true,
+	}
 }
 
-func (u *AutoUpdater) Interfaces() (string, string, bool) {
+func (u *AutoUpdater) Interfaces() (string, string, bool, bool) {
+	if u == nil {
+		return "", "", false, false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u == nil {
-		return "", "", false
-	}
-	return u.client.Current, u.client.Arch, u.automatic
+	return u.client.Current, u.client.Arch, u.automatic, u.autoInstall
 }
 
 func (u *AutoUpdater) SetAutomatic(enabled bool) error {
@@ -48,6 +55,29 @@ func (u *AutoUpdater) SetAutomatic(enabled bool) error {
 	u.mu.Unlock()
 	u.app.Settings.AutoCheckUpdates = enabled
 	return nil
+}
+
+// SetAutoInstall enables the check → download → verify → silent install → relaunch chain.
+// Enabling it with an update already found starts the remaining steps immediately.
+func (u *AutoUpdater) SetAutoInstall(enabled bool) error {
+	u.mu.Lock()
+	u.autoInstall = enabled
+	u.mu.Unlock()
+	a := u.app
+	a.Settings.AutoInstallUpdates = enabled
+	if enabled {
+		u.beginAutomatic()
+	} else if a.Update.Kind == "waiting" {
+		a.Update.Kind, a.Update.Auto, a.Update.Stage = "ready", false, a.t("update.ready")
+	}
+	a.invalidate()
+	return nil
+}
+
+func (u *AutoUpdater) autoInstallEnabled() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.autoInstall
 }
 
 func (u *AutoUpdater) start(op string) bool {
@@ -67,6 +97,66 @@ func (u *AutoUpdater) finish(gen uint64) {
 		u.op = ""
 	}
 	u.mu.Unlock()
+}
+
+func (u *AutoUpdater) current(gen uint64, op string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.active && u.gen == gen && u.op == op
+}
+
+// beginAutomatic continues an available update without further clicks when auto-install is on.
+func (u *AutoUpdater) beginAutomatic() {
+	if !u.autoInstallEnabled() {
+		return
+	}
+	a := u.app
+	if !a.Update.Available {
+		return
+	}
+	switch a.Update.Kind {
+	case "":
+		u.Download()
+	case "ready", "waiting":
+		a.Update.Auto = true
+		u.tryAutoInstall()
+	}
+}
+
+// tryAutoInstall runs on the UI thread. Long WSL tasks defer installation so automatic
+// updates never race an import, export or clone; ResumeAuto retries after task completion.
+func (u *AutoUpdater) tryAutoInstall() {
+	a := u.app
+	if !u.active || !u.autoInstallEnabled() || !a.Update.Available {
+		return
+	}
+	if a.Update.Kind != "ready" && a.Update.Kind != "waiting" {
+		return
+	}
+	a.Update.Auto = true
+	if a.Tasks != nil && a.Tasks.BusyAny() {
+		if a.Update.Kind != "waiting" {
+			a.Update.Kind = "waiting"
+			a.Update.Stage = a.t("update.waiting")
+			a.invalidate()
+		}
+		return
+	}
+	a.Update.Kind = "ready"
+	a.Update.Stage = a.t("update.installing")
+	u.Install(true)
+}
+
+// ResumeAuto may be called from a task-completion goroutine; committed state stays on the UI thread.
+func (u *AutoUpdater) ResumeAuto() {
+	if u == nil {
+		return
+	}
+	if u.app.Dispatch != nil {
+		u.app.Dispatch(u.tryAutoInstall)
+	} else {
+		u.tryAutoInstall()
+	}
 }
 
 // Check auto=true runs only once and skips failures without opening UI. Manual checks report them.
@@ -96,6 +186,8 @@ func (u *AutoUpdater) check(auto bool) {
 	u.app.invalidate()
 	a := u.app
 	async(a, func(ctx context.Context) (*update.Release, error) {
+		ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
+		defer cancel()
 		return u.client.Check(ctx)
 	}, func(rel *update.Release, err error) {
 		u.finish(gen)
@@ -109,6 +201,7 @@ func (u *AutoUpdater) check(auto bool) {
 			return
 		}
 		a.Update = UpdateInfo{Available: true, Release: rel, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
+		u.beginAutomatic()
 	})
 }
 
@@ -126,20 +219,49 @@ func (u *AutoUpdater) Download() {
 		return
 	}
 	rel := *info.Release
+	a.Update.Auto = false
 	a.Update.Kind, a.Update.Stage, a.Update.Error = "downloading", a.t("update.downloading"), ""
-	u.app.invalidate()
-	async(a, func(ctx context.Context) (update.Package, error) { return u.client.Download(ctx, rel) },
-		func(pkg update.Package, err error) {
-			u.finish(gen)
-			if err != nil {
-				a.Update.Kind, a.Update.Stage, a.Update.Error = "", "", err.Error()
+	a.Update.Downloaded, a.Update.Total = 0, rel.Size
+	a.invalidate()
+	report := func(done, total int64, attempt int) {
+		apply := func() {
+			if !u.current(gen, "download") || a.Update.Kind != "downloading" {
 				return
 			}
-			a.Update.Kind, a.Update.Stage, a.Update.Package = "ready", a.t("update.ready"), pkg
-		})
+			a.Update.Downloaded, a.Update.Total = done, total
+			switch {
+			case attempt > 1 && done == 0:
+				a.Update.Stage = a.t("update.downloadRetry", attempt, update.DownloadAttempts)
+			case total > 0:
+				a.Update.Stage = a.t("update.downloadingBytes", formatBytesIEC(uint64(done)), formatBytesIEC(uint64(total)))
+			}
+			a.invalidate()
+		}
+		if a.Dispatch != nil {
+			a.Dispatch(apply)
+		} else {
+			apply()
+		}
+	}
+	async(a, func(ctx context.Context) (update.Package, error) {
+		return u.client.DownloadWithProgress(ctx, rel, report)
+	}, func(pkg update.Package, err error) {
+		u.finish(gen)
+		if err != nil {
+			a.Update.Kind, a.Update.Stage, a.Update.Auto = "", "", false
+			a.Update.Downloaded, a.Update.Total = 0, 0
+			a.Update.Error = a.t("update.downloadFailed", err.Error())
+			return
+		}
+		a.Update.Downloaded, a.Update.Total = 0, 0
+		a.Update.Kind, a.Update.Stage, a.Update.Package = "ready", a.t("update.ready"), pkg
+		u.beginAutomatic()
+	})
 }
 
-func (u *AutoUpdater) Install() {
+// Install starts the detached helper. Automatic installation runs NSIS silently and
+// relaunches the updated program; manual installation opens the normal wizard.
+func (u *AutoUpdater) Install(automatic bool) {
 	if !u.start("install") {
 		return
 	}
@@ -148,11 +270,18 @@ func (u *AutoUpdater) Install() {
 	u.mu.Unlock()
 	a := u.app
 	pkg := a.Update.Package
-	if a.Update.Kind != "ready" {
+	if a.Update.Kind != "ready" && a.Update.Kind != "waiting" {
 		u.finish(gen)
 		return
 	}
-	async(a, func(ctx context.Context) (bool, error) { return true, update.Install(ctx, u.runner, pkg) },
+	a.Update.Auto = automatic
+	a.Update.Kind = "ready"
+	if automatic {
+		a.Update.Stage = a.t("update.installing")
+	} else {
+		a.Update.Stage = a.t("update.ready")
+	}
+	async(a, func(ctx context.Context) (bool, error) { return true, update.Install(ctx, u.runner, pkg, automatic) },
 		func(_ bool, err error) {
 			u.finish(gen)
 			if err != nil {

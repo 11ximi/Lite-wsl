@@ -4,6 +4,7 @@ package update
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +25,7 @@ const (
 	latestURL              = "https://api.github.com/repos/" + repository + "/releases/latest"
 	MaxPackageBytes  int64 = 256 << 20
 	maxMetadataBytes int64 = 1 << 20
+	DownloadAttempts       = 3
 )
 
 type Release struct {
@@ -39,11 +42,23 @@ type Package struct {
 type Client struct {
 	HTTP                    *http.Client
 	Current, Arch, CacheDir string
+	// RetryDelay is the base pause between interrupted downloads; tests set it to zero.
+	RetryDelay time.Duration
+	// StallTimeout aborts a transfer that receives no bytes for this long.
+	StallTimeout time.Duration
 }
 
 func New(current, arch, cacheDir string) *Client {
-	return &Client{Current: current, Arch: arch, CacheDir: cacheDir, HTTP: &http.Client{
-		Timeout: 30 * time.Minute,
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// HTTP/1.1 avoids proxy and CDN resets seen with HTTP/2 streams on unstable paths.
+	transport.ForceAttemptHTTP2 = false
+	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	transport.TLSHandshakeTimeout = 10 * time.Second
+	transport.ResponseHeaderTimeout = 20 * time.Second
+	transport.IdleConnTimeout = 90 * time.Second
+	return &Client{Current: current, Arch: arch, CacheDir: cacheDir, RetryDelay: 600 * time.Millisecond, StallTimeout: 45 * time.Second, HTTP: &http.Client{
+		Transport: transport,
+		Timeout:   30 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("too many update redirects")
@@ -116,7 +131,7 @@ func (c *Client) get(ctx context.Context, address string) (*http.Response, error
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("update request: %s", resp.Status)
+		return nil, &httpStatusError{code: resp.StatusCode, status: resp.Status}
 	}
 	return resp, nil
 }
@@ -132,6 +147,82 @@ func (c *Client) read(ctx context.Context, address string, limit int64) ([]byte,
 		err = errors.New("update metadata exceeds size limit")
 	}
 	return b, err
+}
+
+type httpStatusError struct {
+	code   int
+	status string
+}
+
+func (e *httpStatusError) Error() string { return "update request: " + e.status }
+
+type permanentError struct{ err error }
+
+func (e permanentError) Error() string { return e.err.Error() }
+func (e permanentError) Unwrap() error { return e.err }
+
+func retryableDownloadError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var permanent permanentError
+	if errors.As(err, &permanent) {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var status *httpStatusError
+	if errors.As(err, &status) {
+		return status.code == http.StatusTooManyRequests || status.code >= 500
+	}
+	return true
+}
+
+// progressWriter emits real transferred bytes at most every 256 KiB and resets its
+// idle timer whenever the server makes progress.
+type progressWriter struct {
+	w           io.Writer
+	done, total int64
+	attempt     int
+	last        int64
+	report      func(done, total int64, attempt int)
+}
+
+func (p *progressWriter) Write(b []byte) (int, error) {
+	n, err := p.w.Write(b)
+	p.done += int64(n)
+	if p.report != nil && (p.done-p.last >= 256<<10 || (p.total > 0 && p.done >= p.total)) {
+		p.last = p.done
+		p.report(p.done, p.total, p.attempt)
+	}
+	return n, err
+}
+
+type stallBody struct {
+	r       io.ReadCloser
+	timer   *time.Timer
+	timeout time.Duration
+	fired   atomic.Bool
+}
+
+func newStallBody(r io.ReadCloser, timeout time.Duration, cancel context.CancelFunc) *stallBody {
+	b := &stallBody{r: r, timeout: timeout}
+	b.timer = time.AfterFunc(timeout, func() { b.fired.Store(true); cancel() })
+	return b
+}
+
+func (b *stallBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if n > 0 && !b.fired.Load() {
+		b.timer.Reset(b.timeout)
+	}
+	return n, err
+}
+
+func (b *stallBody) Close() error {
+	b.timer.Stop()
+	return b.r.Close()
 }
 
 type asset struct {
@@ -254,7 +345,13 @@ func (c *Client) Check(ctx context.Context) (*Release, error) {
 }
 
 // Download removes only its own staging directory on failure, never the installed app.
-func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err error) {
+func (c *Client) Download(ctx context.Context, r Release) (Package, error) {
+	return c.DownloadWithProgress(ctx, r, nil)
+}
+
+// DownloadWithProgress retries interrupted transfers with fresh staging directories. Each
+// attempt verifies size and SHA-256; checksum mismatches are permanent and are never retried.
+func (c *Client) DownloadWithProgress(ctx context.Context, r Release, progress func(done, total int64, attempt int)) (pkg Package, err error) {
 	if r.Size <= 0 || r.Size > MaxPackageBytes || !validAssetURL(r.URL, r.Tag, r.Name) {
 		return pkg, errors.New("invalid update package")
 	}
@@ -264,6 +361,37 @@ func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err erro
 	if filepath.Base(r.Name) != r.Name || !strings.HasSuffix(r.Name, ".exe") {
 		return pkg, errors.New("invalid installer name")
 	}
+	for attempt := 1; attempt <= DownloadAttempts; attempt++ {
+		if progress != nil {
+			progress(0, r.Size, attempt)
+		}
+		pkg, err = c.downloadOnce(ctx, r, progress, attempt)
+		if err == nil {
+			return pkg, nil
+		}
+		if ctx.Err() != nil {
+			return Package{}, ctx.Err()
+		}
+		if !retryableDownloadError(err) || attempt == DownloadAttempts {
+			if retryableDownloadError(err) {
+				return Package{}, fmt.Errorf("installer download failed after %d attempts: %w", attempt, err)
+			}
+			return Package{}, err
+		}
+		if c.RetryDelay > 0 {
+			timer := time.NewTimer(time.Duration(attempt) * c.RetryDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return Package{}, ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return Package{}, err
+}
+
+func (c *Client) downloadOnce(ctx context.Context, r Release, progress func(done, total int64, attempt int), attempt int) (pkg Package, err error) {
 	if err := os.MkdirAll(c.CacheDir, 0700); err != nil {
 		return pkg, err
 	}
@@ -276,13 +404,20 @@ func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err erro
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	resp, err := c.get(ctx, r.URL)
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+	stall := c.StallTimeout
+	if stall <= 0 {
+		stall = 45 * time.Second
+	}
+	resp, err := c.get(attemptCtx, r.URL)
 	if err != nil {
 		return pkg, err
 	}
-	defer resp.Body.Close()
+	body := newStallBody(resp.Body, stall, cancelAttempt)
+	defer body.Close()
 	if resp.ContentLength >= 0 && resp.ContentLength != r.Size {
-		return pkg, errors.New("installer Content-Length differs from release size")
+		return pkg, fmt.Errorf("installer Content-Length differs from release size")
 	}
 	path := filepath.Join(dir, r.Name)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -290,12 +425,16 @@ func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err erro
 		return pkg, err
 	}
 	h := sha256.New()
-	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, r.Size+1))
+	writer := &progressWriter{w: io.MultiWriter(f, h), total: r.Size, attempt: attempt, report: progress}
+	n, copyErr := io.Copy(writer, io.LimitReader(body, r.Size+1))
 	if copyErr == nil {
 		copyErr = f.Sync()
 	}
 	closeErr := f.Close()
 	if copyErr != nil {
+		if body.fired.Load() {
+			return pkg, fmt.Errorf("update download stalled for %s: %s", stall, copyErr)
+		}
 		return pkg, copyErr
 	}
 	if closeErr != nil {
@@ -305,7 +444,7 @@ func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err erro
 		return pkg, fmt.Errorf("installer size mismatch: got %d, expected %d", n, r.Size)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != r.SHA256 {
-		return pkg, errors.New("installer SHA-256 mismatch")
+		return pkg, permanentError{errors.New("installer SHA-256 mismatch")}
 	}
 	return Package{Path: path, SHA256: r.SHA256, Size: r.Size}, nil
 }

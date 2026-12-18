@@ -14,6 +14,7 @@ func (a *App) ensureSettingsBaseline() {
 		a.SettingsBaseline = a.Settings
 		a.SettingsBaselinePoll = a.SettingsPoll
 		a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
+		a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
 		a.SettingsBaselineReady = true
 	}
 }
@@ -22,7 +23,15 @@ func (a *App) autoUpdateEnabled() bool {
 	if a.Updates == nil {
 		return false
 	}
-	_, _, enabled := a.Updates.Interfaces()
+	_, _, enabled, _ := a.Updates.Interfaces()
+	return enabled
+}
+
+func (a *App) autoInstallEnabled() bool {
+	if a.Updates == nil {
+		return false
+	}
+	_, _, _, enabled := a.Updates.Interfaces()
 	return enabled
 }
 
@@ -32,7 +41,7 @@ func (a *App) settingsDirty() bool {
 		a.Settings.TerminalCommand != a.SettingsBaseline.TerminalCommand ||
 		a.Settings.IDEPath != a.SettingsBaseline.IDEPath ||
 		a.Lang != a.SettingsBaseline.Language ||
-		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic
+		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic || a.autoInstallEnabled() != a.SettingsBaselineAutoInstall
 }
 
 // viewSettingsModal 使用双栏设置窗，保留工作台上下文。
@@ -281,7 +290,10 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 						})
 					}
 
-					if searching && a.settingsMatchesQuery(a.t("update.title"), a.t("update.description"), "update", "GitHub", "自动更新", "检查更新") {
+					if searching && a.settingsMatchesQuery(
+						a.t("update.title"), a.t("update.description"), a.t("update.autoInstall"), a.t("update.autoInstallDesc"),
+						"update", "GitHub", "自动更新", "检查更新", "自动下载", "自动安装", "重启", "install", "restart",
+					) {
 						matched++
 						a.viewUpdates(c)
 					}
@@ -302,14 +314,39 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 	})
 }
 
+// updateSummary keeps release notes to one readable sentence in the settings card; the full
+// release page remains one click away.
+func updateSummary(notes string, limit int) string {
+	for _, line := range strings.Split(strings.ReplaceAll(notes, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "```") ||
+			strings.HasPrefix(line, "---") || strings.HasPrefix(line, "![") || strings.HasPrefix(line, "<") {
+			continue
+		}
+		line = strings.TrimLeft(line, "-*+ ")
+		line = strings.ReplaceAll(line, "`", "")
+		line = strings.ReplaceAll(line, "**", "")
+		line = strings.Join(strings.Fields(line), " ")
+		if line == "" {
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) > limit {
+			return string(runes[:limit]) + "…"
+		}
+		return line
+	}
+	return ""
+}
+
 func (a *App) viewUpdates(c *ui.Context) {
 	d := design(c)
-	current, arch, automatic := a.Updates.Interfaces()
+	current, arch, automatic, autoInstall := a.Updates.Interfaces()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		settingGroupLabel(c, a.t("update.title"))
 		settingGroup(c).Children(func() {
 			settingRow(c, a.t("update.autoTitle"), a.t("update.description"), func() {
-				sw := ternSwitch(c, "updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
+				ternSwitch(c, "updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
 					if err := a.Updates.SetAutomatic(enabled); err != nil {
 						a.SettingsErr = err.Error()
 					} else {
@@ -317,7 +354,17 @@ func (a *App) viewUpdates(c *ui.Context) {
 					}
 					a.invalidate()
 				})
-				_ = sw
+			})
+			insetSeparator(c)
+			settingRow(c, a.t("update.autoInstallTitle"), a.t("update.autoInstallDesc"), func() {
+				ternSwitch(c, "updates-auto-install", a.t("update.autoInstall"), &autoInstall, func(enabled bool) {
+					if err := a.Updates.SetAutoInstall(enabled); err != nil {
+						a.SettingsErr = err.Error()
+					} else {
+						a.SettingsMsg = a.t("settings.saved")
+					}
+					a.invalidate()
+				})
 			})
 			insetSeparator(c)
 			settingRow(c, a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
@@ -325,21 +372,28 @@ func (a *App) viewUpdates(c *ui.Context) {
 			})
 			if a.Update.Available {
 				insetSeparator(c)
-				desc := a.Update.Notes
+				desc := updateSummary(a.Update.Notes, 120)
 				if desc == "" {
 					desc = a.Update.Stage
 				}
 				settingRow(c, a.t("update.available")+" "+a.Update.Version, desc, func() {
-					if a.Update.Kind == "" {
+					switch a.Update.Kind {
+					case "":
 						actionButton(c, a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
 						actionButton(c, a.t("update.download"), "download", primary).OnClick(func() { a.Updates.Download(); a.invalidate() })
-					} else if a.Update.Kind == "ready" {
-						actionButton(c, a.t("update.install"), "check", primary).OnClick(func() { a.Updates.Install(); a.invalidate() })
-					} else if a.Update.Kind == "installFailed" {
-						actionButton(c, a.t("update.retry"), "refresh", ghost).OnClick(func() { a.Updates.Install(); a.invalidate() })
+					case "ready":
+						if a.Update.Auto {
+							actionButton(c, a.t("update.installRestart"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
+						} else {
+							actionButton(c, a.t("update.install"), "check", primary).OnClick(func() { a.Updates.Install(false); a.invalidate() })
+						}
+					case "waiting":
+						actionButton(c, a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
+					case "installFailed":
+						actionButton(c, a.t("update.retry"), "refresh", ghost).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
 					}
 				})
-				if a.Update.Kind == "downloading" || a.Update.Kind == "installFailed" {
+				if a.Update.Kind == "downloading" || a.Update.Kind == "waiting" || a.Update.Kind == "installing" {
 					ui.Text(c, a.Update.Stage).FontSize(metaSize).TextColor(d.Text3).Padding(0, 14)
 				}
 			}
@@ -558,6 +612,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 				a.SettingsPoll = a.SettingsBaselinePoll
 				if a.Updates != nil {
 					_ = a.Updates.SetAutomatic(a.SettingsBaselineAutomatic)
+					_ = a.Updates.SetAutoInstall(a.SettingsBaselineAutoInstall)
 				}
 				if a.SettingsBaseline.Language == "en" {
 					a.SetLanguage(1)
@@ -575,6 +630,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 					a.SettingsBaseline = a.Settings
 					a.SettingsBaselinePoll = a.SettingsPoll
 					a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
+					a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
 				}
 				a.invalidate()
 			})
