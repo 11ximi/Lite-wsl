@@ -101,28 +101,74 @@ func (d *Demo) Resources(ctx context.Context, x wsl.Distro) (wsl.Resources, erro
 	}
 	d.tick++
 	t := d.tick
-	rss := uint64(380<<20) + (t%5)*(24<<20)
-	cpuDistro := t * 95
+	rssBase := uint64(380 << 20)
+	cpuBase := uint64(900)
 	disk := "Filesystem Size Used Avail Use% Mounted on\n/dev/sdc 256G 18G 238G 8% /"
+	procDefs := []struct {
+		pid   int
+		name  string
+		cpu   uint64
+		rssMB uint64
+	}{
+		{2104, "code", 820, 240},
+		{1880, "node", 430, 150},
+		{3012, "python3", 180, 74},
+		{112, "systemd", 35, 18},
+		{556, "containerd", 22, 32},
+	}
 	if x.Name == "archlinux" {
-		rss = uint64(210<<20) + (t%4)*(12<<20)
-		cpuDistro = t * 35
+		rssBase = uint64(210 << 20)
+		cpuBase = 1200
 		disk = "Filesystem Size Used Avail Use% Mounted on\n/dev/sdd 128G 9G 119G 7% /"
+		procDefs = []struct {
+			pid   int
+			name  string
+			cpu   uint64
+			rssMB uint64
+		}{
+			{4201, "render", 1000, 92},
+			{812, "pi", 260, 58},
+			{1777, "agy", 110, 37},
+			{333, "tern daemon", 60, 28},
+			{334, "tern remote", 30, 12},
+		}
+	}
+	procs := make([]wsl.ProcessInfo, 0, len(procDefs))
+	var distroTicks uint64
+	for _, def := range procDefs {
+		rss := uint64(def.rssMB<<20) * (1 + (t%4)/20)
+		procs = append(procs, wsl.ProcessInfo{
+			PID: def.pid, Name: def.name, CPUTicks: t * def.cpu * 5, RSSBytes: rss,
+		})
+		distroTicks += t * def.cpu * 5
+	}
+	if distroTicks == 0 {
+		distroTicks = t * cpuBase
+	}
+	coreRates := []uint64{900, 1100, 800, 200, 300, 700, 150, 50, 400, 250, 100, 650}
+	cores := make([]uint64, len(coreRates))
+	for i, rate := range coreRates {
+		cores[i] = t * rate * 5
 	}
 	return wsl.Resources{
 		Memory:         "MemTotal: 8388608 kB\nMemAvailable: 6291456 kB",
 		Disk:           disk,
 		Load:           "0.18 0.14 0.10 1/96 1024",
 		SampledAt:      time.Now().UnixNano(),
-		VMCPUTicks:     t * 1600,
-		CPUCores:       8,
-		DistroCPUTicks: cpuDistro,
-		DistroRSSBytes: rss,
+		VMCPUTicks:     t * 16000 * 5,
+		CPUCores:       12,
+		CPUCoreTicks:   cores,
+		DistroCPUTicks: distroTicks,
+		DistroRSSBytes: rssBase,
+		UptimeSeconds:  5400 + t*2,
+		Processes:      procs,
+		HasProcesses:   true,
 		NetRxBytes:     t * (420 << 10),
 		NetTxBytes:     t * (95 << 10),
 		HasNet:         true,
 	}, nil
 }
+
 func (d *Demo) ReadDistroConfig(ctx context.Context, x wsl.Distro) (string, error) {
 	return "[boot]\nsystemd = true\n", nil
 }

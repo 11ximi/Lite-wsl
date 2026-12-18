@@ -97,6 +97,9 @@ func (c *Client) Launch(ctx context.Context, kind string, d Distro, command stri
 	case "explorer":
 		r.Program = "explorer.exe"
 		r.Args = []string{`\\wsl.localhost\` + d.Name + `\`}
+	case "taskmgr":
+		r.Program = "taskmgr.exe"
+		r.Args = nil
 	case "ide":
 		ide := strings.TrimSpace(idePath)
 		if ide == "" {

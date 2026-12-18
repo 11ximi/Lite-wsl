@@ -23,7 +23,7 @@ type Settings struct {
 }
 
 func Defaults() Settings {
-	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 5, AutoCheckUpdates: true, AutoInstallUpdates: false}
+	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 2, AutoCheckUpdates: true, AutoInstallUpdates: false}
 }
 
 type Store struct{ Path string }

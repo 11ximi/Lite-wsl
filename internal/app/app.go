@@ -116,6 +116,7 @@ func (a *App) Select(name string) {
 	if a.Selected == name {
 		return
 	}
+	a.ResourceModal = ""
 	a.Selected = name
 	a.ConfTarget = name
 	a.ConfLoaded = false
@@ -127,6 +128,11 @@ func (a *App) Select(name string) {
 	a.ConfMsg = ""
 	a.ConfErr = ""
 	a.LoadDetails()
+	if a.Page == "distros" && a.DetailTab == 1 && a.ConfigSubTab == 1 {
+		if d, ok := a.SelectedDistro(); ok {
+			a.EnsureDistroConfigLoaded(d)
+		}
+	}
 }
 
 func (a *App) SelectedDistro() (wsl.Distro, bool) {
@@ -307,6 +313,17 @@ func (a *App) DoClone() {
 		a.BackupErr = e.Error()
 	}
 	a.invalidate()
+}
+
+// EnsureDistroConfigLoaded 在运行中的发行版配置页自动读取 /etc/wsl.conf；绝不隐式启动停止态。
+func (a *App) EnsureDistroConfigLoaded(d wsl.Distro) {
+	if d.State != wsl.Running || a.ConfBusy {
+		return
+	}
+	if a.ConfLoaded && a.ConfIdentity == identity(d) {
+		return
+	}
+	a.doReadConf(d)
 }
 
 func (a *App) ReadConf() {

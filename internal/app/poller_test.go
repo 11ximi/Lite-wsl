@@ -146,8 +146,8 @@ func TestPollerConfigureClampsZeroInterval(t *testing.T) {
 
 	p.Configure(0, true)
 	tm := clock.next(t)
-	if tm.every != 5*time.Second {
-		t.Fatalf("interval=%v，期望 %v", tm.every, 5*time.Second)
+	if tm.every != 2*time.Second {
+		t.Fatalf("interval=%v，期望 %v", tm.every, 2*time.Second)
 	}
 }
 

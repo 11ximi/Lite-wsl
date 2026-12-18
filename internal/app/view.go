@@ -11,6 +11,7 @@ import (
 )
 
 func (a *App) OpenSettings() {
+	a.ResourceModal = ""
 	if a.SettingsTab == 1 {
 		a.SettingsTab = 0
 	}
@@ -48,6 +49,8 @@ func (a *App) View(c *ui.Context) {
 		case a.ManageModalOp != "":
 			a.ManageModalOp = ""
 			a.ManageValue = ""
+		case a.ResourceModal != "":
+			a.ResourceModal = ""
 		case a.CommandPaletteOpen:
 			a.CloseCommandPalette()
 		case a.WSLConfigEditorOpen:
@@ -69,7 +72,7 @@ func (a *App) View(c *ui.Context) {
 	}
 
 	pad := pagePadFor(width)
-	blocked := a.SettingsOpen || a.Confirm != nil || a.ManageModalOp != "" || a.ActionEditorOpen || a.CommandPaletteOpen || a.WSLConfigEditorOpen
+	blocked := a.SettingsOpen || a.Confirm != nil || a.ManageModalOp != "" || a.ActionEditorOpen || a.CommandPaletteOpen || a.WSLConfigEditorOpen || a.ResourceModal != ""
 	if !blocked && c.Shortcut(ui.Cmd, ui.KeyB) {
 		a.SidebarCollapsed = !a.SidebarCollapsed
 		a.SidebarHoverOpen = false
@@ -166,6 +169,9 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 
+	if a.ResourceModal != "" {
+		a.viewResourceModal(c)
+	}
 	if a.SettingsOpen {
 		a.viewSettingsModal(c)
 	}

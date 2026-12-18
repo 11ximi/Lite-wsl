@@ -45,9 +45,12 @@ func TestWorkbenchActionsAndLayout(t *testing.T) {
 						t.Fatalf("工作区配置页未展示全局 .wslconfig 入口")
 					}
 					click(t, tt, a.t("conf.tabDistro"))
+					if !a.ConfLoaded {
+						t.Fatal("运行中发行版配置应自动读取")
+					}
 					save, ok := tt.Access(a.t("settings.saveConf"))
-					if !ok || !save.Disabled || save.Bounds.Y+save.Bounds.H > 600 {
-						t.Fatalf("未读取配置时保存必须禁用且留在视口: %+v", save)
+					if !ok || save.Disabled || save.Bounds.Y+save.Bounds.H > 600 {
+						t.Fatalf("自动读取后保存应可用且留在视口: %+v", save)
 					}
 				})
 			}

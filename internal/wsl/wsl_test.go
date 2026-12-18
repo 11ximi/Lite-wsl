@@ -232,6 +232,11 @@ func TestLaunchStrategies(t *testing.T) {
 	if req.Program != "explorer.exe" || req.Args[0] != `\\wsl.localhost\My Distro\` {
 		t.Fatalf("%q", req.Args)
 	}
+	_ = c.Launch(context.Background(), "taskmgr", d, "")
+	req = f.last()
+	if req.Program != "taskmgr.exe" || len(req.Args) != 0 || !req.Detached || !req.Visible {
+		t.Fatalf("Task Manager launch: %+v", req)
+	}
 	c.IDEPath = "code-insiders"
 	if e := c.Launch(context.Background(), "ide", d, ""); e != nil {
 		t.Fatal(e)

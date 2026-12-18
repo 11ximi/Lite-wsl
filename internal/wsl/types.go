@@ -16,6 +16,13 @@ type Distro struct {
 	Default        bool
 }
 type Online struct{ Name, Description string }
+type ProcessInfo struct {
+	PID      int
+	Name     string
+	CPUTicks uint64
+	RSSBytes uint64
+}
+
 type Resources struct {
 	Memory, Disk, Load string
 	// SampledAt 是采样时间（Unix 纳秒），用于计算相邻采样的速率。
@@ -29,4 +36,11 @@ type Resources struct {
 	// NetRxBytes / NetTxBytes 为非回环网卡累计收发字节（/proc/net/dev，WSL 2 所有发行版共享网络命名空间）。
 	NetRxBytes, NetTxBytes uint64
 	HasNet                 bool
+	// CPUCoreTicks 为每个逻辑核心累计 jiffies（/proc/stat cpuN），供逐核心差分。
+	CPUCoreTicks []uint64
+	// UptimeSeconds 为发行版内核启动后的秒数（/proc/uptime）。
+	UptimeSeconds uint64
+	// Processes 为当前发行版 PID 命名空间进程快照（只读 /proc/PID/stat）。
+	Processes    []ProcessInfo
+	HasProcesses bool
 }

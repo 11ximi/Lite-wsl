@@ -19,7 +19,6 @@ func init() {
 		"status.ready":  {"工作空间就绪", "Workspace ready"},
 		"status.demo":   {"演示模式", "Demo mode"},
 		"confirm.title": {"确认此操作", "Confirm this action"}, "confirm.caution": {"请先保存工作，再继续操作。", "Save your work before continuing."},
-		"detail.configHint":   {"读取配置后再编辑。保存前会备份，重启发行版后生效。", "Read before editing. Saving creates a backup; a restart applies the changes."},
 		"detail.dangerZone":   {"危险操作", "Danger zone"},
 		"detail.dangerHint":   {"注销会永久删除该发行版及其虚拟磁盘数据，操作前请先导出备份。", "Unregistering permanently removes this distribution and its virtual disk. Export a backup first."},
 		"settings.global":     {"WSL 全局配置", "WSL configuration"},
@@ -60,7 +59,7 @@ func init() {
 		"settings.search":     {"搜索设置…", "Search settings…"},
 		"settings.noMatch":    {"没有匹配的设置项", "No matching settings"},
 		"settings.catGeneral": {"常规", "General"},
-		"settings.versionTag": {"版本 0.2.6 · 设置", "v0.2.6 · settings.json"},
+		"settings.versionTag": {"版本 0.2.7 · 设置", "v0.2.7 · settings.json"},
 	}
 	for k, v := range entries {
 		messages[k] = v

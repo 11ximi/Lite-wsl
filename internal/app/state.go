@@ -46,9 +46,10 @@ type UpdateBridge interface {
 }
 
 type App struct {
-	Updates      UpdateBridge
-	Update       UpdateInfo
-	ConfAdvanced bool
+	ResourceModal string
+	Updates       UpdateBridge
+	Update        UpdateInfo
+	ConfAdvanced  bool
 
 	Context context.Context
 
