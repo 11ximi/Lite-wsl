@@ -242,3 +242,28 @@ func TestAutoUpdaterEnablingAutomaticInstallOnFoundUpdateStartsChain(t *testing.
 		t.Fatal("auto chain did not request silent install")
 	}
 }
+
+func TestAutoUpdaterManualCheckReportsUpToDateAndSilentCheckStaysQuiet(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	runner := &installRunner{}
+	u := NewAutoUpdater(a, runner, "0.2.3", "amd64")
+	a.Updates = u
+	// Fixture's latest release is v0.2.3, equal to current version.
+	u.client.HTTP.Transport = updateTransport{payload: "x", checksum: strings.Repeat("0", 64)}
+	u.Check()
+	if a.Update.Available || a.Update.Error != "" || !a.Update.Checked || !a.Update.UpToDate || a.Update.Checking {
+		t.Fatalf("manual up-to-date state missing: %+v", a.Update)
+	}
+	if len(runner.reqs) != 0 {
+		t.Fatal("up-to-date check launched installer")
+	}
+	// A silent startup check must not show the manual "up to date" banner.
+	a.Update = UpdateInfo{}
+	u.checked = false
+	u.automatic = true
+	u.CheckAuto()
+	if a.Update.UpToDate || a.Update.Checked || a.Update.Error != "" {
+		t.Fatalf("silent check should stay quiet: %+v", a.Update)
+	}
+}

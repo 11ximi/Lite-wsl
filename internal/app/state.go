@@ -31,6 +31,9 @@ type UpdateInfo struct {
 	Package           update.Package
 	Error             string
 	Auto              bool
+	Checking          bool
+	Checked           bool
+	UpToDate          bool
 	Downloaded, Total int64
 }
 

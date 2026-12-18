@@ -347,8 +347,28 @@ func (a *App) viewUpdates(c *ui.Context) {
 			})
 			insetSeparator(c)
 			settingRow(c, a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
-				actionButton(c, a.t("update.check"), "refresh", ghost).OnClick(func() { a.Updates.Check(); a.invalidate() })
+				actionButton(c, a.t("update.check"), "refresh", ghost).Disabled(a.Update.Checking).OnClick(func() {
+					a.Updates.Check()
+					a.invalidate()
+				})
 			})
+			if a.Update.Checking {
+				ui.Box(c).Padding(4, 10).Children(func() {
+					ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Radius(rowRadius).
+						Background(d.SubtleFill).Border(1, d.Line1).Children(func() {
+						ui.Icon(c, icons["refresh"]).FontSize(iconSm).TextColor(d.Text3).Shrink(0)
+						ui.Text(c, a.t("update.checking")).FontSize(metaSize).TextColor(d.Text2).SingleLine()
+					})
+				})
+			} else if !a.Update.Available && a.Update.UpToDate && a.Update.Error == "" {
+				ui.Box(c).Padding(4, 10).Children(func() {
+					ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Radius(rowRadius).
+						Background(d.SuccessSoft).Border(1, mix(d.SuccessSoft, d.Success, 0.22)).Children(func() {
+						ui.Icon(c, icons["check"]).FontSize(iconSm).TextColor(d.Success).Shrink(0)
+						ui.Text(c, fmt.Sprintf(a.t("update.upToDate"), current)).FontSize(metaSize).TextColor(d.Success).SingleLine()
+					})
+				})
+			}
 			if a.Update.Available {
 				insetSeparator(c)
 				settingRow(c, a.t("update.available")+" "+a.Update.Version, "", func() {
