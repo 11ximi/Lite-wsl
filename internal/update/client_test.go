@@ -140,3 +140,119 @@ func TestInvalidPackageNames(t *testing.T) {
 		t.Fatal("path traversal accepted")
 	}
 }
+
+type flakyTransport struct {
+	base      memoryTransport
+	failCount int
+	calls     int
+}
+
+func (f *flakyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, ".exe") {
+		f.calls++
+		if f.calls <= f.failCount {
+			return nil, io.ErrUnexpectedEOF
+		}
+	}
+	return f.base.RoundTrip(r)
+}
+
+type progressEvent struct {
+	done, total int64
+	attempt     int
+}
+
+func TestDownloadRetriesInterruptedTransferAndReportsRealProgress(t *testing.T) {
+	c, _, _ := fixture(t, "amd64", "installer-payload")
+	c.RetryDelay = 0
+	r, err := c.Check(context.Background())
+	if err != nil || r == nil {
+		t.Fatalf("release=%+v err=%v", r, err)
+	}
+	transport := &flakyTransport{base: c.HTTP.Transport.(memoryTransport), failCount: 2}
+	c.HTTP.Transport = transport
+	var events []progressEvent
+	pkg, err := c.DownloadWithProgress(context.Background(), *r, func(done, total int64, attempt int) {
+		events = append(events, progressEvent{done, total, attempt})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pkg.Verify(); err != nil {
+		t.Fatal(err)
+	}
+	if transport.calls != 3 {
+		t.Fatalf("expected 3 download attempts, got %d", transport.calls)
+	}
+	wantAttempts := []int{1, 2, 3}
+	seen := map[int]bool{}
+	for _, ev := range events {
+		if ev.total != int64(len("installer-payload")) {
+			t.Fatalf("progress total=%d", ev.total)
+		}
+		if ev.attempt < 1 || ev.attempt > 3 {
+			t.Fatalf("invalid attempt: %+v", ev)
+		}
+		seen[ev.attempt] = true
+		if ev.done < 0 || ev.done > ev.total {
+			t.Fatalf("invalid bytes: %+v", ev)
+		}
+	}
+	for _, a := range wantAttempts {
+		if !seen[a] {
+			t.Fatalf("attempt %d emitted no progress: %+v", a, events)
+		}
+	}
+	if events[len(events)-1].done != int64(len("installer-payload")) || events[len(events)-1].attempt != 3 {
+		t.Fatalf("missing final progress event: %+v", events)
+	}
+	entries, _ := os.ReadDir(c.CacheDir)
+	if len(entries) != 1 {
+		t.Fatalf("retry left staging directories: %v", entries)
+	}
+}
+
+func TestDownloadStopsAfterThreeInterruptedAttempts(t *testing.T) {
+	c, _, _ := fixture(t, "amd64", "installer-payload")
+	c.RetryDelay = 0
+	r, err := c.Check(context.Background())
+	if err != nil || r == nil {
+		t.Fatal(err)
+	}
+	transport := &flakyTransport{base: c.HTTP.Transport.(memoryTransport), failCount: 99}
+	c.HTTP.Transport = transport
+	if _, err := c.Download(context.Background(), *r); err == nil || !strings.Contains(err.Error(), "after 3 attempts") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if transport.calls != 3 {
+		t.Fatalf("calls=%d", transport.calls)
+	}
+	entries, _ := os.ReadDir(c.CacheDir)
+	if len(entries) != 0 {
+		t.Fatalf("failed attempts left staging directories: %v", entries)
+	}
+}
+
+func TestChecksumMismatchIsNotRetried(t *testing.T) {
+	c, sum, _ := fixture(t, "amd64", "installer-payload")
+	c.RetryDelay = 0
+	r, err := c.Check(context.Background())
+	if err != nil || r == nil {
+		t.Fatal(err)
+	}
+	tampered, _ := hex.DecodeString(sum)
+	tampered[0] ^= 1
+	r.SHA256 = hex.EncodeToString(tampered)
+	transport := &flakyTransport{base: c.HTTP.Transport.(memoryTransport)}
+	c.HTTP.Transport = transport
+	if _, err := c.DownloadWithProgress(context.Background(), *r, func(int64, int64, int) {}); err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if transport.calls != 1 {
+		t.Fatalf("checksum mismatch was retried: calls=%d", transport.calls)
+	}
+	entries, _ := os.ReadDir(c.CacheDir)
+	if len(entries) != 0 {
+		t.Fatalf("checksum failure left staging files: %v", entries)
+	}
+}

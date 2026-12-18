@@ -63,9 +63,9 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 ```
 
 - `--demo` 只用于界面预览，使用模拟后端与临时数据目录；**正式运行绝不自动回退到演示数据**。Linux/WSL 不加 `--demo` 会直接报错退出，这是有意行为。
-- `scripts/build-windows.sh` 默认写入 `/mnt/d/YiXiMi`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。脚本通过临时文件与原子改名，失败不截断旧 exe。
+- `scripts/build-windows.sh` 默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。脚本通过临时文件与原子改名，失败不截断旧 exe。
 - `scripts/build-installer-nsis.sh` 默认包含静默安装与哈希核对。只打包不改动已安装程序时用：
-  `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/YiXiMi/release bash scripts/build-installer-nsis.sh`。
+  `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/LiteWsl/release bash scripts/build-installer-nsis.sh`。
   支持 `LITE_WSL_INSTALL_DIR`、`MAKENSIS_EXE`；程序正在运行时安装脚本会中止，**不会结束用户进程**。
 - 依赖下载失败时可临时用 `GOPROXY=https://goproxy.cn go mod download`，版本仍由 `go.mod` 固定。
 

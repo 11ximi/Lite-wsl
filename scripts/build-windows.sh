@@ -2,10 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# 默认保留 D:/YiXiMi 输出；候选验证必须显式指定 dist/candidate。
-out_dir="${LITE_WSL_OUT_DIR:-/mnt/d/YiXiMi}"
-if [ ! -d "$out_dir" ] && [ "$out_dir" = "/mnt/d/YiXiMi" ]; then
-  echo "D:/YiXiMi 不可用，回退到 dist" >&2
+# 默认保留 D:/LiteWsl 输出；候选验证必须显式指定 dist/candidate。
+out_dir="${LITE_WSL_OUT_DIR:-/mnt/d/LiteWsl}"
+if [ ! -d /mnt/d ] && [ "$out_dir" = "/mnt/d/LiteWsl" ]; then
+  echo "D:/LiteWsl 不可用，回退到 dist" >&2
   out_dir=dist
 fi
 mkdir -p "$out_dir"

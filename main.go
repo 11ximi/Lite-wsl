@@ -312,6 +312,9 @@ func main() {
 					return
 				case <-refreshRequests:
 					poller.Refresh()
+					if updater != nil {
+						updater.ResumeAuto()
+					}
 				}
 			}
 		}()

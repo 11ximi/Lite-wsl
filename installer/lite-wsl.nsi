@@ -8,16 +8,16 @@ Unicode true
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.2.3"
+  !define APP_VERSION "0.2.4"
 !endif
 !ifndef OUTDIR
-  !define OUTDIR "D:\YiXiMi"
+  !define OUTDIR "D:\LiteWsl"
 !endif
 !ifndef STAGE_WIN
   !define STAGE_WIN "."
 !endif
 !ifndef INSTDIR_ROOT
-  !define INSTDIR_ROOT "D:\YiXiMi"
+  !define INSTDIR_ROOT "D:\LiteWsl"
 !endif
 
 !define APP_NAME "Lite WSL"

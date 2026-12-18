@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -16,33 +17,34 @@ import (
 type fakeUpdates struct {
 	available                              bool
 	checked, downloaded, installed, opened int
-	automatic                              bool
+	automatic, autoInstall                 bool
+	installAutomatic                       bool
 	page                                   string
 	onInstall                              func()
 }
 
-func (f *fakeUpdates) Interfaces() (string, string, bool) { return Version, "amd64", f.automatic }
+func (f *fakeUpdates) Interfaces() (string, string, bool, bool) {
+	return Version, "amd64", f.automatic, f.autoInstall
+}
 func (f *fakeUpdates) SetAutomatic(v bool) error {
-	if v != f.automatic {
-		f.automatic = v
-	}
+	f.automatic = v
 	return nil
 }
-func (f *fakeUpdates) Check() {
-	f.checked++
-	if f.available {
-		aPlaceholder := 0
-		_ = aPlaceholder
-	}
+func (f *fakeUpdates) SetAutoInstall(v bool) error {
+	f.autoInstall = v
+	return nil
 }
-func (f *fakeUpdates) Download() { f.downloaded++ }
-func (f *fakeUpdates) Install() {
+func (f *fakeUpdates) Check()            { f.checked++ }
+func (f *fakeUpdates) Download()         { f.downloaded++ }
+func (f *fakeUpdates) OpenPage(p string) { f.opened++; f.page = p }
+func (f *fakeUpdates) ResumeAuto()       {}
+func (f *fakeUpdates) Install(automatic bool) {
 	f.installed++
+	f.installAutomatic = automatic
 	if f.onInstall != nil {
 		f.onInstall()
 	}
 }
-func (f *fakeUpdates) OpenPage(p string) { f.opened++; f.page = p }
 
 func TestCommandPaletteStartsOnSelectionAndPointerDoesNotSnapBack(t *testing.T) {
 	a := previewApp(t)
@@ -155,14 +157,24 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 	if updates.automatic || !a.settingsDirty() {
 		t.Fatal("automatic toggle did not make settings dirty")
 	}
-	if v, _ := store.Load(); !v.AutoCheckUpdates {
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "自动下载、安装并重启"); ok {
+		tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	} else {
+		t.Fatal("找不到自动安装开关")
+	}
+	tt.Frame()
+	if !updates.autoInstall || !a.settingsDirty() {
+		t.Fatal("automatic install toggle was not applied")
+	}
+	if v, _ := store.Load(); !v.AutoCheckUpdates || v.AutoInstallUpdates {
 		t.Fatal("toggle persisted without Save")
 	}
 	a.SaveSettings()
 	a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
+	a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
 	v, _ := store.Load()
-	if v.AutoCheckUpdates || a.settingsDirty() {
-		t.Fatal("Save did not persist automatic toggle")
+	if v.AutoCheckUpdates || !v.AutoInstallUpdates || a.settingsDirty() {
+		t.Fatal("Save did not persist automatic toggles")
 	}
 	a.Update = UpdateInfo{Available: true, Version: "0.2.3", PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3"}
 	a.invalidate()
@@ -174,11 +186,63 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 	a.Update.Kind = "ready"
 	tt.Frame()
 	click(t, tt, "退出并安装")
-	if updates.installed != 1 {
-		t.Fatal("install not requested")
+	if updates.installed != 1 || updates.installAutomatic {
+		t.Fatal("manual install request was wrong")
 	}
-	if settings.Defaults().AutoCheckUpdates != true {
-		t.Fatal("default changed")
+	if settings.Defaults().AutoCheckUpdates != true || settings.Defaults().AutoInstallUpdates {
+		t.Fatal("update defaults changed")
+	}
+}
+
+func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
+	for _, size := range [][2]int{{960, 640}, {1220, 800}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+			a, _ := newTestApp(t, fb)
+			updates := &fakeUpdates{automatic: true}
+			a.Updates = updates
+			a.SettingsQuery = a.t("update.title")
+			a.OpenSettings()
+			long := "# Lite WSL v0.2.4\n\n" + strings.Repeat("这是一段很长的发行说明，绝不应该撑满整个设置卡片。", 120) + "\n\n- 更多条目"
+			a.Update = UpdateInfo{Available: true, Version: "0.2.4", Notes: long, PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.4"}
+			tt := ui.NewTesterWith(a.View, size[0], size[1], ui.TesterOptions{Dark: true})
+			tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+			tt.Frame()
+			if len(tt.Texts()) > 500 {
+				t.Fatal("release notes were not compacted")
+			}
+			btn, ok := tt.AccessByRole(ui.RoleButton, "下载并校验")
+			if !ok {
+				t.Fatal("下载并校验按钮不可见")
+			}
+			if btn.Bounds.Y < 0 || btn.Bounds.Y+btn.Bounds.H > float32(size[1]) || btn.Bounds.X+btn.Bounds.W > float32(size[0]) {
+				t.Fatalf("下载按钮超出窗口: %+v", btn.Bounds)
+			}
+			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.Frame()
+			if updates.downloaded != 1 {
+				t.Fatalf("下载按钮点击未触发: %d", updates.downloaded)
+			}
+			if !tt.HasText("这是一段很长的发行说明") {
+				t.Fatal("更新摘要未显示")
+			}
+		})
+	}
+}
+
+func TestWaitingAutomaticUpdateOffersImmediateSilentInstall(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	updates := &fakeUpdates{automatic: true, autoInstall: true}
+	a.Updates = updates
+	a.OpenSettings()
+	a.Update = UpdateInfo{Available: true, Version: "0.2.4", Kind: "waiting", Auto: true, Stage: "当前有任务运行，完成后将自动安装并重启。"}
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	click(t, tt, "立即退出并安装")
+	if updates.installed != 1 || !updates.installAutomatic {
+		t.Fatalf("立即安装未请求自动静默安装: %+v", updates)
 	}
 }
 
