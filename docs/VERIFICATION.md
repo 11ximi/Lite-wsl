@@ -12,6 +12,12 @@
 - 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
 - Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
 
+## v0.2.5 发布验证
+
+- v0.2.4 发布后在线验证发现强制 HTTP/1.1 在本地代理链路下导致 GitHub API `EOF`；撤回该改动，恢复默认 HTTP/2，保留 TLS/响应头/停滞超时，并给元数据读取增加 3 次网络重试（校验错误不重试）。
+- 下载与元数据重试测试包含：中断传输 2 次后成功并报告真实字节、累计 3 次失败清理暂存包、SHA-256 不匹配只请求一次。
+- 本版仍包含 v0.2.4 的更新卡片摘要、自动安装/静默重启选项和新安装默认目录 `D:\LiteWsl`；Windows 真机静默安装/重启交接未实机验收。
+
 ## v0.2.4 发布验证
 
 - 修复更新卡片只显示摘要；新增自动下载、静默安装并重启选项（默认关闭，`ResumeAuto` 等待长任务完成）。

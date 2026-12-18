@@ -3,11 +3,11 @@
 基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面。
 界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。
 
-## 下载 v0.2.4
+## 下载 v0.2.5
 
-从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.4) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
+从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.5) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
 
-安装包默认安装到 `D:\LiteWsl`，也可在安装向导中选择其他目录。设置中可手动检查更新，或开启「自动下载、安装并重启」：校验通过后自动退出、静默安装并重新启动；下载显示真实字节进度，网络中断自动重试最多 3 次，手动模式仍显示交互式 NSIS 向导（旧版无此入口时请从托盘退出后手动升级）。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.4 发行说明](docs/releases/v0.2.4.md)。
+安装包默认安装到 `D:\LiteWsl`，也可在安装向导中选择其他目录。设置中可手动检查更新，或开启「自动下载、安装并重启」：校验通过后自动退出、静默安装并重新启动；下载显示真实字节进度，网络中断自动重试最多 3 次，手动模式仍显示交互式 NSIS 向导（旧版无此入口时请从托盘退出后手动升级）。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.5 发行说明](docs/releases/v0.2.5.md)。
 
 ## 功能
 

@@ -256,3 +256,46 @@ func TestChecksumMismatchIsNotRetried(t *testing.T) {
 		t.Fatalf("checksum failure left staging files: %v", entries)
 	}
 }
+
+type flakyMetadataTransport struct {
+	base      memoryTransport
+	failCount int
+	calls     int
+}
+
+func (f *flakyMetadataTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, "/releases/latest") {
+		f.calls++
+		if f.calls <= f.failCount {
+			return nil, io.ErrUnexpectedEOF
+		}
+	}
+	return f.base.RoundTrip(r)
+}
+
+func TestCheckRetriesTransientMetadataEOF(t *testing.T) {
+	c, _, _ := fixture(t, "amd64", "installer-payload")
+	c.RetryDelay = 0
+	transport := &flakyMetadataTransport{base: c.HTTP.Transport.(memoryTransport), failCount: 2}
+	c.HTTP.Transport = transport
+	r, err := c.Check(context.Background())
+	if err != nil || r == nil || r.Version != "0.2.3" {
+		t.Fatalf("release=%+v err=%v", r, err)
+	}
+	if transport.calls != 3 {
+		t.Fatalf("metadata attempts=%d", transport.calls)
+	}
+}
+
+func TestCheckStopsAfterThreeMetadataFailures(t *testing.T) {
+	c, _, _ := fixture(t, "amd64", "installer-payload")
+	c.RetryDelay = 0
+	transport := &flakyMetadataTransport{base: c.HTTP.Transport.(memoryTransport), failCount: 99}
+	c.HTTP.Transport = transport
+	if _, err := c.Check(context.Background()); err == nil || !strings.Contains(err.Error(), "after 3 attempts") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if transport.calls != 3 {
+		t.Fatalf("metadata attempts=%d", transport.calls)
+	}
+}
