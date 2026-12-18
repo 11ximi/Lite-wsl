@@ -4,7 +4,6 @@ package update
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -49,10 +48,8 @@ type Client struct {
 }
 
 func New(current, arch, cacheDir string) *Client {
+	// Keep Go's default HTTP/2 negotiation: forcing HTTP/1.1 broke some local proxy paths.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// HTTP/1.1 avoids proxy and CDN resets seen with HTTP/2 streams on unstable paths.
-	transport.ForceAttemptHTTP2 = false
-	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
 	transport.TLSHandshakeTimeout = 10 * time.Second
 	transport.ResponseHeaderTimeout = 20 * time.Second
 	transport.IdleConnTimeout = 90 * time.Second
@@ -137,6 +134,34 @@ func (c *Client) get(ctx context.Context, address string) (*http.Response, error
 }
 
 func (c *Client) read(ctx context.Context, address string, limit int64) ([]byte, error) {
+	for attempt := 1; attempt <= DownloadAttempts; attempt++ {
+		b, err := c.readOnce(ctx, address, limit)
+		if err == nil {
+			return b, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !retryableDownloadError(err) || attempt == DownloadAttempts {
+			if retryableDownloadError(err) {
+				return nil, fmt.Errorf("update metadata request failed after %d attempts: %w", attempt, err)
+			}
+			return nil, err
+		}
+		if c.RetryDelay > 0 {
+			timer := time.NewTimer(time.Duration(attempt) * c.RetryDelay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return nil, errors.New("update metadata request failed")
+}
+
+func (c *Client) readOnce(ctx context.Context, address string, limit int64) ([]byte, error) {
 	resp, err := c.get(ctx, address)
 	if err != nil {
 		return nil, err
@@ -144,7 +169,7 @@ func (c *Client) read(ctx context.Context, address string, limit int64) ([]byte,
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err == nil && int64(len(b)) > limit {
-		err = errors.New("update metadata exceeds size limit")
+		err = permanentError{errors.New("update metadata exceeds size limit")}
 	}
 	return b, err
 }
