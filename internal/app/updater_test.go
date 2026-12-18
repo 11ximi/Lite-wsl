@@ -26,17 +26,26 @@ type updateTransport struct {
 
 func (t updateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	body := ""
+	header := http.Header{}
+	status, statusText := http.StatusOK, "200 OK"
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/releases/latest"):
-		body = `{"tag_name":"v0.2.3","body":"release notes","assets":[{"name":"LiteWSL-Setup-0.2.3.exe","browser_download_url":"https://github.com/11ximi/Lite-wsl/releases/download/v0.2.3/LiteWSL-Setup-0.2.3.exe","size":` + "16" + `},{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/11ximi/Lite-wsl/releases/download/v0.2.3/SHA256SUMS.txt","size":80}]}`
+		status, statusText = http.StatusFound, "302 Found"
+		header.Set("Location", "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3")
+	case strings.HasSuffix(r.URL.Path, "/releases/tag/v0.2.3"):
+		body = "<html></html>"
 	case strings.HasSuffix(r.URL.Path, "SHA256SUMS.txt"):
 		body = t.checksum + "  LiteWSL-Setup-0.2.3.exe\n"
 	case strings.HasSuffix(r.URL.Path, ".exe"):
 		body = t.payload
 	default:
-		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("missing"))}, nil
+		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("missing")), Request: r}, nil
 	}
-	return &http.Response{StatusCode: 200, Status: "200 OK", ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body))}, nil
+	respBody := io.NopCloser(strings.NewReader(body))
+	if r.Method == http.MethodHead {
+		respBody = http.NoBody
+	}
+	return &http.Response{StatusCode: status, Status: statusText, Header: header, ContentLength: int64(len(body)), Body: respBody, Request: r}, nil
 }
 
 type installRunner struct {
@@ -59,7 +68,7 @@ func TestAutoUpdaterCheckDownloadVerifyAndHandoff(t *testing.T) {
 	a.Updates = u
 	u.client.HTTP.Transport = updateTransport{payload: payload, checksum: hex.EncodeToString(h[:])}
 	u.Check()
-	if !a.Update.Available || a.Update.Version != "0.2.3" || a.Update.Notes != "release notes" {
+	if !a.Update.Available || a.Update.Version != "0.2.3" || a.Update.Notes != "" {
 		t.Fatalf("%+v", a.Update)
 	}
 	u.Download()

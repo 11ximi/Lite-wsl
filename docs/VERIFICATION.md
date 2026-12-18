@@ -12,6 +12,13 @@
 - 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
 - Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
 
+## v0.2.6 发布验证
+
+- 更新卡片完全移除详情（`TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes` 断言长 Markdown 不显示，按钮在 960×640 / 1220×800 仍可见可点）。
+- 设置底部对齐回归 `TestSettingsBottomFootersShareBaseline` 比较左右页脚中心点差值 ≤1 DIP；预览中左页脚文本为 `v0.2.6 · settings.json`。
+- 版本检查改为普通 Releases 页面跳转 + `SHA256SUMS.txt` + 安装包头长度，不访问 GitHub API；`client_test.go` 使用 302 跳转仿真覆盖稳定标签、重试、不可重试校验错误与下载进度，实测对公网 `v0.2.5` 检查与下载成功（3.8 秒）。
+- 发布前执行完整测试、race 与双架构交叉编译；未在真机执行 Windows 静默安装/重启交接。
+
 ## v0.2.5 发布验证
 
 - v0.2.4 发布后在线验证发现强制 HTTP/1.1 在本地代理链路下导致 GitHub API `EOF`；撤回该改动，恢复默认 HTTP/2，保留 TLS/响应头/停滞超时，并给元数据读取增加 3 次网络重试（校验错误不重试）。
