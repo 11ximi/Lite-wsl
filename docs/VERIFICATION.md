@@ -12,6 +12,11 @@
 - 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
 - Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
 
+### v0.2.8 更新检查状态反馈补充
+
+- `TestAutoUpdaterManualCheckReportsUpToDateAndSilentCheckStaysQuiet`：手动检查版本相等时设置 `Checked/UpToDate` 且无错误；启动静默检查最新版不显示提示。
+- `TestUpdateSettingsShowsCheckingAndUpToDateStatus`：检查中按钮禁用并显示“正在检查更新…”，完成后显示“已是最新版本（当前版本）”。
+
 ## v0.2.7 资源监控与发行版配置优化
 
 - `TestResourceHistoryComputesCoreAndProcessUsage`：相邻采样计算逐核心占用（clamp 0–100%）、进程 CPU（单核口径可超 100%）、进程 RSS 占比与新建进程基线；`TestParseResourcesExtendedCoreUptimeAndProcesses` 覆盖 `/proc` 新分区解析。

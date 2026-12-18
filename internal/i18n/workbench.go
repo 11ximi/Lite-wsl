@@ -29,6 +29,8 @@ func init() {
 		"update.downloadFailed":   {"下载或校验失败：%s。请重试，或打开发行页手动下载。", "Download or verification failed: %s. Retry or open the release page to download manually."},
 		"update.ready":            {"安装包已通过 SHA-256 校验，可退出并安装。", "The installer passed SHA-256 verification and is ready to install."},
 		"update.installFailed":    {"无法启动安装助手，请确认文件仍可用或打开下方发行页。", "Could not launch the installer helper. Check the file or open the release page below."},
+		"update.checking":         {"正在检查更新…", "Checking for updates…"},
+		"update.upToDate":         {"已是最新版本（当前 %s）", "You are up to date (current %s)"},
 		"update.checkFailed":      {"检查更新失败（不显示未核验的版本）：%s", "Update check failed (no unverified release will be offered): %s"},
 		"sidebar.other":           {"其他状态", "OTHER"},
 		"titlebar.drag":           {"应用标题栏拖动区域", "Application title bar drag area"},

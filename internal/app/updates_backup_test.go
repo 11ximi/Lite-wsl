@@ -371,3 +371,27 @@ func TestSettingsBottomFootersShareBaseline(t *testing.T) {
 		t.Fatalf("设置底部左右页脚未对齐: left=%+v center=%.1f right=%+v center=%.1f", left.Bounds, lc, right.Bounds, rc)
 	}
 }
+
+func TestUpdateSettingsShowsCheckingAndUpToDateStatus(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	updates := &fakeUpdates{automatic: true}
+	a.Updates = updates
+	a.OpenSettings()
+	a.Update = UpdateInfo{Checking: true}
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	if !tt.HasText("正在检查更新") {
+		t.Fatal("missing checking status")
+	}
+	btn, ok := tt.AccessByRole(ui.RoleButton, "检查更新")
+	if !ok || !btn.Disabled {
+		t.Fatalf("check button should be disabled while checking: %+v", btn)
+	}
+	a.Update = UpdateInfo{Checked: true, UpToDate: true}
+	tt.Frame()
+	if !tt.HasText(fmt.Sprintf("已是最新版本（当前 %s）", Version)) {
+		t.Fatalf("missing up-to-date status: %s", texts(tt))
+	}
+}

@@ -11,7 +11,7 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.2.7"
+const Version = "0.2.8"
 
 const updateCheckTimeout = 30 * time.Second
 
@@ -182,9 +182,13 @@ func (u *AutoUpdater) check(auto bool) {
 	u.mu.Lock()
 	gen := u.gen
 	u.mu.Unlock()
-	u.app.Update = UpdateInfo{}
-	u.app.invalidate()
 	a := u.app
+	if silent {
+		a.Update = UpdateInfo{}
+	} else {
+		a.Update = UpdateInfo{Checking: true}
+	}
+	a.invalidate()
 	async(a, func(ctx context.Context) (*update.Release, error) {
 		ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
 		defer cancel()
@@ -193,14 +197,17 @@ func (u *AutoUpdater) check(auto bool) {
 		u.finish(gen)
 		if err != nil {
 			if !silent {
-				a.Update.Error = a.t("update.checkFailed", err.Error())
+				a.Update = UpdateInfo{Checked: true, Error: a.t("update.checkFailed", err.Error())}
 			}
 			return
 		}
 		if rel == nil {
+			if !silent {
+				a.Update = UpdateInfo{Checked: true, UpToDate: true}
+			}
 			return
 		}
-		a.Update = UpdateInfo{Available: true, Release: rel, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
+		a.Update = UpdateInfo{Available: true, Checked: true, Release: rel, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
 		u.beginAutomatic()
 	})
 }
