@@ -11,7 +11,7 @@ func TestDefaultsCorruptionAndAtomicSave(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
 	v, e := s.Load()
-	if e != nil || v.Language != "zh" {
+	if e != nil || v.Language != "zh" || v.PollSeconds != 2 {
 		t.Fatalf("%v %+v", e, v)
 	}
 	v.Language = "en"

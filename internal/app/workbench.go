@@ -307,7 +307,12 @@ func (a *App) viewDistroWorkspace(c *ui.Context, x wsl.Distro, narrow bool) {
 							} else {
 								txt.FontWeight(500)
 							}
-						}).OnClick(func() { a.DetailTab = idx })
+						}).OnClick(func() {
+							a.DetailTab = idx
+							if idx == 1 && a.ConfigSubTab == 1 {
+								a.EnsureDistroConfigLoaded(x)
+							}
+						})
 					}
 				})
 				ui.Spacer(c)
@@ -326,7 +331,7 @@ func (a *App) viewDistroWorkspace(c *ui.Context, x wsl.Distro, narrow bool) {
 				case 0:
 					a.viewResourceMonitor(c, x)
 				case 1:
-					tabs(c, "workspace-config-tabs", &a.ConfigSubTab, a.t("conf.tabGlobal"), a.t("conf.tabDistro"))
+					a.viewConfigTabs(c, x)
 					if a.ConfigSubTab == 0 {
 						a.viewSettingsGlobalSection(c)
 					} else {

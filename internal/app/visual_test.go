@@ -217,8 +217,8 @@ func TestNarrowWindowKeepsPrimaryActionsReachable(t *testing.T) {
 	click(t, tt, "终端 Ubuntu")
 	click(t, tt, "配置")
 	click(t, tt, "发行版配置 (wsl.conf)")
-	if !tt.HasText("读取 wsl.conf") {
-		t.Fatal("窄窗详情不可达")
+	if !a.ConfLoaded || !tt.HasText("重新读取") {
+		t.Fatal("窄窗详情未自动读取配置")
 	}
 	click(t, tt, "返回发行版")
 }

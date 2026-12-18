@@ -159,3 +159,36 @@ func TestParseResourcesExtendedSections(t *testing.T) {
 		t.Fatalf("网络解析应忽略 lo 并读取 eth0: %+v", res)
 	}
 }
+
+func TestParseResourcesExtendedCoreUptimeAndProcesses(t *testing.T) {
+	payload := validResourcePayload +
+		"__CPU__\ncpu  1000 100 500 8400 0 0 0 0 0 0\n8\n420\n" +
+		"__RSS__\n262144\n" +
+		"__NET__\n  eth0: 1000 50 0 0 0 0 0 0 2000 40 0 0 0 0 0 0\n" +
+		"__UPTIME__\n5400.75 9000.10\n" +
+		"__CORES__\ncpu0 100 0 50 850 0 0 0 0 0 0\ncpu1 200 0 60 840 0 0 0 0 0 0\n" +
+		"__PAGESIZE__\n4096\n" +
+		"__PROCS__\n123\t50\t128\trender\n124\t12\t64\ttest worker\n"
+	res, err := ParseResources(payload, 1_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.UptimeSeconds != 5400 {
+		t.Fatalf("uptime=%d", res.UptimeSeconds)
+	}
+	if len(res.CPUCoreTicks) != 2 || res.CPUCoreTicks[0] != 1000 || res.CPUCoreTicks[1] != 1100 {
+		t.Fatalf("cores=%v", res.CPUCoreTicks)
+	}
+	if !res.HasProcesses || len(res.Processes) != 2 {
+		t.Fatalf("processes=%+v", res.Processes)
+	}
+	if res.Processes[0].PID != 123 || res.Processes[0].Name != "render" || res.Processes[0].CPUTicks != 50 || res.Processes[0].RSSBytes != 128*4096 {
+		t.Fatalf("p0=%+v", res.Processes[0])
+	}
+	if res.Processes[1].Name != "test worker" || res.Processes[1].RSSBytes != 64*4096 {
+		t.Fatalf("p1=%+v", res.Processes[1])
+	}
+	if res.NetRxBytes != 1000 || res.NetTxBytes != 2000 || !res.HasNet {
+		t.Fatalf("network=%+v", res)
+	}
+}

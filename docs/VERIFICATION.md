@@ -12,6 +12,15 @@
 - 下载可靠性补充：`TestDownloadRetriesInterruptedTransferAndReportsRealProgress`、`TestDownloadStopsAfterThreeInterruptedAttempts`、`TestChecksumMismatchIsNotRetried` 验证中断后 3 次重试、真实已接收字节回调、重试耗尽错误与校验不匹配只下载一次并清理暂存目录；更新下载固定 HTTP/1.1，设置 20 秒响应头、10 秒 TLS 握手与 45 秒无数据停滞超时，元数据检查限制 30 秒。
 - Windows 真机复现背景：用户点击下载后曾收到 `unexpected EOF`（代理链路中断），无字节进度且安装按钮提示不清。发布前使用 Windows 上的 Go 客户端验证 `v0.2.3` 检查与两次重复下载均成功（约 1–5 秒，SHA-256 一致）；该证据不等于静默安装/重启已验收。
 
+## v0.2.7 资源监控与发行版配置优化
+
+- `TestResourceHistoryComputesCoreAndProcessUsage`：相邻采样计算逐核心占用（clamp 0–100%）、进程 CPU（单核口径可超 100%）、进程 RSS 占比与新建进程基线；`TestParseResourcesExtendedCoreUptimeAndProcesses` 覆盖 `/proc` 新分区解析。
+- `TestCPUAndMemoryModalsShowProcessesAndTaskManager`：点击 CPU/内存卡片打开弹窗，核对负载、进程名/CPU%、RSS/占比、核心数、运行时间、任务管理器启动与 Esc 关闭；`TestStoppedResourceMonitorShowsBannerMutedCardsAndDoesNotAutoStart` 核对停止态横幅、弱化卡片、弹窗提醒、不自动启动且按钮可启动。
+- `TestDistroConfigAutoLoadsForRunningOnly`：运行中切换发行版配置页自动读取；切换停止态不读取、不启动，点击读取仍需确认。
+- 真实只读 `/proc` 临时验证（已移除测试文件）：`resourceQuery` 本机执行 31 ms，输出 4520 字节，解析 12 核心、41 进程、uptime 与 RSS。
+- 已导出并目检 `dist/resource-preview-v1/resource-{overview,cpu,memory,stopped,config-distro}-{dark,light}.png`：弹窗、核心条、进程表、停止态横幅与配置分段样式在浅深主题可读。
+- v0.2.7 发布前重新执行 `gofmt -l .`、`go vet ./...`、`go test ./...`、相关包 `-race` 与 Windows amd64/ARM64 交叉编译；本地用 NSIS 3.13 生成安装包与便携包，未在 Windows 真机执行任务管理器启动与 2 秒采样观察。
+
 ## v0.2.6 发布验证
 
 - 更新卡片完全移除详情（`TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes` 断言长 Markdown 不显示，按钮在 960×640 / 1220×800 仍可见可点）。

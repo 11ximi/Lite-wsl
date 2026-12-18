@@ -46,6 +46,11 @@ func (a *App) ApplySnapshot(s Snapshot) bool {
 	if current, ok := a.SelectedDistro(); ok && identity(previous) != identity(current) {
 		a.LoadDetails()
 	}
+	if a.Page == "distros" && a.DetailTab == 1 && a.ConfigSubTab == 1 {
+		if current, ok := a.SelectedDistro(); ok {
+			a.EnsureDistroConfigLoaded(current)
+		}
+	}
 	return true
 }
 func (a *App) validateSelection() {
@@ -55,6 +60,7 @@ func (a *App) validateSelection() {
 	d, ok := a.SelectedDistro()
 	if !ok || a.ConfIdentity != "" && a.ConfIdentity != identity(d) {
 		a.Selected = ""
+		a.ResourceModal = ""
 		a.ConfLoaded = false
 		a.DetailOpen = false
 	}

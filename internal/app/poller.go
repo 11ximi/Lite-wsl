@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	defaultPollEvery = 5 * time.Second
+	defaultPollEvery = 2 * time.Second
 	// 后台（隐藏/失焦）最少 30 秒，避免后台频繁启动 wsl.exe。
 	hiddenMinEvery = 30 * time.Second
 )

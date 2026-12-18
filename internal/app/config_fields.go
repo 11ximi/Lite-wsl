@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/config"
+	"lite-wsl/internal/wsl"
 )
 
 func (a *App) configDrafts() map[string]string {
@@ -281,7 +282,13 @@ func (a *App) configGlobalBool(c *ui.Context, key, label, hint, section, name st
 func (a *App) viewStructuredDistro(c *ui.Context) {
 	d := design(c)
 	if !a.ConfLoaded {
-		notice(c, a.t("conf.readFirst"), false)
+		if x, ok := a.SelectedDistro(); ok && x.State != wsl.Running {
+			notice(c, a.t("conf.stoppedReadHint"), false)
+		} else if a.ConfBusy {
+			notice(c, a.t("conf.loading"), false)
+		} else {
+			notice(c, a.t("conf.readFirst"), false)
+		}
 		return
 	}
 	ui.Column(c).FillWidth().Padding(16).Gap(14).Radius(rowRadius).Background(d.SubtleFill).Children(func() {
