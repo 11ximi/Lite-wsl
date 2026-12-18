@@ -21,22 +21,3 @@ func BenchmarkWorkbenchFrame(b *testing.B) {
 		tt.Frame()
 	}
 }
-
-// BenchmarkMirrorProgressFrame covers the animated download meter, the busiest
-// state of the new install page.
-func BenchmarkMirrorProgressFrame(b *testing.B) {
-	a := previewApp(&testing.T{})
-	a.Page, a.InstallTab = "install", 1
-	a.changeMirror(func(s *mirrorStatus) {
-		s.Busy = true
-		s.Progress.Phase = "downloading"
-		s.Progress.Done, s.Progress.Total = 96<<20, 341<<20
-	})
-	tt := ui.NewTester(a.View, 1220, 800)
-	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		tt.Frame()
-	}
-}

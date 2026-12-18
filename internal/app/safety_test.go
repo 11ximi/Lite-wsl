@@ -96,3 +96,40 @@ func TestConfigRequiresLoadedIdentityAndDetectsConflict(t *testing.T) {
 		t.Fatal("清空未要求确认")
 	}
 }
+
+func TestCreationMutexBlocksConcurrentInstallImportAndClone(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	fb := &fakeBackend{
+		distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped}},
+		onInstall: func(ctx context.Context) error {
+			close(started)
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}
+	a, _ := newTestApp(t, fb)
+	a.Select("Ubuntu")
+	a.Install("Ubuntu-24.04")
+	<-started
+
+	// 同名（忽略大小写）的 tar 导入与克隆必须被创建锁拒绝。
+	a.ImportName, a.ImportDir, a.ImportArchive = "ubuntu-24.04", t.TempDir()+"/new", "rootfs.tar"
+	a.DoImport()
+	if a.BackupErr == "" {
+		t.Fatal("并发导入同名发行版未被创建锁拦截")
+	}
+
+	a.BackupErr = ""
+	a.CloneName, a.CloneDir = "UBUNTU-24.04", t.TempDir()+"/clone"
+	a.DoClone()
+	if a.BackupErr == "" {
+		t.Fatal("并发克隆同名发行版未被创建锁拦截")
+	}
+
+	close(release)
+}

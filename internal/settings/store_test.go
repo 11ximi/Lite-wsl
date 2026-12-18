@@ -44,3 +44,22 @@ func TestDefaultsCorruptionAndAtomicSave(t *testing.T) {
 		t.Fatal("非法设置应被拒绝")
 	}
 }
+
+func TestAutoCheckDefaultsOnAndPersistsExplicitOff(t *testing.T) {
+	s := NewStore(t.TempDir())
+	if err := os.WriteFile(s.Path, []byte(`{"language":"en","theme":"dark","closeToTray":true,"terminalCommand":"auto","pollSeconds":5}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Load()
+	if err != nil || !v.AutoCheckUpdates {
+		t.Fatalf("legacy settings should keep automatic checks on: %+v %v", v, err)
+	}
+	v.AutoCheckUpdates = false
+	if err := s.Save(v); err != nil {
+		t.Fatal(err)
+	}
+	v, err = s.Load()
+	if err != nil || v.AutoCheckUpdates {
+		t.Fatalf("false did not persist: %+v %v", v, err)
+	}
+}

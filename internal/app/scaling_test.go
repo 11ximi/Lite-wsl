@@ -33,17 +33,18 @@ func TestHairlinesSurviveFractionalScaling(t *testing.T) {
 	}
 }
 
-// TestMinWindowKeepsPrimaryActionReachable verifies the 760x520 floor still shows the
-// mirror page's primary action without horizontal overflow.
+// TestMinWindowKeepsPrimaryActionReachable verifies the 960x640 floor still shows the
+// install page's primary action alongside the docked sidebar without overflow.
 func TestMinWindowKeepsPrimaryActionReachable(t *testing.T) {
 	a := previewApp(t)
-	a.Page, a.InstallTab, a.SidebarCollapsed = "install", 1, true
-	tt := ui.NewTester(a.View, 760, 520)
+	a.Page = "install"
+	tt := ui.NewTester(a.View, 960, 640)
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
-	if err := tt.Click("测速并安装"); err != nil {
-		t.Fatalf("primary mirror action is unreachable at the minimum window size: %v", err)
+	if err := tt.Click("获取在线列表"); err != nil {
+		t.Fatalf("primary install action is unreachable at the minimum window size: %v", err)
 	}
-	if !tt.HasText("SHA-256") {
-		t.Fatal("integrity badge is missing at the minimum window size")
+	tt.Frame()
+	if !tt.HasText("WSL 在线目录") {
+		t.Fatal("catalog heading is missing at the minimum window size")
 	}
 }

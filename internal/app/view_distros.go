@@ -38,11 +38,6 @@ func (a *App) viewDistros(c *ui.Context) {
 		a.viewDistroDirectory(c, true)
 		return
 	}
-	if a.SidebarCollapsed && width >= workbenchBreakpoint {
-		ui.Row(c).Padding(8, 20).Children(func() {
-			iconButton(c, a.t("sidebar.toggle"), "sidebar").OnClick(func() { a.SidebarCollapsed = false })
-		})
-	}
 	if a.Loading && len(a.Distros) == 0 {
 		ui.Column(c).Grow(1).Center().Children(func() {
 			ui.Text(c, a.t("status.loading")).TextColor(design(c).Text3)
@@ -74,49 +69,6 @@ func compactCardMetric(s string) string {
 		}
 	}
 	return s
-}
-
-func (a *App) populateDistroMenu(m *ui.Menu, x wsl.Distro) {
-	if m.Item(a.t("distro.details")).Chosen() {
-		a.Select(x.Name)
-		a.DetailOpen = true
-	}
-	if m.Item(a.t("distro.explorer")).Chosen() {
-		a.Launch("explorer", x, "")
-	}
-	if m.Item(a.t("distro.ide")).Chosen() {
-		a.Launch("ide", x, "")
-	}
-	m.Separator()
-	if x.State == wsl.Running {
-		if m.Item(a.t("distro.stop")).Chosen() {
-			a.AskLifecycle("stop", x)
-		}
-		if m.Item(a.t("distro.restart")).Chosen() {
-			a.AskLifecycle("restart", x)
-		}
-	} else {
-		if m.Item(a.t("distro.start")).Chosen() {
-			a.runLifecycle("start", x)
-		}
-	}
-	if m.Item(a.t("distro.setDefault")).Chosen() {
-		a.runLifecycle("default", x)
-	}
-	if m.Item(a.t("backup.export")).Chosen() {
-		a.Select(x.Name)
-		a.BackupTab = 1
-		a.Page = "backup"
-	}
-	if m.Item(a.t("backup.clone")).Chosen() {
-		a.Select(x.Name)
-		a.BackupTab = 2
-		a.Page = "backup"
-	}
-	m.Separator()
-	if m.Item(a.t("distro.unregister")).Danger().Chosen() {
-		a.AskLifecycle("unregister", x)
-	}
 }
 
 // viewDistroConfig 在工作区内显示当前发行版的配置内容。
@@ -151,7 +103,7 @@ func (a *App) emptyState(c *ui.Context, search bool) {
 		ui.Text(c, body).FontSize(bodySize).TextColor(d.Text3)
 		ui.Box(c).Height(2)
 		if search {
-			actionButton(c, a.t("filter.clear"), "refresh", secondary).OnClick(func() { a.Query = ""; a.FilterIdx = 0; a.VersionFilter = 0 })
+			actionButton(c, a.t("filter.clear"), "refresh", secondary).OnClick(func() { a.Query = ""; a.FilterIdx = 0 })
 		} else {
 			actionButton(c, a.t("header.install"), "plus", primary).OnClick(func() { a.Page = "install" })
 		}

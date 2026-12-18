@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v0.9.2`（`go.mod` 固定）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+## v0.2.3 发布打包
+
+- 版本号同步到 `0.2.3`：`mygo.json`、`internal/app/updater.go`、`internal/i18n/visual.go`、`installer/lite-wsl.nsi`、`scripts/build-installer-nsis.sh`、`README.md`、`CHANGELOG.md` 与 `docs/releases/v0.2.3.md`。
+- `gofmt -l .`、`go vet ./...`、`go test ./...`、相关包 `go test -race ...` 全部通过；Windows amd64 与 ARM64 均以 `CGO_ENABLED=0`、`-tags 'mygo_nowebview mygo_noinspector mygo_nodownload'`、`-ldflags '-H=windowsgui -s -w'`、`-trimpath` 交叉编译通过（`file` 确认 PE32+ GUI，x86-64 / ARM64）。
+- 使用本机 NSIS 3.13 为两个架构生成安装包，生成 Windows x64/ARM64 便携 ZIP 与源码 ZIP；本地安装包未覆盖运行中的 `D:\YiXiMi\lite-wsl.exe`，未执行静默安装，也未在真实 Windows 上点击安装向导。
+- 发布资产命名与 `internal/update` 选择规则一致：`LiteWSL-Setup-0.2.3.exe`、`LiteWSL-Setup-0.2.3-arm64.exe`、两个便携 ZIP、源码 ZIP 与 `SHA256SUMS.txt`；哈希在打包完成后写入清单。
+
 ## 自动化命令与结果
 
 | 命令 | 结果 |
@@ -11,6 +18,14 @@
 | `go test ./...` | 全部通过（actions/app/config/i18n/settings/tasks/wsl） |
 | `go test -race ./internal/wsl ./internal/app ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` | 全部通过 |
 | `./scripts/build-windows.sh` | 生成 `dist/candidate/lite-wsl.exe`，`file` 报告 `PE32+ executable ... (GUI), x86-64` |
+
+### 搜索高亮、导入导出与自动更新补充
+
+- `go test ./...`、`go vet ./...`、`gofmt -l .`：本次修改后执行通过（下文命令/结果为本次补充，不替代真实 Windows 验证）。
+- `go test -race ./internal/update ./internal/app ./internal/settings -run 'TestStableRelease|TestRejectsPreviews|TestRedirect|TestInvalidPackage|TestInstall|TestAutoUpdater|TestBackupChoose|TestUpdateSettings|TestCommandPalette|TestDefaults|TestAutoCheck' -count=1`：通过。
+- `LITE_WSL_PREVIEW_DIR="$PWD/dist/review-previews" go test ./internal/app -run 'TestUpdateAndBackupPreviews' -count=1`：导出并目检 `backup-export-{light,dark}.png`、`settings-update-{light,dark}.png`；标签、下拉目标与更新卡片在浅深主题下可读。
+- 自动更新本地模拟覆盖：稳定标签与语义版本比较、架构对应安装包、发行摘要缺失时 `SHA256SUMS.txt`、尺寸/哈希不符拒绝并清理暂存目录、重定向主机白名单、路径穿越拒绝、安装前二次哈希复核、PowerShell 脚本不结束进程、UI 开关保存与入口。未执行：真实 GitHub API（本次请求返回 403）、真实下载、Windows PowerShell 交接与 NSIS 升级安装；自动更新采用公开 Release 摘要/校验和，不是独立密钥签名。
+- 已知边界：自动更新只在 Windows 正式运行接线，`--demo` 不访问网络；Linux 测试通过只能证明逻辑与 headless 界面。
 
 ## 覆盖的关键行为
 
@@ -155,3 +170,31 @@
 - 本机单显示器 96 DPI，无法做物理 125%/150% 切换与跨显示器拖拽。已确认的事实：MyGo 以 `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` 运行（`mygo/internal/windows/app.go:153`），布局按 DIP 计算；渲染在 1.25×/1.5×/2× 下已用真实 `App.View` 导出并断言发丝线不消失。`WM_DPICHANGED` 处理属 MyGo `internal/windows/window.go:609`，本仓库未修改该路径。
 - 托盘交互、窗口快捷键（Alt-Tab/贴靠）的人工观感未验收。
 - 模糊除截图观感外没有量化指标。
+
+## Unreleased：移除镜像源、Arc 风格 UI 与 `.wslconfig` 双模式编辑
+
+本节记录本次在 Linux/WSL 环境实际执行过的自动化验证与 headless 渲染检查（未在真实 Windows/WSL 执行写入、安装或真机截图）。v0.2.0 节中的镜像源证据保留为历史记录；镜像源功能本身已于本轮移除。
+
+### 自动化命令
+
+| 命令 | 结果 |
+| --- | --- |
+| `gofmt -l .` | 无输出 |
+| `go vet ./...` | 通过 |
+| `go test ./...` | 全部包通过（含新增创建锁、命令栏、侧边栏悬停滑出与 `.wslconfig` 双模式测试） |
+| `go test -race ./internal/wsl ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` | 通过，无数据竞争 |
+| `go test -race ./internal/app -run 'TestCommandPalette\|TestCollapsedSidebar\|TestWSLConfig\|TestCreationMutex\|TestWorkbench'` | 通过，无数据竞争 |
+| `go test ./internal/app -run '^$' -bench 'WorkbenchFrame' -benchmem` | `308381 ns/op`（约 `0.31 ms/op`），`10516 B/op`，`302 allocs/op`（1220×800，AMD Ryzen 5 PRO 6650U；不含原生合成与 GPU 呈现） |
+| `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .` | 通过，产物 20M |
+
+### Headless 渲染与目检
+
+- `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestWorkbenchV2Previews|TestExportTernPreviews' -count=1`：导出 36 张预览图，包含新增 `state-command-palette.png`、`state-wslconfig-form.png`、`state-wslconfig-editor.png`。
+- `LITE_WSL_GALLERY_DIR="$PWD/dist/gallery" go test ./internal/app -run TestGalleryAtDeviceScales -count=1`：导出 70 张图集（7 场景 × 2 主题/语言 × 1×/1.25×/1.5×/2× 及 1.5× 减弱动效）。
+- 已目检 `workbench-10-zh-dark-1200x840.png`、`workbench-10-en-light-1200x840.png`、`workbench-10-zh-dark-800x600.png`、`state-narrow-detail.png`、`state-empty.png`、`state-command-palette.png`、`state-wslconfig-form.png`、`state-wslconfig-editor.png`、`dist/gallery/install-760-dark-zh-1.5xmotion.png`：壳层与圆角内容卡片层级清晰、中英文无截断、1.5× 缩放发丝线可见、760 宽窗可用、镜像源入口已彻底移除。
+
+### 仍未验证
+
+- 真实 Windows 11 原生窗口下的 Vibrancy / 毛玻璃观感、逐帧 GPU 呈现时间与真实 DirectWrite 渲染。
+- 物理 125%/150% 显示缩放切换与跨显示器拖拽。
+- 真实 Windows 桌面集成（托盘交互、系统快捷键、文件选择对话框）与真实 WSL 安装/导入/写 `.wslconfig` 端到端写入。

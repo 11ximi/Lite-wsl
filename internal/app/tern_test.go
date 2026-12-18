@@ -63,7 +63,7 @@ func TestTernSettingsModalShortcutsSearchAndSwitch(t *testing.T) {
 	}
 }
 
-func TestWorkbenchOverviewKeepsSystemInfoInline(t *testing.T) {
+func TestWorkbenchResourceMonitorShowsFourChartsAndSwitches(t *testing.T) {
 	a := previewApp(t)
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
@@ -71,13 +71,17 @@ func TestWorkbenchOverviewKeepsSystemInfoInline(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
 		t.Fatal("宽窗发行版工作区不应阻隔目录")
 	}
-	click(t, tt, "系统信息 · fastfetch")
-	if !tt.HasText("fastfetch") {
-		t.Fatal("系统信息未内联展开")
+	for _, label := range []string{"CPU", "内存", "磁盘", "网络"} {
+		if !tt.HasText(label) {
+			t.Fatalf("资源监视缺少 %s 卡片", label)
+		}
+	}
+	if tt.HasText("环境信息") || tt.HasText("fastfetch") {
+		t.Fatal("资源监视不应再显示环境信息或 fastfetch")
 	}
 	click(t, tt, "Debian")
 	if a.Selected != "Debian" {
-		t.Fatal("系统信息展开后无法直接切换发行版")
+		t.Fatal("资源监视下无法直接切换发行版")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
 		t.Fatal("切换发行版不应打开模态框")
@@ -135,16 +139,17 @@ func TestExportTernPreviews(t *testing.T) {
 func TestPopoverMenuHoverIsLegible(t *testing.T) {
 	a := previewApp(t)
 	a.SetThemeID("dark")
-	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
-	click(t, tt, "更多操作 Ubuntu")
-	item, ok := tt.Access("设为默认")
+	a.DetailTab = 1
+	a.ConfigSubTab = 0
+	tt := ui.NewTesterWith(a.View, 1200, 1000, ui.TesterOptions{Dark: true})
+	click(t, tt, "nat")
+	item, ok := tt.Access("mirrored")
 	if !ok {
-		t.Fatal("未找到更多菜单中的“设为默认”项")
+		t.Fatal("未找到网络模式菜单中的“mirrored”项")
 	}
 	tt.Move(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
 	tt.Frame()
 	img := tt.Image()
-	// 取菜单项右侧空白背景像素（避开文字），必须高亮为主题暖琥珀而非暗底黑字。
 	sx := int(item.Bounds.X + item.Bounds.W - 8)
 	sy := int(item.Bounds.Y + item.Bounds.H/2)
 	r, g, b, _ := img.At(sx, sy).RGBA()
@@ -152,11 +157,5 @@ func TestPopoverMenuHoverIsLegible(t *testing.T) {
 	tok := tokensFor(theme.Dark, true)
 	if contrast(tok.OnAccent, got) < 4.5 {
 		t.Fatalf("悬停菜单项背景与前景对比度不足: bg=%+v fg=%+v contrast=%.2f", got, tok.OnAccent, contrast(tok.OnAccent, got))
-	}
-	if dir := os.Getenv("LITE_WSL_TERN_PREVIEW_DIR"); dir != "" {
-		if f, err := os.Create(filepath.Join(dir, "wslui-menu-hover-dark.png")); err == nil {
-			_ = png.Encode(f, img)
-			_ = f.Close()
-		}
 	}
 }

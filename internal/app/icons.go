@@ -16,12 +16,12 @@ var icons = func() map[string]*ui.SVG {
 		"wrench":       `<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>`,
 		"globe":        `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
 		"actions":      `<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>`,
+		"download":     `<path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/>`,
 		"refresh":      `<path d="M20 10a8 8 0 0 0-14-5L3 8m0-5v5h5M4 14a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/>`,
 		"plus":         `<path d="M12 5v14M5 12h14"/>`,
 		"search":       `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>`,
 		"play":         `<path d="m8 4 12 8-12 8z"/>`,
 		"stop":         `<rect x="6" y="6" width="12" height="12" rx="2"/>`,
-		"more":         `<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`,
 		"folder":       `<path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`,
 		"code":         `<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-16-2 20"/>`,
 		"star":         `<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>`,
@@ -41,6 +41,10 @@ var icons = func() map[string]*ui.SVG {
 		"moon":         `<path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10z"/>`,
 		"sun":          `<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>`,
 		"system":       `<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5"/>`,
+		"file-text":    `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>`,
+		"network":      `<path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/>`,
+		"user":         `<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>`,
+		"move":         `<path d="M5 12h14m-6-6 6 6-6 6"/>`,
 	}
 	out := make(map[string]*ui.SVG, len(paths))
 	for name, path := range paths {

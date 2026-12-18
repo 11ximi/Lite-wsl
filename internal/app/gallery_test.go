@@ -7,39 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/i18n"
-	"lite-wsl/internal/mirror"
 	"lite-wsl/internal/theme"
+	"lite-wsl/internal/wsl"
 )
-
-func probedResults() []mirror.Result {
-	return []mirror.Result{
-		{Source: mirror.Source{ID: "ustc", Name: "USTC"}, Latency: 241 * time.Millisecond, BytesPerSecond: 2.03 * (1 << 20), Size: 341 << 20},
-		{Source: mirror.Source{ID: "sjtu", Name: "SJTUG"}, Latency: 493 * time.Millisecond, BytesPerSecond: 1.49 * (1 << 20), Size: 341 << 20},
-		{Source: mirror.Source{ID: "official", Name: "Ubuntu official"}, Error: "context deadline exceeded"},
-		{Source: mirror.Source{ID: "tuna", Name: "TUNA"}, Error: "HTTP 403"},
-	}
-}
-
-// galleryTask 让状态栏与任务活动显示真实的运行中任务，而不是空任务记录。
-func galleryTask(a *App, phase, source string, done, total int64) {
-	stage := i18n.T(a.Lang, "mirror.phase."+phase)
-	if source != "" {
-		stage += " · " + source
-	}
-	ready := make(chan struct{})
-	_, _ = a.Tasks.Submit(context.Background(), "gallery", "mirror-install", "Ubuntu-24.04", func(ctx context.Context, setStage func(string)) error {
-		setStage(stage)
-		close(ready)
-		<-ctx.Done()
-		return ctx.Err()
-	})
-	<-ready
-	a.Tasks.SetBytes("gallery", done, total)
-}
 
 type galleryScene struct {
 	name    string
@@ -61,65 +33,18 @@ func TestGalleryAtDeviceScales(t *testing.T) {
 	}
 	scenes := []galleryScene{
 		{name: "home", w: 1220, h: 800},
-		{name: "mirror", w: 1220, h: 800, apply: func(a *App) { a.Page, a.InstallTab = "install", 1 }},
-		{name: "mirror-progress", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.MirrorConfig.Sources[0].Enabled = false
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Busy, s.TaskID = true, "gallery"
-				s.Progress = mirror.Progress{Phase: "downloading", Source: "USTC", Done: 96 << 20, Total: 341 << 20}
-				s.Failures = []string{"TUNA: HTTP 403"}
-				s.Results = probedResults()
-			})
-			galleryTask(a, "downloading", "USTC", 96<<20, 341<<20)
-		}},
-		{name: "mirror-probed", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Progress = mirror.Progress{Phase: "probed", Source: "USTC"}
-				s.Results = probedResults()
-			})
-		}},
-		{name: "mirror-unknown-length", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Busy, s.TaskID = true, "gallery-unknown"
-				s.Progress = mirror.Progress{Phase: "downloading", Source: "SJTUG", Done: 27 << 20}
-				s.Results = probedResults()
-			})
-			galleryTask(a, "downloading", "SJTUG", 27<<20, 0)
-		}},
-		{name: "mirror-importing", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Busy, s.TaskID = true, "gallery-import"
-				s.Progress = mirror.Progress{Phase: "importing", Source: "USTC", Done: 341 << 20, Total: 341 << 20}
-				s.Results = probedResults()
-				s.Failures = []string{"TUNA: HTTP 403"}
-			})
-			galleryTask(a, "importing", "", 341<<20, 341<<20)
-		}},
-		{name: "mirror-done", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Progress = mirror.Progress{Phase: "done", Source: "USTC", Done: 341 << 20, Total: 341 << 20}
-				s.Results = probedResults()
-				s.Failures = []string{"TUNA: HTTP 403"}
-			})
-		}},
-		{name: "mirror-failed", w: 1220, h: 800, apply: func(a *App) {
-			a.Page, a.InstallTab = "install", 1
-			a.changeMirror(func(s *mirrorStatus) {
-				s.Progress = mirror.Progress{Phase: "failed"}
-				s.Results = probedResults()
-				s.Error = "no reachable mirror; check probe results"
-			})
+		{name: "install", w: 1220, h: 800, apply: func(a *App) {
+			a.Page = "install"
+			a.Online = []wsl.Online{
+				{Name: "Ubuntu-24.04", Description: "Ubuntu 24.04 LTS"},
+				{Name: "Debian", Description: "Debian GNU/Linux"},
+			}
 		}},
 		{name: "activity", w: 1000, h: 700, apply: func(a *App) {
 			a.Page = "activity"
 			ready := make(chan struct{})
-			_, _ = a.Tasks.Submit(context.Background(), "gallery", "mirror-install", "Ubuntu-24.04", func(ctx context.Context, stage func(string)) error {
-				stage("正在下载镜像 · USTC")
+			_, _ = a.Tasks.Submit(context.Background(), "gallery", "import", "Ubuntu-24.04", func(ctx context.Context, stage func(string)) error {
+				stage("校验并导入")
 				close(ready)
 				<-ctx.Done()
 				return ctx.Err()
@@ -128,9 +53,12 @@ func TestGalleryAtDeviceScales(t *testing.T) {
 			a.Tasks.SetBytes("gallery", 96<<20, 341<<20)
 		}},
 		{name: "settings", w: 1000, h: 700, apply: func(a *App) { a.Page = "settings" }},
-		{name: "mirror-760", w: 760, h: 600, apply: func(a *App) { a.Page, a.InstallTab, a.SidebarCollapsed = "install", 1, true }},
-		{name: "settings-mirror", w: 1000, h: 700, apply: func(a *App) { a.Page = "settings"; a.SettingsTab = 4 }},
-		{name: "settings-760", w: 760, h: 600, apply: func(a *App) { a.Page, a.SidebarCollapsed = "settings", true }},
+		{name: "settings-global", w: 1000, h: 700, apply: func(a *App) { a.Page = "settings"; a.SettingsTab = 1 }},
+		{name: "install-960", w: 960, h: 640, apply: func(a *App) {
+			a.Page = "install"
+			a.Online = []wsl.Online{{Name: "Ubuntu-24.04", Description: "Ubuntu 24.04 LTS"}}
+		}},
+		{name: "settings-960", w: 960, h: 640, apply: func(a *App) { a.Page = "settings" }},
 	}
 	for _, scene := range scenes {
 		for _, scale := range []float32{1, 1.25, 1.5, 2} {

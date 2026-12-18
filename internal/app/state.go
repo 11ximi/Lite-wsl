@@ -3,13 +3,12 @@ package app
 import (
 	"context"
 	"github.com/egoist/mygo/ui"
-	"sync"
 
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/config"
-	"lite-wsl/internal/mirror"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
+	"lite-wsl/internal/update"
 	"lite-wsl/internal/wsl"
 )
 
@@ -21,8 +20,31 @@ type Confirm struct {
 	Text, Original, Identity string
 }
 
+type UpdateInfo struct {
+	Available bool
+	Version   string
+	Notes     string
+	PageURL   string
+	Stage     string
+	Kind      string
+	Release   *update.Release
+	Package   update.Package
+	Error     string
+}
+
+type UpdateBridge interface {
+	Interfaces() (current, arch string, automatic bool)
+	SetAutomatic(bool) error
+	Check()
+	Download()
+	Install()
+	OpenPage(string)
+}
+
 type App struct {
-	ConfAdvanced, GlobalAdvanced bool
+	Updates      UpdateBridge
+	Update       UpdateInfo
+	ConfAdvanced bool
 
 	Context context.Context
 
@@ -30,12 +52,13 @@ type App struct {
 	WSLConfigOriginal string
 	WSLConfigExists   bool
 
-	DetailInfo  wsl.DetailInfo
-	DetailCaps  wsl.Capabilities
-	DetailErr   string
-	DetailBusy  bool
-	ManageOp    int
-	ManageValue string
+	DetailInfo    wsl.DetailInfo
+	DetailCaps    wsl.Capabilities
+	DetailErr     string
+	DetailBusy    bool
+	ManageOp      int
+	ManageValue   string
+	ManageModalOp string
 
 	ChoosePath func(string, func(string, error))
 	Backend    Backend
@@ -46,7 +69,6 @@ type App struct {
 	// Dispatch 把后台结果送回 UI 主线程；为 nil 时同步执行（仅测试与 demo）。
 	Dispatch   func(func())
 	Invalidate func()
-	mu         sync.Mutex
 
 	Lang, ThemeSetting string
 	LangIdx, ThemeIdx  int
@@ -56,14 +78,22 @@ type App struct {
 	FilterIdx, BackupTab, SettingsTab           int
 	DetailOpen, ActionEditorOpen, TasksExpanded bool
 	SettingsOpen, SidebarCollapsed              bool
-	FocusDistroSearch, SystemInfoOpen           bool
+	SidebarHoverOpen, SidebarHoverDismissed     bool
+	CommandPaletteOpen, FocusCommandPalette     bool
+	CommandPointerX, CommandPointerY            float32
+	CommandPointerValid                         bool
+	CommandQuery                                string
+	CommandIndex                                int
+	WSLConfigEditorOpen, WSLConfigCaretTop      bool
+	FocusWSLConfigEditor                        bool
+	FocusDistroSearch                           bool
 	SettingsQuery                               string
 	SidebarRunningFolded, SidebarStoppedFolded  bool
 	DistroList                                  ui.ListState
-	ListIndex, DetailTab, VersionFilter         int
+	ListIndex, DetailTab, ConfigSubTab          int
 	Loading                                     bool
 	ResourceLabels                              map[string][3]string
-	MoreDistro                                  string
+	ResourceHistory                             map[string]*distroResourceHistory
 
 	Distros                []wsl.Distro
 	Query, Selected        string
@@ -72,22 +102,13 @@ type App struct {
 	Online    []wsl.Online
 	OnlineErr string
 
-	InstallTab                                  int
-	MirrorConfig                                mirror.Config
-	MirrorConfigText                            string
-	MirrorConfigPath                            string
-	MirrorConfigOpen                            bool
-	MirrorCaretTop                              bool
-	MirrorName, MirrorDir, MirrorErr, MirrorMsg string
-	MirrorDownloader                            *mirror.Downloader
-	mirrorState                                 mirrorStatus
-
 	Resources    map[string]wsl.Resources
 	ResourceNote string
 
 	ImportName, ImportDir, ImportArchive string
 	ExportPath, CloneName, CloneDir      string
 	BackupMsg, BackupErr                 string
+	BackupTarget                         string
 
 	WSLConfig                    *config.Document
 	WSLConfigText, WSLConfigPath string
@@ -114,7 +135,8 @@ type App struct {
 	ActionDraft                            actions.Action
 	SettingsPoll, SettingsMsg, SettingsErr string
 	// 仅用于设置页未保存状态栏对比，不改变持久化语义。
-	SettingsBaselineReady bool
-	SettingsBaseline      settings.Settings
-	SettingsBaselinePoll  string
+	SettingsBaselineReady     bool
+	SettingsBaseline          settings.Settings
+	SettingsBaselinePoll      string
+	SettingsBaselineAutomatic bool
 }

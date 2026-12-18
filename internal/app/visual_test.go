@@ -133,12 +133,16 @@ func TestFilterEmptyAndDetailsAreSeparate(t *testing.T) {
 	}
 	click(t, tt, "Debian")
 	click(t, tt, "配置")
-	if !tt.HasText("读取 wsl.conf") {
-		t.Fatal("工作区配置页缺少配置入口")
+	if !tt.HasText("直接编辑文件") {
+		t.Fatal("工作区配置页缺少 .wslconfig 入口")
 	}
-	click(t, tt, "概览")
+	click(t, tt, "发行版配置 (wsl.conf)")
+	if !tt.HasText("读取 wsl.conf") {
+		t.Fatal("工作区配置页缺少 wsl.conf 入口")
+	}
+	click(t, tt, "资源监视")
 	if tt.HasText("读取 wsl.conf") {
-		t.Fatal("切回概览后不应显示配置编辑器")
+		t.Fatal("切回资源监视后不应显示配置编辑器")
 	}
 }
 
@@ -150,7 +154,7 @@ func TestConfirmationBlocksBackgroundAndRestoresFocus(t *testing.T) {
 		t.Fatal("确认应为原生无障碍对话框")
 	}
 	// 确认期间不允许从背景直接触发新操作。
-	if err := tt.Click("更多操作 Ubuntu"); err == nil {
+	if err := tt.Click("停止 Ubuntu"); err == nil {
 		t.Fatal("确认框未阻隔背景")
 	}
 	click(t, tt, "取消")
@@ -195,14 +199,14 @@ func TestPrimaryActionsAndThemeSwitch(t *testing.T) {
 		t.Fatal("设置弹窗未关闭")
 	}
 	click(t, tt, "Distributions")
-	click(t, tt, "Import distribution")
+	click(t, tt, "Import / Export")
 	if a.Page != "backup" || a.BackupTab != 0 {
-		t.Fatal("页头导入入口未接线")
+		t.Fatal("侧栏导入入口未接线")
 	}
 	click(t, tt, "Distributions")
-	click(t, tt, "Install distribution")
+	click(t, tt, "Online install")
 	if a.Page != "install" {
-		t.Fatal("页头安装入口未接线")
+		t.Fatal("侧栏安装入口未接线")
 	}
 }
 
@@ -211,9 +215,8 @@ func TestNarrowWindowKeepsPrimaryActionsReachable(t *testing.T) {
 	tt := ui.NewTester(a.View, 800, 900)
 	click(t, tt, "Ubuntu")
 	click(t, tt, "终端 Ubuntu")
-	click(t, tt, "更多操作 Ubuntu")
-	click(t, tt, "发行版详情")
 	click(t, tt, "配置")
+	click(t, tt, "发行版配置 (wsl.conf)")
 	if !tt.HasText("读取 wsl.conf") {
 		t.Fatal("窄窗详情不可达")
 	}

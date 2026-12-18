@@ -1,0 +1,201 @@
+# AGENTS.md
+
+Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面，也没有前端构建链。界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。核心能力：发行版列表与生命周期、WSL 官方目录在线安装、tar 导入/导出/克隆、`.wslconfig` 与 `/etc/wsl.conf` 保留式编辑（`.wslconfig` 提供图形化设置与直接编辑文件两种方式）、自定义动作、资源轮询、托盘、Arc 风格主题与中英实时切换。
+
+本文件是所有 AI 编码代理与贡献者的共同约定；`CLAUDE.md` 只引用本文件，规则只在这里维护。界面风格目标为 **Arc 风格**（参照 Arc / Zen 浏览器：竖向侧边栏、Space 分组、命令栏、内容卡片、安静克制），不再以 Tern 风格或 `docs/TERN-DESIGN-SYSTEM.md` 的视觉参数为准；验证证据与边界记录在 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+> **当前迁移方向**：项目正在移除镜像源功能、将 UI 从 Tern 风格迁移到 Arc 风格，并补全 `.wslconfig` 的两种编辑方式。代码中仍可能残留旧的 Tern / 镜像实现，修改时按本文件的约定推进，不要继续扩展或新增旧风格与新要求无关的内容。
+
+## 技术栈
+
+| 项 | 版本 / 说明 |
+| --- | --- |
+| Go | 1.27.4+（`go.mod` 要求 1.27.4） |
+| UI | `github.com/egoist/mygo` **v0.9.2**（`go.mod` 固定，不随意升级）：原生窗口、`ui` 保留式视图、绘图、主题、托盘、对话框、`ui.NewTester` headless 测试 |
+| 其他依赖 | `golang.org/x/sys` v0.48.0（Windows 进程与注册表）；MyGo 的间接依赖保持由 `go.mod` 锁定 |
+| 平台 | Windows 为主力（amd64 发布；ARM64 仅做交叉编译与包结构检查，**未经实机验证**）；Linux/WSL 用于开发、测试与 `--demo` 界面预览 |
+| 构建约束 | 纯 Go；Windows 构建固定 `CGO_ENABLED=0`，必须带 `-tags mygo_nowebview` 与 `-ldflags '-H=windowsgui'` |
+| 版本号 | `mygo.json` 的 `version` 为发行版本来源（同步规则见「版本与发行」） |
+
+**实现边界**：界面只使用 MyGo Native UI 的 `ui.View` 与控件，禁止引入 WebView / HTML / React 页面或 `URL`/`Page` 窗口。界面不拼接任何 `wsl.exe` 参数——所有系统访问经 `internal/app/backend.go` 的 `Backend` 接口进入 `internal/wsl` 与 `internal/config`。授权为 [GPL v3](LICENSE)；不得复制参考项目的 Rust/TypeScript 源码、品牌、图标或前端资产。
+
+## 目录结构
+
+```
+main.go                 应用入口、窗口、托盘、轮询与退出生命周期
+content_default.go      默认窗口内容（!frame_probe）
+content_probe.go        帧探针变体入口（frame_probe，非发行构建）
+frame_probe.go          真实窗口帧间隔探针（frame_probe，非发行构建）
+internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表
+internal/wsl            WSL 命令与解析/解码、能力探测、生命周期、导入导出克隆、资源、管理、VHDX
+internal/tasks          任务状态机、互斥键、历史上限、取消语义（只取消客户端等待）
+internal/settings       settings.json 校验、原子持久化、损坏文件备份回退
+internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构化字段校验、冲突检测与锁
+internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
+internal/i18n           中英词条目录（catalog / visual / workbench）
+internal/theme          内置浅深主题与 6 套经典主题数据（themes_gen.go 由 gen 生成）
+internal/app            状态、页面、主题与设计 token、动效、确认流、轮询、托盘、演示后端
+scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
+installer/              lite-wsl.nsi / lite-wsl.iss 安装器脚本
+assets/                 应用图标
+docs/                   VERIFICATION、FEATURE-MATRIX、PERFORMANCE、TROUBLESHOOTING、
+                        MIGRATION、UI-PRODUCT-REVIEW 等（TERN-DESIGN-SYSTEM 为旧 Tern 规范，待 Arc 迁移后清理）
+```
+
+**依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
+
+`internal/platform`、`internal/wsl`、`internal/tasks`、`internal/settings`、`internal/config`、`internal/actions`、`internal/i18n`、`internal/theme` **不得** import `github.com/egoist/mygo` 或 `mygo/ui`，保证可在 Linux 无窗口测试并可注入假执行器。只有 `internal/app`、`main` 及其 `frame_probe` 文件依赖 MyGo。系统调用通过接口注入（`platform.Runner`、`app.Backend`、`config.Executor`），禁止在业务包中直接执行 `wsl.exe` 或触碰桌面 API。
+
+## 常用命令
+
+```sh
+go test ./...                                    # 全部测试（不访问真实 WSL、不联网）
+go test -race ./internal/wsl ./internal/app ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n
+go vet ./...                                     # 静态检查
+gofmt -l .                                       # 与 CI 一致的格式检查（应无输出）
+go run . --demo                                  # Linux/WSL 界面预览（需要桌面显示环境）
+go run . --demo --data-dir /tmp/lite-wsl-dev     # 指定独立数据目录
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview \
+  -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .   # 交叉编译检查
+LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows 候选 exe
+./scripts/build-installer-nsis.sh                # 构建 NSIS 安装包（默认会静默安装；见下）
+./scripts/build-installer.sh                     # Inno Setup 版本（需 Windows 已装 ISCC）
+```
+
+- `--demo` 只用于界面预览，使用模拟后端与临时数据目录；**正式运行绝不自动回退到演示数据**。Linux/WSL 不加 `--demo` 会直接报错退出，这是有意行为。
+- `scripts/build-windows.sh` 默认写入 `/mnt/d/YiXiMi`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。脚本通过临时文件与原子改名，失败不截断旧 exe。
+- `scripts/build-installer-nsis.sh` 默认包含静默安装与哈希核对。只打包不改动已安装程序时用：
+  `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/YiXiMi/release bash scripts/build-installer-nsis.sh`。
+  支持 `LITE_WSL_INSTALL_DIR`、`MAKENSIS_EXE`；程序正在运行时安装脚本会中止，**不会结束用户进程**。
+- 依赖下载失败时可临时用 `GOPROXY=https://goproxy.cn go mod download`，版本仍由 `go.mod` 固定。
+
+改动完成前至少跑 `gofmt -l .`、`go vet ./...`、`go test ./...`，涉及并发或状态机时补跑 `-race`，并交叉编译 Windows。改了界面必须导出预览 PNG 并实际查看（见「界面测试与证据」）。**不得通过修改 CI 配置或放宽测试断言来让检查通过。**
+
+## 验证与证据规则
+
+- 自动化测试使用假 Runner、假 Backend、`t.TempDir()` 与模拟响应，**绝不**启动真实 WSL、注销/安装发行版、写入用户 `.wslconfig` 或发行版内配置、访问公网。在线安装只通过 `Backend.Install` 的假实现验证参数与流程，不访问网络或下载 rootfs。
+- 真实 Windows/WSL 上的读写验证只在用户明确授权下进行，并限定在自建临时实例与可清理目录；结束后核对用户原有发行版列表未被改动。
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) **只记录实际执行过的命令与结果**；未执行的项目写入「仍未验证」，不以单元测试或模拟后端代替真实系统写入。[docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md) 严格区分「模拟验证 / 真实只读 / 真实写操作 / 缺失」。
+- 界面测试通过 MyGo `ui.NewTester` / `ui.NewTesterWith` 与模拟后端驱动真实 `a.View`，像用户一样点击、输入并断言状态；不启动真实窗口。
+- 新增交互必须有 headless 测试；修正安全/生命周期问题必须留下回归测试（参考 `internal/app/safety_test.go`、`motion_accessibility_test.go`、`scaling_test.go`）。
+
+## MyGo 使用约定
+
+- **先查当前版本源码，不要凭印象写 API。** MyGo 固定为 v0.9.2；用 `go doc github.com/egoist/mygo/ui <Name>` 或 `go list -m -f '{{.Dir}}' github.com/egoist/mygo` 定位源码与 `docs/ui/`，确认后再写。
+- **保留模式**：`a.View(c *ui.Context)` 每帧重建元素树；可变显示状态放在 `App` 字段中，在事件回调里更新并 `Invalidate()`。窗口内容通过 `Content: ui.View(...)` 提供，禁止使用 `URL` / `Page`。
+- **线程**：View 与回调只在 UI 主线程；后台结果通过 `a.Dispatch(func(){...})`（真实应用为 `win.Update`）回到主线程，并检查窗口存活标志。`App.async` 在测试中同步执行——测试依赖这一行为保持断言同步。
+- **生命周期**：`Poller.Stop` 只取消上下文并让代际失效，**绝不等待** Fetch/Apply 返回，不阻塞事件循环；已取消代际的结果不得提交。窗口隐藏/失焦时轮询降频（后台最少 30 秒），回到前台立即抓取一次。任务完成的回调只通知 `RequestRefresh`，不从任务 goroutine 直接读取界面状态。
+- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`，保留原生边缘、阴影与三键。顶栏必须通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。
+- **任务与确认**：`tasks.Manager` 回调在锁外触发，可安全重入；同一互斥键同时只允许一个任务；历史有数量上限（默认 100）；完成后清空 `Cancel`。关闭窗口/退出遇长任务必须拦截并确认。
+- **时间与测试**：轮询等定时器通过注入的 `Timer` 在测试中用假时钟推进，**测试不 sleep、不依赖墙钟时序**。需要超时的测试用 `context.WithTimeout` 或通道，不等待真实秒数。
+- **新交互用 MyGo 原生控件/能力**：按钮、列表、下拉、弹窗、快捷键、焦点环优先复用 `ui` 与现有 `design.go` helper；不要自造一套近似控件。所有可交互元素提供可访问标签（`Role`、`Label`）与键盘操作，窗口真实 UIA 树已暴露按钮 `InvokePattern`、列表项 `ScrollItemPattern` 与输入框 `ValuePattern`。
+
+## 设计语言（Arc）
+
+界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。旧 Tern 风格的视觉参数（`docs/TERN-DESIGN-SYSTEM.md`）不再是约束；迁移期间保留 `design.go` 的令牌架构与 `motion.go` 的动效收口方式，但视觉与布局按 Arc 风格重做。实现入口是 `internal/app/design.go`、`theme.go`、`motion.go`、`icons.go`。
+
+- **颜色只来自主题令牌**：页面代码通过 `d := design(c)` 获取 `designTokens`，不要写死色值。`tokensFor` 从 `internal/theme` 的主题数据派生表面层级、发丝线、文本层级与克制语义色（`Accent/AccentFill/AccentSoft`、`Success/Warning/Danger`）。深色主题必须保持表面层级可辨，卡片不能与底板融为一体。对比度底线：主文字 ≥ 7:1，次文字与语义文字 ≥ 4.5:1，主按钮文字按底色亮度取白/黑，必要时压暗 `AccentFill` 而不改色相。
+- **主题来源**：内置 `system` / `light` / `dark` 与经典主题仍由 `internal/theme` 提供，默认 `theme.Default`；未知主题一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。经典主题色值以 `internal/theme/themes_gen.go` / `docs/classic-themes.json` 为准，不要手改生成文件。Arc 风格的浅色/深色外观都使用同一套语义令牌，页面不直接判断主题名取色。
+- **Arc 布局**：
+  - 窗口外壳采用隐藏标题栏（`mainWindowOptions`：`TitleBarHidden`、高 36、最小 `960×640`），保留原生边缘、阴影与三键；顶栏通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`。
+  - 左侧竖向侧边栏承载发行版与功能入口（搜索、分组、选中态、折叠），视觉上直接融入壳层，不堆叠厚重面板；收起后可用指针悬停/快捷键滑出。
+  - 右侧是圆角内容卡片（表面、留白、发丝线或轻阴影区分层级），卡片内是当前发行版/页面的工作区；切换条目时壳层不动，只更新工作区，避免整页跳动。
+  - 设置、确认与文件编辑使用居中悬浮模态或弹出面板，`Esc` 逐层关闭（先弹层 → 再模态 → 再清空搜索）。命令栏（`Ctrl+K`）作为全局入口，常用操作都能从命令栏触达。
+- **安静克制**：少边框、少分隔线，层级靠留白、透明度和细微表面明暗差表达；强调色只出现在主按钮、开启态开关、焦点环、当前激活项与状态圆点。不使用厚重渐变、大面积高饱和色块或装饰性元素。
+- **组件与图标统一**：按钮、输入框、菜单、弹窗、分段控件等复用 `design.go` 的统一 helper，不另写近似样式；未选中的组件状态与选中态在同一处定义。图标统一线形 SVG（`icons.go`），不用 emoji 充当图标。
+- **动效丝滑但克制**：动效常量与 helper 统一收口到 `motion.go`，优先使用 MyGo 的 `ElementTransition`、`AnimateColor`、弹簧与共享元素 `Match`。侧边栏折叠/滑出、弹出面板与模态进退场、列表选中、悬停/按压反馈都要平滑跟手，离场比进场更快；不添加无意义的持续动画。新组件复用现有 helper 与常量，不另写时长曲线。
+- **尊重系统「减弱动效」**：`c.Preferences().ReduceMotion` 为真时保留颜色/透明度过渡（`NonMotion: true`），关闭位移、缩放与弹性；相关回归见 `motion_accessibility_test.go`。
+- **缩放**：所有布局按 DIP；在 1×/1.25×/1.5×/2× 下 1 DIP 发丝线必须仍可见（`scaling_test.go` 的 `TestHairlinesSurviveFractionalScaling`），不要用会取整消失的边框画法。
+- **状态完整**：加载中、空列表、筛选无结果、WSL 不可用、任务失败原文、配置冲突、保存失败都要有界面；颜色以外同时给文字/图标（无障碍）。未知总长度不伪造百分比，只显示真实字节；数值如实标注内存/磁盘/负载来源，不把 load 当 CPU%。
+- **键盘与快捷键**：`Ctrl+,` 设置、`Ctrl+K` 或 `/` 聚焦搜索、`Esc` 逐层关闭、`F5`/`Ctrl+R` 刷新、`↑/↓` 切换发行版、`Ctrl+B` 折叠侧栏。新增功能保持可从界面或命令栏直接触达，快捷键写进提示；所有可交互元素提供可访问 `Role`/`Label`。
+- **禁止空壳**：不做占位按钮与假功能——未实现的能力在 `FEATURE-MATRIX.md` 标「缺失」，不在界面留入口。
+
+## 数据与文件
+
+- **运行模式**：正式运行仅限 Windows，数据目录为 `%AppData%\Lite WSL`（`os.UserConfigDir()/Lite WSL`），可用 `--data-dir` 覆盖；`--demo` 使用临时目录并在退出时清理。不导入或覆盖原 Rust 应用的配置。
+- **`settings.json`**（`internal/settings`）：字段 `language`（zh/en）、`theme`、`closeToTray`、`terminalCommand`、`idePath`、`pollSeconds`（2–120）。保存前 `Validate`，临时文件 + `Sync` + 原子 `Rename`，权限 `0600`，目录 `0700`；载入时损坏文件改名为 `settings.json.corrupt-<时间戳>` 保留并回退默认值，**绝不覆盖原文件**。未知/空主题回退默认，不使整份设置失效。
+- **`actions.json`**（`internal/actions`）：动作库与导入文件上限 `MaxFileBytes = 1 MiB`、`MaxActions = 1000`；拒绝重复 id、空名称/命令、NUL；`scope` 仅 `all` / `specific` / `pattern`（正则须可编译）；`RequiresSudo` 必须 `RunInTerminal`（密码只在交互终端输入，不保存口令）。运行前重新核对目标发行版身份，执行 scope 在后端与 UI 双重校验；变量 `$DISTRO_NAME` / `$DISTRO_ID` 通过环境参数传递，不拼进 shell 源码。
+- **`.wslconfig` 与 `/etc/wsl.conf`**（`internal/config`）：逐行保留注释、未知键、BOM 与混合换行风格；拒绝 NUL、换行/键注入与非法键名；单份上限 `MaxConfigBytes = 1 MiB`。保存前写备份（`.wslconfig.bak-<纳秒>`、`/etc/wsl.conf.bak-<时间戳>`）再原子替换；读写前后比对原文，外部修改时拒绝覆盖并提示重新读取；被拒绝的保存不留下备份。`wsl.conf` 通过发行版内 root 脚本写入（先校验内容哈希），使用 PID+时间戳目录锁 `/etc/.lite-wsl-conf.lock` 并回收陈旧锁，绝不覆盖仍存活的锁。清空配置需要确认。
+- **`.wslconfig` 的两种编辑方式**：必须同时提供并共享同一份 `config.Document` 与草稿语义，切换方式不丢改动、不产生两套并行状态：
+  1. **图形化设置（类似 WSL Settings）**：用结构化表单编辑常用字段（内存、处理器、swap、内核/网络模式等），字段的读取、校验与写回统一走 `internal/config/fields.go`；非法值不写回，未支持的选项不静默丢弃，表单与原文互相映射。
+  2. **直接编辑文件**：点击 `.wslconfig` 文件入口时，以一个丝滑的弹出层/面板展开原始文本编辑器（带进出场动效、键盘与焦点管理），用户可直接编辑完整 INI 文本；保留注释、未知键与换行风格，保存仍走备份、原子写与冲突检测。
+  两种方式都对应同一个磁盘文件：任一侧有未保存改动时，切换或切换目标文件前应保留草稿或提示处理，不静默覆盖。读取或写入已停止发行版的 `wsl.conf` 仍必须先经界面确认启动。
+- **发行版配置读取**：未成功读取前禁止保存；目标发行版身份（GUID/路径）变化时草稿失效。读取或写入已停止发行版的 `wsl.conf` 必须先经界面确认启动——轮询与查询**绝不隐式启动**已停止的发行版。
+- **导入/导出/克隆**：安装目录必须是不存在的绝对路径，归档必须是非空普通文件且不能是 `.vhd`/`.vhdx`；导出禁止覆盖（`O_EXCL`）；克隆只清理本任务创建的临时目录；导入失败**不删除**安装目录（可能已有 WSL 创建的部分 VHD）。官方目录安装与 tar 导入共用同名目标创建锁，目标占用时在调用前失败。
+- **任务语义**：长任务不设客户端超时；取消只停止本应用等待，不回滚、不停止 WSL 作业，UI 必须如实提示。任务进度 `BytesDone/BytesTotal` 只记真实字节，`BytesTotal = 0` 表示长度未知。
+- **命令输出上限**：`platform.MaxCapture = 8 MiB`（stdout/stderr 各自），超出截断并附带标记；向子进程始终报告写入成功，避免 EPIPE 提前退出。新增长命令必须经过 `platform.Runner`。
+- **路径与名称校验**：发行版名称经 `wsl.ValidateName`；导入/导出/目录参数必须是绝对路径；导入目录用 `Lstat` 确认不存在；安装目录/归档在做任何写操作前预检。
+
+## 安全与红线
+
+- **自动化与开发测试禁止操作真实 WSL 写操作**：不启动/停止/注销/安装/导入/导出/移动/扩容/转换用户发行版，不写用户 `.wslconfig` 或发行版内 `/etc/wsl.conf`，不执行 `wsl --shutdown`。需要真实窗口时只用 `--demo` + 独立临时数据目录，并按 PID/启动时间清理自建进程。
+- **危险操作的确认不可省略**：注销必须输入发行版精确名称；全局 `wsl --shutdown` 列出影响并要求确认；停止/重启有确认；清空配置有确认；有长任务时关闭窗口或退出要拦截并确认。确认取消后应恢复触发控件焦点。
+- **删除与失败处理**：导入失败保留安装目录；取消克隆只删除本任务临时目录；配置保存失败清理本次备份；不得在失败路径误删用户数据。
+- **输入与资源上限**：所有外部输入（动作 JSON、配置文本、命令输出、发行版名称）都要校验大小、格式与路径；不得放松 `MaxCapture`、`MaxFileBytes`、`MaxActions`、`MaxConfigBytes` 等限制。
+- **不内置镜像源**：镜像源功能按产品要求移除。在线安装只使用 WSL 官方目录（`wsl --list --online` 与 `wsl --install -d <name> --no-launch`，经 `Backend.Install`），不下载 rootfs、不做测速/校验/回退，也不在设置页、发现与安装页保留镜像源入口或 `mirrors.json`。删除相关代码、测试、词条与文档，不留下隐藏开关或死代码。
+- **在线安装参数**：安装名称必须通过校验；已存在同名发行版或目标被占用时在调用前拒绝；旧版 WSL 不支持 `--no-launch` 时给出清晰错误。
+- **凭据**：不在 `actions.json`、`settings.json` 或日志中保存口令；sudo 只在交互终端运行。
+- **桌面集成**：托盘创建失败保留窗口入口；关闭到托盘只在托盘可用时生效；退出时 `quitting` 标志必须放行（`shouldHideOnClose` / `shouldPromptBusyOnClose` 的规则不得回退）。
+- **授权**：仓库按 GPL v3 发布；参考项目存在 GPL-3.0 与 BUSL-1.1 元数据冲突，只可参考行为，不得复制其源码、品牌、图标或前端资产；新增第三方依赖或资产需同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE`。
+
+## 代码规范
+
+- **界面文字走 `a.t("key", args...)` / `i18n.T(lang, key, args...)`**：所有可见文字的中英文都写入 `internal/i18n/`（`catalog.go`、`visual.go`、`workbench.go`）。`TestCatalogComplete` 要求双向非空且不能中英相同（`app.title` 除外），`TestViewI18nKeysExist` 静态扫描 `a.t("...")`，缺失词条会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
+- **语言约定**：标识符、类型名、API 与 git 提交信息用**英文**；注释与面向本语言用户的项目说明可以用中文，沿用文件内既有风格。注释写完整句子，解释「为什么」和不变量（尤其是锁、代际、取消与失败不回滚等语义）。
+- **不改生成文件**：`internal/theme/themes_gen.go` 由 `internal/theme/gen` 生成，改主题数据请改源并重新生成；`docs/classic-themes.json` 与生成结果保持一致。
+- **新依赖要克制**：先看标准库与 MyGo v0.9.2 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架。
+- **测试约定**：
+  - 每个领域包（`platform`、`wsl`、`tasks`、`settings`、`config`、`actions`、`i18n`、`theme`）的公开行为都要有单元测试；文件系统测试用 `t.TempDir()`，外部进程用假 `platform.Runner`，网络类逻辑用 `httptest` / 注入假实现。
+  - 界面测试用 `ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: ...})` + `fakeBackend` + 临时目录，不触碰真实桌面 API；测试中的异步操作经 `async` 同步执行，必要时用 `tester.Advance` 推进动画时钟。
+  - 版本一致性由 `internal/app/version_test.go` 守护：`mygo.json`、`settings.versionTag`（中英）、`installer/lite-wsl.nsi`、`scripts/build-installer-nsis.sh` 必须一致。
+  - 安全、并发、生命周期改动需补对应回归测试（`safety_test.go`、`poller_test.go`、`tasks/manager_test.go`、`config/config_test.go`）。
+
+## 界面测试与证据
+
+界面改动不能只凭代码判断，必须导出真实 `a.View` 渲染并查看：
+
+```sh
+# 导出常规预览（每个主题主页/设置/窄窗/空态/确认框等）
+LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestExportPreviews|TestWorkbenchV2Previews' -count=1
+
+# 导出设备缩放与减弱动效矩阵（1×/1.25×/1.5×/2× × 浅深 × 中英 × 常规/减弱动效）
+LITE_WSL_GALLERY_DIR="$PWD/dist/gallery" go test ./internal/app -run TestGalleryAtDeviceScales -count=1
+
+# 单帧渲染成本基准（预算 16.7 ms，不含原生合成/GPU 呈现）
+go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
+```
+
+- 预览环境变量未设置时测试会 `t.Skip`，不产生产物；`dist/` 已被 `.gitignore` 忽略，证据文件只留在本地，文档里记录命令与文本结果即可。
+- 真实 Windows 窗口截图/帧探针（`-tags frame_probe`、`scripts/capture-*.ps1`）只在需要且用户授权时运行，使用临时数据目录并清理自建进程。
+- 每次界面改动后检查：中英文无截断、窄窗可用、浅深主题对比度、发丝线在分数缩放可见、减弱动效下无位移缩放、模态 `Esc` 行为正常、空态/失败态完整。
+
+## 分支与 PR 规范
+
+- **新分支按改动内容命名**：`feat/...`、`fix/...`、`docs/...`；从 `origin/main` 切出。
+- **禁止直接推送到 `main`**：推送分支并向 `main` 提交 Pull Request。
+- **不自行合并 PR**：创建 PR 后等待人工审阅与 CI 通过，除非用户明确要求，否则不要自行合并。
+- **PR 与提交信息**：PR 采用 squash 合并；标题用简洁英文说明改了什么，正文说明修改原因、验证方法与未验证边界（界面变动附预览/截图说明），关联 issue 用 `Closes #123`。提交信息用清晰英文说明改了什么及原因，可沿用现有 `feat:` / `fix:` / `docs:` / `test:` 前缀。
+- **提交前自检**：`gofmt -l .` 无输出、`go vet ./...`、`go test ./...`、按需 `-race`、Windows 交叉编译通过；不得通过改 CI 或放宽断言让检查通过。
+
+## 版本与发行（CHANGELOG / Release）
+
+- **版本号唯一来源是 `mygo.json` 的 `version`**（不带 `v` 前缀格式是 `0.2.2`）。发版时同步更新：
+  - `mygo.json`、`internal/i18n/visual.go` 的 `settings.versionTag`（中英）、`installer/lite-wsl.nsi` 的 `APP_VERSION`、`scripts/build-installer-nsis.sh` 的兜底版本、`README.md` 的下载段、`docs/releases/vX.Y.Z.md`、`CHANGELOG.md`。
+  - 改完后跑 `go test ./internal/app -run TestDisplayedVersionMatchesManifest`。
+- **发行说明**（`docs/releases/vX.Y.Z.md`）：标题 `# Lite WSL vX.Y.Z`；说明本轮范围、平台与包名（x64/ARM64）、升级方式与默认安装目录、验证边界（ARM64 未实机验证、未执行的写操作等）。
+- **CHANGELOG.md**：按版本倒序，标题 `## vX.Y.Z`；每版用简洁条目说明用户可感知的变化与限制，链接到对应发行说明。只写实际完成的内容，未验证项明确写出。
+- **安装包构建**：NSIS 为默认可用路径；Inno Setup 版本需要 Windows 已安装 Inno Setup 6。构建脚本会做候选构建 → 打包 → 静默安装（可选）→ 哈希核对；不替用户结束进程。
+
+## 文档与路线图
+
+- 维护约定：Arc 风格的设计令牌、布局、动效或组件规范发生变化时先更新本文件的「设计语言（Arc）」与相关 UI 文档，旧的 [docs/TERN-DESIGN-SYSTEM.md](docs/TERN-DESIGN-SYSTEM.md) 随迁移完成清理；新增验证证据写入 [docs/VERIFICATION.md](docs/VERIFICATION.md)；功能与限制对照 [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md)；性能数据与命令记录在 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)；用户排错见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+- **路线图以 [TODO.md](TODO.md) 为准**，不另建重复清单。当前重点：移除镜像源功能、将 UI 迁移到 Arc 风格、实现 `.wslconfig` 的图形化设置与直接编辑文件两种方式，以及多 DPI/跨显示器真机验收、毛玻璃与逐帧 GPU 量化。首版不提供入口的后续范围（OCI/Docker/Podman、LXC、VHD 挂载、重命名、GPU/RDP、注册表安装源管理）不得出现占位按钮或假功能。
+
+## AI 代理工作约定
+
+- **先读后写**：改界面前读本文件的「设计语言（Arc）」、当前 `internal/app/view_*.go`、`design.go`、`motion.go`，并确认旧 Tern 参数不再作为依据；改 MyGo API 前查 v0.9.2 源码；改 WSL 行为前读 `internal/wsl` 与 `docs/FEATURE-MATRIX.md` 的证据边界。
+- **完成前验证**：按「常用命令」跑格式、vet、测试、按需 race 与 Windows 交叉编译；界面改动必须导出 PNG 查看。
+- **如实报告**：区分模拟验证、headless 渲染与真实 Windows/WSL 验证；未执行或无法执行的步骤明确说明，不把测试通过说成真实系统已验证。
+- **只做真实功能**：不做占位按钮、假数据、空壳入口；`--demo` 模拟数据只在显式 `--demo` 时使用。
+- **不扩大范围**：不顺手重构无关页面、不更改与任务无关的测试断言；安全与生命周期语义的改动先补回归测试。
+- **破坏性操作先确认**：涉及真实 WSL 写操作、用户配置写入、安装包覆盖安装、结束进程、推送到远端或合并 PR，必须获得用户明确授权。

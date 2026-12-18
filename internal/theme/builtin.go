@@ -1,16 +1,16 @@
 package theme
 
-// 内置中性主题对齐 Tern 默认浅深表面与蓝色强调色。
+// 内置中性主题采用 Arc / Zen 风格：柔和外层壳层（Sidebar）托起略微抬升的内容工作区（Page）与卡片（Surface）。
 var Light = Theme{
-	ID: "light", Name: "Tern Light", Appearance: "light",
-	Page: "#EFEFEC", Sidebar: "#FBFBFA", Surface: "#FFFFFF", Raise: "#F4F4F2",
-	Border: "", Text: "#1B1C20", Muted: "#6A6C74", Accent: "#3D6FFF", Selection: "#E6ECFF",
-	Success: "#2FAE74", Warning: "#D98A0B", Danger: "#E5484D",
+	ID: "light", Name: "Arc Light", Appearance: "light",
+	Page: "#F7F8FA", Sidebar: "#ECEEF2", Surface: "#FFFFFF", Raise: "#EFF1F5",
+	Border: "", Text: "#16181D", Muted: "#5C606C", Accent: "#3B66F5", Selection: "#E5ECFF",
+	Success: "#238F5E", Warning: "#B86E00", Danger: "#D9383E",
 }
 
 var Dark = Theme{
-	ID: "dark", Name: "Tern Dark", Appearance: "dark",
-	Page: "#08080A", Sidebar: "#0F0F12", Surface: "#161619", Raise: "#1D1D21",
-	Border: "", Text: "#EDEDED", Muted: "#8A8A92", Accent: "#5A8CFF", Selection: "#16203B",
-	Success: "#3ECF8E", Warning: "#F5A524", Danger: "#FF6166",
+	ID: "dark", Name: "Arc Dark", Appearance: "dark",
+	Page: "#16171D", Sidebar: "#101115", Surface: "#1E2028", Raise: "#262934",
+	Border: "", Text: "#ECEDF1", Muted: "#8E92A0", Accent: "#5E8BFF", Selection: "#1E2942",
+	Success: "#3ECF8E", Warning: "#F5A524", Danger: "#FF646A",
 }

@@ -252,3 +252,55 @@ func TestNetworkingModeIncludesBridgedAndAtomicApply(t *testing.T) {
 		t.Fatalf("%q", updated)
 	}
 }
+
+func TestExtendedWSLConfigFieldsAndDeleteField(t *testing.T) {
+	src := "\ufeff# header\r\n[wsl2]\r\nmemory = 4GB\r\ncustomKey = keep\r\n"
+	updated, err := UpdateFields(src, []Field{
+		{Section: "wsl2", Key: "swapFile", Value: `C:\\wsl\\swap.vhdx`},
+		{Section: "wsl2", Key: "kernel", Value: `C:\\wsl\\bzImage`},
+		{Section: "wsl2", Key: "kernelCommandLine", Value: "sysctl.vm.max_map_count=262144"},
+		{Section: "wsl2", Key: "vmIdleTimeout", Value: "-1"},
+		{Section: "wsl2", Key: "localhostForwarding", Value: "true"},
+		{Section: "wsl2", Key: "dnsTunneling", Value: "true"},
+		{Section: "wsl2", Key: "firewall", Value: "false"},
+		{Section: "wsl2", Key: "autoProxy", Value: "true"},
+		{Section: "wsl2", Key: "guiApplications", Value: "true"},
+		{Section: "wsl2", Key: "nestedVirtualization", Value: "false"},
+		{Section: "wsl2", Key: "pageReporting", Value: "true"},
+		{Section: "experimental", Key: "autoMemoryReclaim", Value: "gradual"},
+		{Section: "experimental", Key: "sparseVhd", Value: "true"},
+	})
+	if err != nil {
+		t.Fatalf("合法扩展字段更新失败: %v", err)
+	}
+	for _, want := range []string{"\ufeff# header\r\n", "customKey = keep", "vmIdleTimeout = -1", "autoMemoryReclaim = gradual", "sparseVhd = true"} {
+		if !strings.Contains(updated, want) {
+			t.Fatalf("缺少 %q:\n%s", want, updated)
+		}
+	}
+
+	// 非法值应全部拒绝。
+	for _, bad := range []Field{
+		{Section: "wsl2", Key: "vmIdleTimeout", Value: "-2"},
+		{Section: "wsl2", Key: "vmIdleTimeout", Value: "abc"},
+		{Section: "experimental", Key: "autoMemoryReclaim", Value: "aggressive"},
+		{Section: "wsl2", Key: "dnsTunneling", Value: "yes"},
+		{Section: "wsl2", Key: "kernel", Value: "bad\nline"},
+	} {
+		if err := ValidateField(bad.Section, bad.Key, bad.Value); err == nil {
+			t.Fatalf("非法字段被接受: %+v", bad)
+		}
+	}
+
+	// DeleteField 仅移除目标键，保留其余注释、未知键与 BOM。
+	deleted, err := DeleteField(updated, "experimental", "autoMemoryReclaim")
+	if err != nil {
+		t.Fatalf("DeleteField 失败: %v", err)
+	}
+	if strings.Contains(deleted, "autoMemoryReclaim") {
+		t.Fatalf("目标键未被删除:\n%s", deleted)
+	}
+	if !strings.Contains(deleted, "\ufeff# header\r\n") || !strings.Contains(deleted, "customKey = keep") || !strings.Contains(deleted, "sparseVhd = true") {
+		t.Fatalf("删除时误伤其他内容:\n%s", deleted)
+	}
+}

@@ -12,16 +12,17 @@ import (
 )
 
 type Settings struct {
-	Language        string `json:"language"`
-	Theme           string `json:"theme"`
-	CloseToTray     bool   `json:"closeToTray"`
-	TerminalCommand string `json:"terminalCommand"`
-	IDEPath         string `json:"idePath"`
-	PollSeconds     int    `json:"pollSeconds"`
+	Language         string `json:"language"`
+	Theme            string `json:"theme"`
+	CloseToTray      bool   `json:"closeToTray"`
+	TerminalCommand  string `json:"terminalCommand"`
+	IDEPath          string `json:"idePath"`
+	PollSeconds      int    `json:"pollSeconds"`
+	AutoCheckUpdates bool   `json:"autoCheckUpdates"`
 }
 
 func Defaults() Settings {
-	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 5}
+	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 5, AutoCheckUpdates: true}
 }
 
 type Store struct{ Path string }
@@ -51,7 +52,7 @@ func (s *Store) Load() (Settings, error) {
 	if e != nil {
 		return def, fmt.Errorf("读取设置失败: %w", e)
 	}
-	var v Settings
+	v := def
 	if e := json.Unmarshal(b, &v); e != nil {
 		backup := fmt.Sprintf("%s.corrupt-%d", s.Path, time.Now().Unix())
 		if re := os.Rename(s.Path, backup); re != nil {

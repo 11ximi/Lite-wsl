@@ -38,6 +38,7 @@ func (a *App) ApplySnapshot(s Snapshot) bool {
 	a.Loading = false
 	a.Distros = s.Distros
 	a.Resources = s.Resources
+	a.recordResourceHistory()
 	a.RebuildResourceLabels()
 	a.ResourceNote = s.Note
 	a.ListErr = ""

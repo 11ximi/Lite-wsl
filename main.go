@@ -95,6 +95,11 @@ func main() {
 	mygo.App.WhenReady(func() {
 		var alive atomic.Bool
 		alive.Store(true)
+		var updater *app.AutoUpdater
+		if !*demo {
+			updater = app.NewAutoUpdater(a, platform.ExecRunner{}, app.Version, runtime.GOARCH)
+			a.Updates = updater
+		}
 		win := mygo.NewWindow(mainWindowOptions(a))
 		if e := win.SetIcon(app.WindowIcon()); e != nil {
 			log.Println("窗口图标不可用:", e)
@@ -192,6 +197,9 @@ func main() {
 			if poller != nil {
 				poller.Stop()
 			}
+			if updater != nil {
+				updater.Close()
+			}
 		})
 		mygo.App.OnQuit(func() {
 			alive.Store(false)
@@ -201,6 +209,9 @@ func main() {
 			}
 			if tray != nil {
 				tray.Destroy()
+			}
+			if updater != nil {
+				updater.Close()
 			}
 		})
 
@@ -310,6 +321,9 @@ func main() {
 		}
 		a.DistroList.Selected = &a.ListIndex
 		poller.Start(appContext)
+		if updater != nil {
+			updater.CheckAuto()
+		}
 
 	})
 	if e := mygo.App.Run(); e != nil {
@@ -345,8 +359,8 @@ func mainWindowOptions(a *app.App) mygo.WindowOptions {
 		TitleBarHeight: 36,
 		Width:          1220,
 		Height:         800,
-		MinWidth:       760,
-		MinHeight:      520,
+		MinWidth:       960,
+		MinHeight:      640,
 		Content:        mainContent(a),
 	}
 }

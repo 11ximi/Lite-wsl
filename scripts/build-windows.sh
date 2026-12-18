@@ -15,7 +15,9 @@ target="$out_dir/lite-wsl.exe"
 task_build_dir="$(mktemp -d "$out_dir/.lite-wsl-build.XXXXXX")"
 trap 'rm -rf "$task_build_dir"' EXIT
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build \
-  -tags mygo_nowebview -ldflags '-H=windowsgui' \
+  -trimpath \
+  -tags 'mygo_nowebview mygo_noinspector mygo_nodownload' \
+  -ldflags '-H=windowsgui -s -w' \
   -o "$task_build_dir/lite-wsl.exe" .
 
 case "$out_dir" in

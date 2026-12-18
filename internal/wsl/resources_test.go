@@ -137,3 +137,25 @@ func TestResourcesRunningPayloadLabels(t *testing.T) {
 		t.Fatalf("load 应为 /proc/loadavg: %q", res.Load)
 	}
 }
+
+func TestParseResourcesExtendedSections(t *testing.T) {
+	payload := validResourcePayload +
+		"__CPU__\ncpu  1000 100 500 8400 0 0 0 0 0 0\n8\n420\n" +
+		"__RSS__\n262144\n" +
+		"__NET__\nInter-|   Receive |  Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets\n" +
+		"    lo: 999999 10 0 0 0 0 0 0 999999 10 0 0 0 0 0 0\n" +
+		"  eth0: 123456 50 0 0 0 0 0 0 654321 40 0 0 0 0 0 0\n"
+	res, err := ParseResources(payload, 1_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.VMCPUTicks != 10000 || res.CPUCores != 8 || res.DistroCPUTicks != 420 {
+		t.Fatalf("CPU 解析错误: %+v", res)
+	}
+	if res.DistroRSSBytes != 262144*1024 {
+		t.Fatalf("RSS 解析错误: %d", res.DistroRSSBytes)
+	}
+	if !res.HasNet || res.NetRxBytes != 123456 || res.NetTxBytes != 654321 {
+		t.Fatalf("网络解析应忽略 lo 并读取 eth0: %+v", res)
+	}
+}
