@@ -14,7 +14,7 @@ import (
 // 外层壳层（Shell/Sidebar）、圆角内容工作区（WorkspaceBg/Canvas）、卡片（Surface/Panel）与
 // 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由内置/经典主题派生并保障对比度。
 type designTokens struct {
-	Dark                                                                 bool
+	Dark, Opaque                                                         bool
 	Shell, WorkspaceBg, CardBorder, SidebarActive                        ui.Color
 	Canvas, Sidebar, Panel, Surface, Inset                               ui.Color
 	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      ui.Color
@@ -232,6 +232,7 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 
 	return designTokens{
 		Dark:              dark,
+		Opaque:            t.Opaque,
 		Shell:             shell,
 		WorkspaceBg:       workspaceBg,
 		CardBorder:        cardBorder,
@@ -354,6 +355,9 @@ func pagePadFor(width float32) float32 {
 
 // shellChrome 返回外层壳层底色：Windows 11 Vibrancy 可用时半透明透出，否则使用主题 Shell（Sidebar）色。
 func shellChrome(c *ui.Context, d designTokens) ui.Color {
+	if d.Opaque {
+		return d.Shell
+	}
 	if c.Vibrancy() {
 		if d.Dark {
 			return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.46)
@@ -365,6 +369,9 @@ func shellChrome(c *ui.Context, d designTokens) ui.Color {
 
 // workspacePaneBg 返回主工作区圆角视口底色：在 Vibrancy 模式下保留微透质感，非 Vibrancy 使用 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
+	if d.Opaque {
+		return d.WorkspaceBg
+	}
 	if c.Vibrancy() {
 		if d.Dark {
 			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.88)
@@ -376,6 +383,9 @@ func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 
 // modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
 func modalGlassBg(d designTokens) ui.Color {
+	if d.Opaque {
+		return d.Surface
+	}
 	if d.Dark {
 		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
 	}
@@ -384,6 +394,9 @@ func modalGlassBg(d designTokens) ui.Color {
 
 // modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
 func modalSidebarBg(d designTokens) ui.Color {
+	if d.Opaque {
+		return d.Shell
+	}
 	if d.Dark {
 		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.92)
 	}

@@ -68,6 +68,7 @@ func (d *Demo) Lifecycle(ctx context.Context, op string, x wsl.Distro) error {
 	}
 	return errors.New("演示模式中不存在该发行版")
 }
+func (d *Demo) UpdateWSL(context.Context) error                                         { return nil }
 func (d *Demo) Launch(ctx context.Context, kind string, x wsl.Distro, cmd string) error { return nil }
 func (d *Demo) Install(ctx context.Context, name string) error {
 	d.mu.Lock()

@@ -113,7 +113,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 ## 数据与文件
 
 - **运行模式**：正式运行仅限 Windows，数据目录为 `%AppData%\Lite WSL`（`os.UserConfigDir()/Lite WSL`），可用 `--data-dir` 覆盖；`--demo` 使用临时目录并在退出时清理。不导入或覆盖原 Rust 应用的配置。
-- **`settings.json`**（`internal/settings`）：字段 `language`（zh/en）、`theme`、`closeToTray`、`terminalCommand`、`idePath`、`pollSeconds`（2–120）。保存前 `Validate`，临时文件 + `Sync` + 原子 `Rename`，权限 `0600`，目录 `0700`；载入时损坏文件改名为 `settings.json.corrupt-<时间戳>` 保留并回退默认值，**绝不覆盖原文件**。未知/空主题回退默认，不使整份设置失效。
+- **`settings.json`**（`internal/settings`）：字段 `language`（zh/en）、`theme`、`accentColor`（空或 `#RRGGBB`）、`fontFamily`（空或已安装字体名）、`closeToTray`、`terminalCommand`、`idePath`、`pollSeconds`（2–120）。保存前 `Validate`，临时文件 + `Sync` + 原子 `Rename`，权限 `0600`，目录 `0700`；载入时损坏文件改名为 `settings.json.corrupt-<时间戳>` 保留并回退默认值，**绝不覆盖原文件**。未知/空主题回退默认，不使整份设置失效。
 - **`actions.json`**（`internal/actions`）：动作库与导入文件上限 `MaxFileBytes = 1 MiB`、`MaxActions = 1000`；拒绝重复 id、空名称/命令、NUL；`scope` 仅 `all` / `specific` / `pattern`（正则须可编译）；`RequiresSudo` 必须 `RunInTerminal`（密码只在交互终端输入，不保存口令）。运行前重新核对目标发行版身份，执行 scope 在后端与 UI 双重校验；变量 `$DISTRO_NAME` / `$DISTRO_ID` 通过环境参数传递，不拼进 shell 源码。
 - **`.wslconfig` 与 `/etc/wsl.conf`**（`internal/config`）：逐行保留注释、未知键、BOM 与混合换行风格；拒绝 NUL、换行/键注入与非法键名；单份上限 `MaxConfigBytes = 1 MiB`。保存前写备份（`.wslconfig.bak-<纳秒>`、`/etc/wsl.conf.bak-<时间戳>`）再原子替换；读写前后比对原文，外部修改时拒绝覆盖并提示重新读取；被拒绝的保存不留下备份。`wsl.conf` 通过发行版内 root 脚本写入（先校验内容哈希），使用 PID+时间戳目录锁 `/etc/.lite-wsl-conf.lock` 并回收陈旧锁，绝不覆盖仍存活的锁。清空配置需要确认。
 - **`.wslconfig` 的两种编辑方式**：必须同时提供并共享同一份 `config.Document` 与草稿语义，切换方式不丢改动、不产生两套并行状态：

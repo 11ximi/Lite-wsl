@@ -148,4 +148,6 @@ type App struct {
 	SettingsBaselinePoll        string
 	SettingsBaselineAutomatic   bool
 	SettingsBaselineAutoInstall bool
+	AccentDraft                 string
+	FontDraft                   string
 }

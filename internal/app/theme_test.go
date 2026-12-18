@@ -85,7 +85,7 @@ func TestInvalidThemeFallsBackToDefault(t *testing.T) {
 }
 
 func TestClassicThemeContrast(t *testing.T) {
-	for _, th := range append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...) {
+	for _, th := range append(append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...), theme.Extra...) {
 		d := tokensFor(th, th.Appearance == "dark")
 		for name, pair := range map[string][2]ui.Color{
 			"text/page": {d.Text, d.Canvas}, "muted/page": {d.Muted, d.Canvas},

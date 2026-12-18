@@ -272,3 +272,17 @@ func TestResourceInsightsPreviews(t *testing.T) {
 		render("config-distro-"+suffix, a, dark)
 	}
 }
+
+func TestRemovedDistroHistoryIsPruned(t *testing.T) {
+	a := previewApp(t)
+	a.Distros = []wsl.Distro{{Name: "Ubuntu", State: wsl.Running, Version: 2}}
+	a.ApplyResources(map[string]wsl.Resources{"Ubuntu": {Memory: "MemTotal: 1024 kB\nMemAvailable: 512 kB", SampledAt: 1}}, "")
+	if _, ok := a.ResourceHistory["Ubuntu"]; !ok {
+		t.Fatal("history not created")
+	}
+	a.Distros = []wsl.Distro{{Name: "Debian", State: wsl.Stopped, Version: 2}}
+	a.ApplyResources(map[string]wsl.Resources{}, "")
+	if _, ok := a.ResourceHistory["Ubuntu"]; ok {
+		t.Fatal("removed distro history was not pruned")
+	}
+}

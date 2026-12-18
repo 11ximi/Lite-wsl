@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
@@ -23,7 +24,14 @@ import (
 	"lite-wsl/internal/wsl"
 )
 
+func configureRuntimeMemory() {
+	// Keep the Go heap compact for this mostly-idle desktop shell; GC remains incremental.
+	debug.SetGCPercent(50)
+	debug.SetMemoryLimit(64 << 20)
+}
+
 func main() {
+	configureRuntimeMemory()
 	demo := flag.Bool("demo", false, "使用模拟数据预览界面，不访问真实 WSL")
 	dataOverride := flag.String("data-dir", "", "指定独立应用数据目录")
 	flag.Parse()
@@ -255,6 +263,7 @@ func main() {
 			if poller != nil {
 				poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, false)
 			}
+			go debug.FreeOSMemory()
 		})
 		win.OnFocus(func() {
 			if poller != nil {

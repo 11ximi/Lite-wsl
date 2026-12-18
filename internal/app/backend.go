@@ -23,12 +23,14 @@ type Backend interface {
 	ReadDistroConfig(context.Context, wsl.Distro) (string, error)
 	WriteDistroConfig(context.Context, wsl.Distro, string) (string, error)
 	RunAction(context.Context, actions.Action, wsl.Distro) (string, error)
+	UpdateWSL(context.Context) error
 }
 
 type Real struct{ Client *wsl.Client }
 
 func (r Real) List(ctx context.Context) ([]wsl.Distro, error)   { return r.Client.List(ctx) }
 func (r Real) Online(ctx context.Context) ([]wsl.Online, error) { return r.Client.Online(ctx) }
+func (r Real) UpdateWSL(ctx context.Context) error              { return r.Client.UpdateWSL(ctx) }
 func (r Real) Lifecycle(ctx context.Context, op string, d wsl.Distro) error {
 	return r.Client.Lifecycle(ctx, op, d)
 }

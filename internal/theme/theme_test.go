@@ -70,3 +70,57 @@ func TestFixedThemesIgnoreSystemAppearance(t *testing.T) {
 		t.Fatal("system/light/dark 外观解析错误")
 	}
 }
+
+func TestExtraThemesAndOpaqueGlass(t *testing.T) {
+	if len(Extra) < 10 {
+		t.Fatalf("expected at least 10 extra themes, got %d", len(Extra))
+	}
+	seen := map[string]bool{}
+	for _, th := range append(append([]Theme{}, Themes...), Extra...) {
+		if seen[th.ID] {
+			t.Fatalf("duplicate theme id %q", th.ID)
+		}
+		seen[th.ID] = true
+		if got, ok := Lookup(th.ID); !ok || got.ID != th.ID {
+			t.Fatalf("Lookup failed for %q", th.ID)
+		}
+		if !Valid(th.ID) || Normalize(th.ID) != th.ID {
+			t.Fatalf("theme %q should be valid", th.ID)
+		}
+	}
+	glass, ok := Lookup("opaque-glass")
+	if !ok || !glass.Opaque || glass.Appearance != "dark" {
+		t.Fatalf("opaque glass theme missing: %+v", glass)
+	}
+	light, ok := Lookup("opaque-glass-light")
+	if !ok || !light.Opaque || light.Appearance != "light" {
+		t.Fatalf("opaque glass light theme missing: %+v", light)
+	}
+	for _, id := range []string{"catppuccin-latte", "github-light", "solarized-light", "rose-pine-dawn", "everforest-dark", "kanagawa-wave", "rose-pine", "ayu-mirage", "opaque-glass", "opaque-glass-light"} {
+		if _, ok := Lookup(id); !ok {
+			t.Fatalf("missing extra theme %q", id)
+		}
+	}
+}
+
+func TestAccentValidationAndNormalization(t *testing.T) {
+	for _, good := range []string{"", "#5E8BFF", "#abcdef", "#123456"} {
+		if !ValidAccent(good) {
+			t.Fatalf("valid accent rejected: %q", good)
+		}
+	}
+	for _, bad := range []string{"5E8BFF", "#12345", "#GGGGGG", "#1234567", "red"} {
+		if ValidAccent(bad) {
+			t.Fatalf("invalid accent accepted: %q", bad)
+		}
+	}
+	if got := NormalizeAccent("#abcdef"); got != "#ABCDEF" {
+		t.Fatalf("normalize=%q", got)
+	}
+	if got := NormalizeAccent("invalid"); got != "" {
+		t.Fatal("invalid accent not normalized to empty")
+	}
+	if len(AccentPresets) < 6 {
+		t.Fatal("expected accent presets")
+	}
+}
