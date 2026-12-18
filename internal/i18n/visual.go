@@ -74,7 +74,7 @@ func init() {
 		"settings.catGeneral": {"常规", "General"},
 		"settings.catTools":   {"外部工具", "Tools"},
 		"settings.versionTag": {"版本 0.2.2 · settings.json", "v0.2.2 · settings.json"},
-		"status.shortcuts":    {"F5 刷新 · Ctrl+, 设置", "F5 Refresh · Ctrl+, Settings"},
+		"status.shortcuts":    {"Ctrl+K 命令 · F5 刷新 · Ctrl+, 设置", "Ctrl+K Commands · F5 Refresh · Ctrl+, Settings"},
 	}
 	for k, v := range entries {
 		messages[k] = v

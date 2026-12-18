@@ -56,6 +56,19 @@ func TestWorkbenchV2Previews(t *testing.T) {
 			fb.distros = append(fb.distros, wsl.Distro{Name: name, ID: fmt.Sprintf("{demo-%03d}", i), Path: `D:\WSL\` + name, State: state, Version: 2, Default: i == 0})
 		}
 		a.Refresh()
+		a.ResourceHistory = map[string]*distroResourceHistory{
+			"Ubuntu": {
+				CPU: []float32{4, 6, 12, 9, 18, 15, 22, 19, 14, 16, 21, 17, 13, 18.4},
+				Mem: []float32{18, 19, 20, 21, 20, 22, 23, 24, 24, 25, 25, 26, 26, 26.5},
+				Net: []float32{80000, 140000, 320000, 210000, 560000, 480000, 910000, 620000, 310000, 450000},
+				Last: resourceSample{
+					CPUCores: 8, CPUPct: 18.4, HasCPU: true,
+					MemUsedBytes: 540 << 20, MemTotalBytes: 8 << 30, MemIsolated: true, MemRatio: 0.265, HasMem: true,
+					NetRxBytes: 48 << 20, NetTxBytes: 12 << 20, HasNet: true,
+					NetRxBps: 360 * 1024, NetTxBps: 90 * 1024, HasNetRate: true,
+				},
+			},
+		}
 		a.RebuildResourceLabels()
 		a.Backend = advancedFake{fb}
 		return a
@@ -90,7 +103,7 @@ func TestWorkbenchV2Previews(t *testing.T) {
 			}
 		}
 	}
-	for _, state := range []string{"empty", "loading", "error", "task-running", "task-failed", "confirmation", "narrow-detail", "config", "management"} {
+	for _, state := range []string{"empty", "loading", "error", "task-running", "task-failed", "confirmation", "narrow-detail", "config", "management", "manage-modal", "command-palette", "wslconfig-form", "wslconfig-editor"} {
 		t.Run(state, func(t *testing.T) {
 			a := fixture(t, 10)
 			switch state {
@@ -132,6 +145,27 @@ func TestWorkbenchV2Previews(t *testing.T) {
 				a.Select("Ubuntu")
 				a.DetailOpen = true
 				a.DetailTab = 2
+			case "manage-modal":
+				a.Select("Ubuntu")
+				a.DetailOpen = true
+				a.DetailTab = 2
+				a.openManageModal("resize", "256GB")
+			case "command-palette":
+				a.Select("Ubuntu")
+				a.OpenCommandPalette()
+			case "wslconfig-form":
+				a.Page = "settings"
+				a.SettingsTab = 1
+				a.WSLConfigText = "# WSL 2 全局配置\n[wsl2]\nmemory = 8GB\nprocessors = 4\nswap = 2GB\nnetworkingMode = mirrored\ndnsTunneling = true\n"
+				a.WSLConfigOriginal = a.WSLConfigText
+				a.syncWSLConfigDoc()
+			case "wslconfig-editor":
+				a.Page = "settings"
+				a.SettingsTab = 1
+				a.WSLConfigText = "# WSL 2 全局配置\n[wsl2]\nmemory = 8GB\nprocessors = 4\nswap = 2GB\nnetworkingMode = mirrored\n# 保留注释\ncustomOption = keep\n"
+				a.WSLConfigOriginal = "# WSL 2 全局配置\n[wsl2]\nmemory = 4GB\n"
+				a.syncWSLConfigDoc()
+				a.OpenWSLConfigEditor()
 			}
 			w, h := 1200, 840
 			if state == "narrow-detail" {

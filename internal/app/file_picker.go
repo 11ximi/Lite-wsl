@@ -35,9 +35,6 @@ func (a *App) pathPicker(c *ui.Context, key string, value *string, kind string) 
 				if strings.HasPrefix(key, "clone") {
 					name = a.CloneName
 				}
-				if strings.HasPrefix(key, "mirror") {
-					name = a.MirrorName
-				}
 				if strings.HasPrefix(key, "manage") {
 					name = a.Selected
 				}
@@ -46,11 +43,12 @@ func (a *App) pathPicker(c *ui.Context, key string, value *string, kind string) 
 				}
 				path = filepath.Join(path, name)
 			}
-			*value = path
 			if key == "global-config" {
-				a.WSLConfig = nil
-				a.LoadWSLConfig()
+				a.RequestSwitchWSLConfigPath(path)
+				a.invalidate()
+				return
 			}
+			*value = path
 			a.invalidate()
 		})
 	})

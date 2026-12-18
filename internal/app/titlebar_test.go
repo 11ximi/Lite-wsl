@@ -48,8 +48,12 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 				if !ok || drag.Bounds.X+drag.Bounds.W > nativeLeft || drag.Bounds.Y < 0 || drag.Bounds.Y+drag.Bounds.H > applicationTitleBarHeight {
 					t.Fatalf("拖动区越界或侵占原生按钮区: %+v", drag.Bounds)
 				}
-				// 全局入口集成在标题栏内，同时避开原生窗口三键。
-				for _, key := range []string{"common.refresh", "header.import", "header.install", "nav.settings"} {
+				// 全局入口集成在标题栏内，同时避开原生窗口三键；宽窗且侧栏展开时不重复展示侧栏已有入口。
+				keys := []string{"common.refresh", "nav.settings"}
+				if float32(width) < workbenchBreakpoint {
+					keys = append(keys, "header.import", "header.install")
+				}
+				for _, key := range keys {
 					label := a.t(key)
 					node, ok := tt.Access(label)
 					if !ok {

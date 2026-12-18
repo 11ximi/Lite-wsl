@@ -20,8 +20,8 @@
 | 启动耗时与资源文字 | 模拟验证 + 真实只读阴性核实 | 列表资源列、详情、底栏 | `resources.go`、`resource_format.go`、`poller_test.go` | 明确标为共享 VM 内存、df 根文件系统、load；未实现 CPU%，未用 load 冒充 |
 | 安装路径、GUID、VHD 文件名大小 | 模拟验证 + 真实只读 | 详情概览 | `manage.go`、`wsl-readonly.json`、`registry-readonly.txt` | 详情分别显示 VHD 文件字节数与 VHDX 元数据虚拟容量 |
 | Linux 系统信息 | 模拟验证 | 详情概览 | `manage.go::SystemInfo` | 停止态拒绝查询且不自动启动；真实读取未执行 |
-| `.wslconfig` 编辑 | 模拟验证 | 设置 → WSL 全局配置 | `wslconfig.go`、`ini.go`、`app_test.go`、`ini_test.go` | 混合换行、BOM、注释与未知键保留；外部修改冲突检测；清空需确认 |
-| `.wslconfig` 结构化字段 | 模拟验证 | 设置 → WSL 全局配置 | `config/fields.go`、`view_settings.go` | 内存、CPU、swap、网络模式下拉（含 bridged）；草稿失焦校验后才写入，不支持的选项不静默写入 |
+| `.wslconfig` 编辑 | 模拟验证 | 设置 → WSL 全局配置 / 命令栏 | `wslconfig.go`、`ini.go`、`view_wslconfig_editor.go`、`arc_wslconfig_test.go` | 图形化设置与直接编辑文件（悬浮编辑层）共享同一份 `config.Document` 与草稿；混合换行、BOM、注释与未知键保留；外部修改冲突检测；未保存切换/重载提示；清空需确认 |
+| `.wslconfig` 结构化字段 | 模拟验证 | 设置 → WSL 全局配置 | `config/fields.go`、`config_fields.go`、`view_settings.go` | 内存、CPU、swap、swapFile、vmIdleTimeout、网络模式下拉、localhostForwarding、dnsTunneling、firewall、autoProxy、guiApplications、nestedVirtualization、pageReporting、kernel、kernelCommandLine、autoMemoryReclaim、sparseVhd；草稿校验后写回，不支持的选项不静默丢弃 |
 | `wsl.conf` 编辑 | 模拟验证 | 详情 → 配置 | `distroconfig.go`、`ini.go`、`safety_test.go` | 读取前禁止保存；目标身份与原文版本校验；root 原子写入；PID+时间戳目录锁与陈旧锁回收；清空需确认 |
 | `wsl.conf` 结构化字段 | 模拟验证 | 详情 → 配置 | `config/fields.go`、`config_fields.go` | systemd、默认用户、interop；其余走保留式高级文本 |
 | 配置冲突检测 | 模拟验证 | 配置页错误提示 | `safety_test.go`、`advanced_test.go` | 外部修改时拒绝覆盖；全局配置使用字节比较 |

@@ -179,6 +179,14 @@ func (d *Document) Set(section, key, value string) error {
 	d.lines[at] = iniLine{key + " = " + value, ending}
 	return nil
 }
+func (d *Document) Delete(section, key string) bool {
+	i, _, _ := d.find(section, key)
+	if i < 0 {
+		return false
+	}
+	d.lines = append(d.lines[:i], d.lines[i+1:]...)
+	return true
+}
 func (d *Document) Bytes() []byte {
 	var out strings.Builder
 	out.WriteString(d.bom)

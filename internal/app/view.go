@@ -11,6 +11,9 @@ import (
 )
 
 func (a *App) OpenSettings() {
+	if a.SettingsTab == 1 {
+		a.SettingsTab = 0
+	}
 	a.ensureSettingsBaseline()
 	a.SettingsOpen = true
 }
@@ -37,16 +40,28 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.invalidate()
 	}
+	dismissedSidebarThisFrame := false
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
 		case a.MoreDistro != "":
 			a.MoreDistro = ""
 		case a.Confirm != nil:
 			a.Confirm = nil
+		case a.ManageModalOp != "":
+			a.ManageModalOp = ""
+			a.ManageValue = ""
+		case a.CommandPaletteOpen:
+			a.CloseCommandPalette()
+		case a.WSLConfigEditorOpen:
+			a.CloseWSLConfigEditor()
 		case a.ActionEditorOpen:
 			a.ActionEditorOpen = false
 		case a.SettingsOpen:
 			a.CloseSettings()
+		case a.SidebarHoverOpen:
+			a.SidebarHoverOpen = false
+			a.SidebarHoverDismissed = true
+			dismissedSidebarThisFrame = true
 		case a.DetailOpen && width < workbenchBreakpoint:
 			a.DetailOpen = false
 		case a.Query != "":
@@ -56,56 +71,114 @@ func (a *App) View(c *ui.Context) {
 	}
 
 	pad := pagePadFor(width)
-	blocked := a.SettingsOpen || a.Confirm != nil || a.ActionEditorOpen
+	blocked := a.SettingsOpen || a.Confirm != nil || a.ManageModalOp != "" || a.ActionEditorOpen || a.CommandPaletteOpen || a.WSLConfigEditorOpen
 	if !blocked && c.Shortcut(ui.Cmd, ui.KeyB) {
 		a.SidebarCollapsed = !a.SidebarCollapsed
+		a.SidebarHoverOpen = false
 	}
-	if !blocked && (c.Shortcut(ui.Cmd, ui.KeyK) || (!c.FocusTakesText() && c.Shortcut(0, ui.KeySlash))) {
+	if !blocked && c.Shortcut(ui.Cmd, ui.KeyK) {
+		a.OpenCommandPalette()
+		a.invalidate()
+	}
+	if !blocked && !c.FocusTakesText() && c.Shortcut(0, ui.KeySlash) {
 		a.Page = "distros"
 		a.SidebarCollapsed = false
+		a.SidebarHoverOpen = false
 		a.DetailOpen = false
 		a.FocusDistroSearch = true
 	}
 	if a.Page == "distros" {
 		a.syncDistroSelection()
 	}
+	if width < workbenchBreakpoint || !a.SidebarCollapsed || blocked {
+		a.SidebarHoverOpen = false
+		if !a.SidebarCollapsed || width < workbenchBreakpoint {
+			a.SidebarHoverDismissed = false
+		}
+	}
 
-	ui.Column(c).Fill().Background(d.Canvas).Children(func() {
+	tbLayout := applicationTitleBarLayout(width, c.TitleBar())
+	showDockedSidebar := width >= workbenchBreakpoint && !a.SidebarCollapsed
+	cardInsetLeft := float32(8)
+	if showDockedSidebar {
+		cardInsetLeft = 0
+	}
+
+	root := ui.Column(c).Fill().Background(shellChrome(c, d))
+	root.Children(func() {
 		a.viewApplicationTitleBar(c)
 		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			if width >= workbenchBreakpoint && !a.SidebarCollapsed {
+			if showDockedSidebar {
 				a.viewDistroDirectory(c, false)
 			}
-			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Background(d.Canvas).Children(func() {
-				switch a.Page {
-				case "distros":
-					a.viewDistros(c)
-				case "settings":
-					a.viewSettingsEmbedded(c)
-				default:
-					ui.Scroll(c.Key("page-scroll-" + a.Page)).Grow(1).Children(func() {
-						ui.Column(c).FillWidth().Padding(18, pad, pad, pad).Gap(16).Children(func() {
-							notice(c, a.Toast, false)
-							switch a.Page {
-							case "install":
-								a.viewInstall(c)
-							case "backup":
-								a.viewBackup(c)
-							case "actions":
-								a.viewActions(c)
-							case "activity":
-								a.viewActivity(c)
-							}
+			// Arc 风格右侧圆角内容卡片：切换发行版与页面时仅更新卡片内部，外层壳层保持静止。
+			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(0, 8, 4, cardInsetLeft).Children(func() {
+				applyWorkspaceCard(ui.Column(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0), c, d).Children(func() {
+					switch a.Page {
+					case "distros":
+						a.viewDistros(c)
+					case "settings":
+						a.viewSettingsEmbedded(c)
+					default:
+						ui.Scroll(c.Key("page-scroll-" + a.Page)).Grow(1).Children(func() {
+							ui.Column(c).FillWidth().Padding(18, pad, pad, pad).Gap(16).Children(func() {
+								notice(c, a.Toast, false)
+								switch a.Page {
+								case "install":
+									a.viewInstall(c)
+								case "backup":
+									a.viewBackup(c)
+								case "actions":
+									a.viewActions(c)
+								case "activity":
+									a.viewActivity(c)
+								}
+							})
 						})
-					})
-				}
+					}
+				})
 			})
 		})
 		a.viewTasks(c)
 	})
 
+	// 侧边栏折叠后，指针悬停窗口左缘可平滑滑出悬浮侧边栏；按 Esc 收起后需移出左缘再移入才会重新滑出。
+	if width >= workbenchBreakpoint && a.SidebarCollapsed && !blocked {
+		if px, _, ok := root.PointerPosition(); ok && px > 16 && !dismissedSidebarThisFrame {
+			a.SidebarHoverDismissed = false
+		}
+		edge := ui.Box(c.Key("sidebar-hover-edge")).Absolute().
+			Top(tbLayout.Height).Bottom(statusBarHeight).Left(0).Width(8)
+		if edge.Hovered() && !a.SidebarHoverDismissed {
+			a.SidebarHoverOpen = true
+		}
+		if a.SidebarHoverOpen {
+			flyout := ui.Column(c.Key("sidebar-hover-flyout")).Absolute().
+				Top(tbLayout.Height+4).Bottom(statusBarHeight+6).Left(6).Width(sidebarWidth+4).
+				Radius(workspaceRadius).Clip().
+				Material(glass.Blur{Radius: 22}).Background(modalSidebarBg(d)).
+				Border(1, d.Line2).Shadow(0, 14, 38, -6, ui.RGBA(0, 0, 0, 0.36)).
+				Transition(sidebarHoverTransition())
+			flyout.Children(func() {
+				a.viewDistroDirectory(c, false)
+			})
+			if !edge.Hovered() && !flyout.Hovered() && !flyout.FocusWithin() {
+				a.SidebarHoverOpen = false
+			}
+		}
+	}
+
 	if a.SettingsOpen {
 		a.viewSettingsModal(c)
+	}
+	if a.WSLConfigEditorOpen {
+		a.viewWSLConfigEditor(c)
+	}
+	if a.CommandPaletteOpen {
+		a.viewCommandPalette(c)
+	}
+	if a.ManageModalOp != "" {
+		a.viewManageModal(c)
 	}
 	if a.Confirm != nil {
 		a.viewConfirm(c)
@@ -115,7 +188,7 @@ func (a *App) View(c *ui.Context) {
 // isDangerConfirm 标识需要使用危险样式的确认操作。
 func isDangerConfirm(kind string) bool {
 	switch kind {
-	case "unregister", "shutdown", "stop", "restart", "clearglobal", "clearconf", "actiondelete":
+	case "unregister", "shutdown", "stop", "restart", "clearglobal", "clearconf", "actiondelete", "discardwslconfig", "reloadwslconfig":
 		return true
 	}
 	return false
@@ -149,6 +222,8 @@ func (a *App) viewConfirm(c *ui.Context) {
 					title = a.t("confirm.unregister.title")
 				case "actiondelete":
 					title = a.t("actions.deleteTitle")
+				case "discardwslconfig", "reloadwslconfig":
+					title = a.t("wslconf.discardTitle")
 				}
 				ui.Text(c, title).FontSize(sectionSize).FontWeight(600)
 				ui.Text(c, a.t("confirm.caution")).FontSize(metaSize).TextColor(d.Text3)
@@ -191,6 +266,8 @@ func (a *App) viewConfirm(c *ui.Context) {
 			}
 		case "quit":
 			body(a.t("quit.busy"))
+		case "discardwslconfig", "reloadwslconfig":
+			body(a.t("wslconf.discardBody"))
 		}
 		notice(c, cf.Err, true)
 		separator(c)
@@ -201,6 +278,8 @@ func (a *App) viewConfirm(c *ui.Context) {
 				label = a.t("confirm.unregister.action")
 			} else if cf.Kind == "actiondelete" {
 				label = a.t("actions.deleteConfirm")
+			} else if cf.Kind == "discardwslconfig" || cf.Kind == "reloadwslconfig" {
+				label = a.t("wslconf.discardAction")
 			}
 			kind := primary
 			if danger {
@@ -230,7 +309,6 @@ func (a *App) viewTasks(c *ui.Context) {
 		return
 	}
 	d := design(c)
-	width, _ := c.Size()
 	list := a.Tasks.Snapshot()
 	active, failed := 0, 0
 	for _, t := range list {
@@ -241,20 +319,9 @@ func (a *App) viewTasks(c *ui.Context) {
 			failed++
 		}
 	}
-	runningCount := 0
-	defaultName := ""
-	for _, x := range a.Distros {
-		if x.State == wsl.Running {
-			runningCount++
-		}
-		if x.Default {
-			defaultName = x.Name
-		}
-	}
 	wslVer, _, _ := parseWSLVersionSummary(a.DetailInfo.WSLVersion)
 
-	ui.Row(c).Height(statusBarHeight).Shrink(0).Padding(0, 16).Gap(12).AlignItems(ui.Center).
-		Background(d.Sidebar).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
+	ui.Row(c).Height(statusBarHeight).Shrink(0).Padding(0, 14).Gap(10).AlignItems(ui.Center).Children(func() {
 		dotColor := d.Success
 		statusTxt := a.t("status.ready")
 		if a.Loading {
@@ -269,21 +336,11 @@ func (a *App) viewTasks(c *ui.Context) {
 			dotColor = d.Danger
 			statusTxt = a.t("status.wslMissing")
 		}
-		ui.Box(c).Size(7, 7).Radius(4).Background(dotColor).Shrink(0)
+		ui.Box(c).Size(6, 6).Radius(3).Background(dotColor).Shrink(0)
 		if wslVer != "" && !a.Demo {
-			ui.Text(c, "WSL "+wslVer).Font(monoFont).FontSize(metaSize).TextColor(d.Text2).SingleLine().Shrink(0)
+			ui.Text(c, "WSL "+wslVer).Font(monoFont).FontSize(captionSize).TextColor(d.Text3).SingleLine().Shrink(0)
 		} else {
-			ui.Text(c, statusTxt).FontSize(metaSize).TextColor(d.Text2).SingleLine().Shrink(0)
-		}
-		ui.Box(c).Size(1, 11).Background(d.Line1).Shrink(0)
-		ui.Text(c, a.t("status.count", len(a.Distros), runningCount)).FontSize(metaSize).FontFeatures("tnum").TextColor(d.Text3).SingleLine().Shrink(0)
-		filtering := a.Query != "" || a.FilterIdx != 0 || a.VersionFilter != 0
-		if defaultName != "" && !filtering && width >= workbenchBreakpoint {
-			ui.Box(c).Size(1, 11).Background(d.Line1).Shrink(0)
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, a.t("distro.default")).FontSize(metaSize).TextColor(d.Text4).SingleLine()
-				ui.Text(c, defaultName).MaxWidth(160).Tooltip(defaultName).FontSize(metaSize).FontWeight(500).TextColor(d.Accent).SingleLine()
-			})
+			ui.Text(c, statusTxt).FontSize(captionSize).TextColor(d.Text3).SingleLine().Shrink(0)
 		}
 
 		if len(list) > 0 {
@@ -318,9 +375,18 @@ func (a *App) viewTasks(c *ui.Context) {
 			ui.Spacer(c)
 		}
 
-		taskBtn := ui.ButtonBase(c).Label(a.t("status.tasks")+fmt.Sprintf("  %d / %d", active, failed)).
-			Height(22).Padding(0, 8).Gap(5).Radius(4).FontSize(metaSize)
+		taskLabel := a.t("nav.activity")
+		if active > 0 || failed > 0 {
+			taskLabel = fmt.Sprintf("%s %d / %d", a.t("nav.activity"), active, failed)
+		}
+		taskBtn := ui.ButtonBase(c).Label(taskLabel).
+			Height(20).Padding(0, 6).Gap(5).Radius(4).FontSize(captionSize)
 		tbg, tfg := ui.Transparent, d.Text3
+		if failed > 0 {
+			tfg = d.Danger
+		} else if active > 0 {
+			tfg = d.Accent
+		}
 		if taskBtn.Hovered() {
 			tbg, tfg = d.HoverSidebar, d.Text
 		}
@@ -328,15 +394,8 @@ func (a *App) viewTasks(c *ui.Context) {
 			TextColor(hoverColor(taskBtn, "tb-fg", tfg, taskBtn.Hovered()))
 		taskBtn.Children(func() {
 			ui.Icon(c, icons["load"]).FontSize(iconXs)
-			ui.Text(c, a.t("status.tasks")+fmt.Sprintf(" %d / %d", active, failed)).SingleLine().FontFeatures("tnum")
+			ui.Text(c, taskLabel).SingleLine().FontFeatures("tnum")
 		}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity" })
-
-		shortcut := a.t("status.shortcuts")
-		if width < workbenchBreakpoint {
-			shortcut = "F5 · Ctrl+,"
-		}
-		ui.Text(c, shortcut).FontSize(captionSize).TextColor(d.Text3).SingleLine().Shrink(0)
-
 	})
 }
 
@@ -388,8 +447,8 @@ func (a *App) viewActivity(c *ui.Context) {
 				if t.Stage != "" {
 					ui.Text(c, t.Stage).FontSize(metaSize).TextColor(d.Text3)
 				}
-				if t.Kind == "mirror-install" && t.BytesDone > 0 {
-					text := a.t("mirror.downloadBytes") + fmt.Sprintf(" · %.1f MiB", float64(t.BytesDone)/(1<<20))
+				if t.BytesDone > 0 {
+					text := a.t("task.transferred") + fmt.Sprintf(" · %.1f MiB", float64(t.BytesDone)/(1<<20))
 					if t.BytesTotal > 0 {
 						text += fmt.Sprintf(" / %.1f MiB", float64(t.BytesTotal)/(1<<20))
 						ternMeter(c, "task-download-"+t.ID, float32(t.BytesDone)/float32(t.BytesTotal), d.Accent)
@@ -457,9 +516,6 @@ func (a *App) filteredDistros() []int {
 	q := strings.ToLower(strings.TrimSpace(a.Query))
 	var out []int
 	for i, d := range a.Distros {
-		if a.VersionFilter > 0 && d.Version != a.VersionFilter {
-			continue
-		}
 		if a.FilterIdx == 1 && d.State != wsl.Running {
 			continue
 		}

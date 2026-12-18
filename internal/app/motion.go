@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Tern 设计体系动效常量，参数与 docs/TERN-DESIGN-SYSTEM.md 严格一致。
+// Arc 设计体系动效常量：轻盈跟手、离场比进场更快，尊重系统「减弱动效」。
 var (
 	easeStandard = ui.CubicBezier(0.2, 0.7, 0.2, 1)
 	easeOut      = ui.CubicBezier(0.16, 1, 0.3, 1)
@@ -66,15 +66,51 @@ func applyPressScale(c *ui.Context, e ui.Element) {
 	}
 }
 
-// modalTransition 返回 Tern 居中模态弹窗的进出场动画（340ms 上浮淡入，140ms 快离场加轻模糊）。
+// modalTransition 返回居中模态弹窗的进出场动画（260ms 上浮淡入，130ms 快离场加轻模糊）。
 func modalTransition() ui.ElementTransition {
 	return ui.ElementTransition{
-		Duration:     340 * time.Millisecond,
+		Duration:     260 * time.Millisecond,
+		Ease:         easeOut,
+		ExitDuration: 130 * time.Millisecond,
+		ExitEase:     easeStandard,
+		Enter:        &ui.Motion{Y: 10, Scale: 0.98, Opacity: 0},
+		Exit:         &ui.Motion{Opacity: 0, Blur: 2},
+	}
+}
+
+// paletteTransition 返回命令栏（Ctrl+K）的轻快进退场动画。
+func paletteTransition() ui.ElementTransition {
+	return ui.ElementTransition{
+		Duration:     200 * time.Millisecond,
+		Ease:         easeOut,
+		ExitDuration: 110 * time.Millisecond,
+		ExitEase:     easeStandard,
+		Enter:        &ui.Motion{Y: -8, Scale: 0.98, Opacity: 0},
+		Exit:         &ui.Motion{Y: -4, Opacity: 0},
+	}
+}
+
+// drawerTransition 返回 .wslconfig 直接文件编辑面板的平滑进退场动画。
+func drawerTransition() ui.ElementTransition {
+	return ui.ElementTransition{
+		Duration:     260 * time.Millisecond,
 		Ease:         easeOut,
 		ExitDuration: 140 * time.Millisecond,
 		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Y: 10, Scale: 0.97, Opacity: 0},
-		Exit:         &ui.Motion{Opacity: 0, Blur: 2},
+		Enter:        &ui.Motion{Y: 18, Scale: 0.985, Opacity: 0},
+		Exit:         &ui.Motion{Y: 10, Opacity: 0},
+	}
+}
+
+// sidebarHoverTransition 返回折叠后悬停滑出侧边栏的过渡动画。
+func sidebarHoverTransition() ui.ElementTransition {
+	return ui.ElementTransition{
+		Duration:     200 * time.Millisecond,
+		Ease:         easeOut,
+		ExitDuration: 130 * time.Millisecond,
+		ExitEase:     easeStandard,
+		Enter:        &ui.Motion{X: -16, Opacity: 0},
+		Exit:         &ui.Motion{X: -10, Opacity: 0},
 	}
 }
 

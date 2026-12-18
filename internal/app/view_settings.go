@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/mirror"
 	"lite-wsl/internal/theme"
 )
 
@@ -89,8 +88,8 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 		pathInputWidth = 180
 	}
 
-	leftBg := d.Sidebar
-	rightBg := d.Canvas
+	leftBg := d.WellBg
+	rightBg := d.WorkspaceBg
 	if isModal {
 		leftBg = modalSidebarBg(d)
 		rightBg = modalGlassBg(d)
@@ -144,8 +143,6 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 					{0, "sliders", a.t("settings.catGeneral")},
 					{2, "palette", a.t("settings.appearance")},
 					{3, "wrench", a.t("settings.launchers")},
-					{4, "install", a.t("mirror.configure")},
-					{1, "globe", a.t("settings.global")},
 				}
 				for _, cat := range cats {
 					active := a.SettingsTab == cat.tab
@@ -171,9 +168,6 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 							txt.FontWeight(500)
 						}
 					}).OnClick(func() {
-						if a.SettingsTab != cat.tab {
-							a.MirrorCaretTop = true
-						}
 						a.SettingsTab = cat.tab
 						a.SettingsQuery = ""
 						a.invalidate()
@@ -196,8 +190,6 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 				sectionTitle = a.t("settings.appearance")
 			case 3:
 				sectionTitle = a.t("settings.launchers")
-			case 4:
-				sectionTitle = a.t("mirror.configure")
 			}
 
 			ui.Row(c).Shrink(0).FillWidth().Padding(14, 22).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -218,20 +210,15 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 						a.viewSettingsGlobalSection(c)
 						return
 					}
-					if a.SettingsTab == 4 && !searching {
-						a.viewSettingsMirrorSection(c)
-						return
-					}
 
 					matched := 0
 					showAppearance := searching || a.SettingsTab == 2
 					showGeneral := searching || a.SettingsTab == 0
 					showTools := searching || a.SettingsTab == 3
-					showGlobalInSearch := searching
 
 					if showAppearance && a.settingsMatchesQuery(
 						a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"),
-						"theme", "light", "dark", "tern", "one dark", "nord", "dracula", "tokyo", "gruvbox", "catppuccin",
+						"theme", "light", "dark", "arc", "tern", "one dark", "nord", "dracula", "tokyo", "gruvbox", "catppuccin",
 					) {
 						matched++
 						a.viewSettingsAppearanceSection(c, themeColumns)
@@ -282,13 +269,6 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 								})
 							})
 						})
-					}
-
-					if showGlobalInSearch && a.settingsMatchesQuery(
-						a.t("settings.global"), ".wslconfig", a.t("conf.memory"), a.t("conf.cpu"), a.t("conf.swap"), a.t("conf.network"), "wsl",
-					) {
-						matched++
-						a.viewSettingsGlobalSection(c)
 					}
 
 					if searching && matched == 0 {
@@ -359,8 +339,8 @@ func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
 					dark bool
 				}
 				swatches := []swatchItem{
-					{id: "dark", name: "Tern Dark", th: theme.Dark, dark: true},
-					{id: "light", name: "Tern Light", th: theme.Light, dark: false},
+					{id: "dark", name: theme.Dark.Name, th: theme.Dark, dark: true},
+					{id: "light", name: theme.Light.Name, th: theme.Light, dark: false},
 				}
 				for _, id := range theme.Classic {
 					if t, ok := theme.Lookup(id); ok {
@@ -410,53 +390,70 @@ func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
 	})
 }
 
-// viewSettingsMirrorSection 提供镜像源的启停与 JSON 编辑；与安装页共用同一份
-// 草稿配置，保存时只写 mirrors.json，不提交常规设置的未保存改动。
-func (a *App) viewSettingsMirrorSection(c *ui.Context) {
-	state := a.mirrorSnapshot()
-	panel(c).Children(func() {
-		sectionHeading(c, a.MirrorConfig.Image, a.t("mirror.configHint"), "")
-		ui.Column(c).FillWidth().Disabled(state.Busy).Children(func() {
-			for i, source := range a.MirrorConfig.Sources {
-				if i > 0 {
-					insetSeparator(c)
+func (a *App) viewSettingsGlobalSection(c *ui.Context) {
+	d := design(c)
+	dirty := a.wslConfigDirty()
+	ui.Column(c).FillWidth().Gap(16).Children(func() {
+		// 文件入口卡片：点击路径或「直接编辑文件」按钮以平滑弹出层打开原始 INI 编辑器。
+		panel(c).Gap(10).Children(func() {
+			sectionHeading(c, a.t("settings.wslTitle"), a.t("settings.wslHint"), "")
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+				entry := ui.ButtonBase(c.Key("wslconfig-file-entry")).Label(a.WSLConfigPath).
+					Grow(1).MinWidth(180).Height(34).Padding(0, 12).Gap(8).Radius(controlRadius).
+					Justify(ui.Start).AlignItems(ui.Center).Tooltip(a.t("wslconf.editFile"))
+				bg, bd := d.FieldBg, d.Line2
+				if entry.Hovered() {
+					bg, bd = d.HoverSurface, d.Line3
 				}
-				index := i
-				settingRow(c, source.Name, source.URL, func() {
-					enabled := source.Enabled
-					ternSwitch(c, "settings-mirror-"+source.ID, source.Name, &enabled, func(v bool) {
-						a.MirrorConfig.Sources[index].Enabled = v
-						a.MirrorConfigText = a.MirrorConfig.JSON()
-						a.MirrorErr, a.MirrorMsg = "", ""
-					})
+				entry.Background(hoverColor(entry, "wce-bg", bg, entry.Hovered())).
+					Border(1, hoverColor(entry, "wce-bd", bd, entry.Hovered()))
+				entry.Children(func() {
+					ui.Icon(c, icons["file-text"]).FontSize(iconSm).TextColor(d.Accent).Shrink(0)
+					ui.Text(c, a.WSLConfigPath).Grow(1).MinWidth(0).Font(monoFont).
+						FontSize(metaSize).TextColor(d.Text).SingleLine()
+					if dirty {
+						ui.Box(c).Size(6, 6).Radius(3).Background(d.Warning).Shrink(0)
+					}
+				}).OnClick(func() {
+					a.OpenWSLConfigEditor()
+					a.invalidate()
 				})
-			}
+				actionButton(c.Key("wslconfig-open-editor"), a.t("wslconf.editFile"), "code", secondary).OnClick(func() {
+					a.OpenWSLConfigEditor()
+					a.invalidate()
+				})
+				a.pathPicker(c, "global-config", &a.WSLConfigPath, "open-config")
+			})
+			notice(c, a.WSLConfigErr, true)
+			notice(c, a.WSLConfigMsg, false)
 		})
-		separator(c)
-		editor(c, "settings-mirror-json", a.t("mirror.configure"), &a.MirrorConfigText, 240, a.MirrorCaretTop)
-		a.MirrorCaretTop = false
+
+		a.viewStructuredGlobal(c)
 	})
 }
 
-func (a *App) viewSettingsGlobalSection(c *ui.Context) {
+func (a *App) viewWSLConfigStickyBar(c *ui.Context, barBg ui.Color) {
 	d := design(c)
-	panel(c).Children(func() {
-		sectionHeading(c, a.t("settings.wslTitle"), a.t("settings.wslHint"), "")
-		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).Radius(rowRadius).Background(d.FieldBg).Border(1, d.Line1).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.WSLConfigPath).Grow(1).MinWidth(0).Font(monoFont).
-				FontSize(metaSize).TextColor(d.Text3).SingleLine().Tooltip(a.WSLConfigPath)
-			a.pathPicker(c, "global-config", &a.WSLConfigPath, "open-config")
-		})
-		separator(c)
-		a.viewStructuredGlobal(c)
-		ui.Row(c).Children(func() {
-			actionButton(c, a.t("conf.advanced"), "code", ghost).OnClick(func() { a.GlobalAdvanced = !a.GlobalAdvanced })
-		})
-		if a.GlobalAdvanced {
-			editor(c, "wslconfig", a.t("settings.wslconfig"), &a.WSLConfigText, 200)
+	ui.Row(c.Key("wslconfig-sticky-bar")).Shrink(0).FillWidth().Padding(9, 18).Gap(8).AlignItems(ui.Center).
+		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
+		wslDirty := a.wslConfigDirty()
+		statusText := a.WSLConfigPath
+		statusColor := d.Text3
+		if a.WSLConfigErr != "" {
+			statusText, statusColor = a.WSLConfigErr, d.Danger
+		} else if wslDirty {
+			statusText, statusColor = a.t("wslconf.unsaved"), d.Text
+		} else if a.WSLConfigMsg != "" {
+			statusText, statusColor = a.WSLConfigMsg, d.Success
 		}
-		notice(c, a.WSLConfigErr, true)
-		notice(c, a.WSLConfigMsg, false)
+		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+			if wslDirty && a.WSLConfigErr == "" {
+				ui.Box(c).Size(6, 6).Radius(3).Background(d.Warning).Shrink(0)
+			}
+			ui.Text(c, statusText).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(statusColor).SingleLine().Tooltip(statusText)
+		})
+		actionButton(c.Key("sticky-wsl-load"), a.t("settings.loadWsl"), "refresh", secondary).OnClick(func() { a.RequestReloadWSLConfig(); a.invalidate() })
+		actionButton(c.Key("sticky-wsl-save"), a.t("settings.saveWsl"), "check", primary).Disabled(a.WSLConfig == nil || a.WSLConfigErr != "").OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
 	})
 }
 
@@ -467,40 +464,12 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 	if isModal {
 		barBg = modalSidebarBg(d)
 	}
+	if a.SettingsTab == 1 {
+		a.viewWSLConfigStickyBar(c, barBg)
+		return
+	}
 	ui.Row(c.Key("settings-sticky-bar")).Shrink(0).FillWidth().Padding(9, 18).Gap(8).AlignItems(ui.Center).
 		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
-		if a.SettingsTab == 1 {
-			statusText := a.WSLConfigPath
-			statusColor := d.Text3
-			if a.WSLConfigErr != "" {
-				statusText, statusColor = a.WSLConfigErr, d.Danger
-			} else if a.WSLConfigMsg != "" {
-				statusText, statusColor = a.WSLConfigMsg, d.Success
-			}
-			ui.Text(c, statusText).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(statusColor).SingleLine().Tooltip(statusText)
-			actionButton(c, a.t("settings.loadWsl"), "refresh", secondary).OnClick(func() { a.LoadWSLConfig(); a.invalidate() })
-			actionButton(c, a.t("settings.saveWsl"), "check", primary).Disabled(a.WSLConfig == nil || a.WSLConfigErr != "").OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
-			return
-		}
-		if a.SettingsTab == 4 {
-			busy := a.mirrorSnapshot().Busy
-			statusText, statusColor := a.MirrorConfigPath, d.Text3
-			if a.MirrorErr != "" {
-				statusText, statusColor = a.MirrorErr, d.Danger
-			} else if a.MirrorMsg != "" {
-				statusText, statusColor = a.MirrorMsg, d.Success
-			}
-			ui.Text(c, statusText).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(statusColor).SingleLine().Tooltip(statusText)
-			actionButton(c, a.t("mirror.resetConfig"), "refresh", secondary).Disabled(busy).OnClick(func() {
-				config := mirror.Defaults()
-				config.InstallRoot = a.MirrorConfig.InstallRoot
-				a.MirrorConfigText = config.JSON()
-				a.MirrorCaretTop = true
-				a.MirrorMsg = a.t("mirror.resetNotice")
-			})
-			actionButton(c, a.t("mirror.saveConfig"), "check", primary).Disabled(busy).OnClick(func() { a.SaveMirrorConfig(); a.invalidate() })
-			return
-		}
 		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 			switch {
 			case a.SettingsErr != "":

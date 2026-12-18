@@ -34,9 +34,14 @@ func TestManagementWorkflowAndFilePicker(t *testing.T) {
 	a.Select("Ubuntu")
 	a.DetailOpen = true
 	tt := ui.NewTester(a.View, 1200, 840)
+	a.DetailCaps.Resize = true
+	a.DetailInfo.VHDKnown = true
+	a.DetailInfo.VHDBytes = 4096
+	tt.Frame()
 	click(t, tt, "管理")
-	click(t, tt, "转换 WSL 1 / 2")
-	a.ManageValue = "1"
+	click(t, tt, "扩容…")
+	tt.Frame()
+	click(t, tt, "256GB")
 	tt.Frame()
 	click(t, tt, "确认")
 	if a.Confirm == nil || len(fb.callsOf("manage:")) != 0 {
@@ -44,7 +49,7 @@ func TestManagementWorkflowAndFilePicker(t *testing.T) {
 	}
 	click(t, tt, "确认")
 	waitTask(t, a, tasks.Succeeded)
-	if got := fb.callsOf("manage:version"); len(got) != 1 || got[0].detail != "1" {
+	if got := fb.callsOf("manage:resize"); len(got) != 1 || got[0].detail != "256GB" {
 		t.Fatalf("%+v", got)
 	}
 	a.Page = "backup"
@@ -105,14 +110,19 @@ func TestKeyboardListAndMenuEsc(t *testing.T) {
 	if a.Selected != "Ubuntu-Work" {
 		t.Fatalf("方向键未按状态分组选择下一行: %s", a.Selected)
 	}
-	click(t, tt, "更多操作 Ubuntu-Work")
+	a.DetailCaps.Resize = true
+	a.DetailInfo.VHDKnown = true
+	a.DetailInfo.VHDBytes = 4096
+	tt.Frame()
+	click(t, tt, "管理")
+	click(t, tt, "扩容…")
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if !tt.Focused("更多操作 Ubuntu-Work") {
-		t.Fatal("菜单 Esc 未恢复焦点")
+	if a.ManageModalOp != "" {
+		t.Fatal("Esc 未关闭管理参数弹窗")
 	}
-	if strings.Contains(texts(tt), "注销发行版") {
-		t.Fatal("Esc 意外打开注销")
+	if strings.Contains(texts(tt), "常用容量") {
+		t.Fatal("Esc 后管理弹窗仍残留")
 	}
 }
 

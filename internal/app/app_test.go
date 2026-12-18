@@ -27,6 +27,7 @@ type fakeBackend struct {
 	online    []wsl.Online
 	calls     []call
 	importErr error
+	onInstall func(context.Context) error
 	resources map[string]wsl.Resources
 }
 
@@ -66,6 +67,9 @@ func (f *fakeBackend) Launch(ctx context.Context, kind string, d wsl.Distro, cmd
 }
 func (f *fakeBackend) Install(ctx context.Context, name string) error {
 	f.record("install", name, "")
+	if f.onInstall != nil {
+		return f.onInstall(ctx)
+	}
 	return nil
 }
 func (f *fakeBackend) Import(ctx context.Context, name, dir, archive string) error {
@@ -248,7 +252,7 @@ func TestUnregisterRequiresExactNameAndCancel(t *testing.T) {
 	a, _ := newTestApp(t, fb)
 	tt := ui.NewTester(a.View, 1280, 1100)
 	click(t, tt, "Ubuntu")
-	click(t, tt, "更多操作 Ubuntu")
+	click(t, tt, "管理")
 	click(t, tt, "注销")
 	if a.Confirm == nil || a.Confirm.Kind != "unregister" {
 		t.Fatal("未进入注销确认")
@@ -267,7 +271,7 @@ func TestUnregisterRequiresExactNameAndCancel(t *testing.T) {
 	if len(fb.callsOf("lifecycle:unregister")) != 0 {
 		t.Fatal("取消后执行了注销")
 	}
-	click(t, tt, "更多操作 Ubuntu")
+	click(t, tt, "管理")
 	click(t, tt, "注销")
 	click(t, tt, "输入发行版名称")
 	tt.Type("Ubuntu")
@@ -308,7 +312,7 @@ func TestTaskFailureShownAndImportValidation(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped, Version: 2}}, importErr: errors.New("磁盘已满")}
 	a, _ := newTestApp(t, fb)
 	tt := ui.NewTester(a.View, 1280, 1100)
-	click(t, tt, "导入发行版")
+	click(t, tt, "导入 / 导出")
 	click(t, tt, "导入 tar")
 	tt.Frame()
 	if !strings.Contains(a.BackupErr, "请填写") {
@@ -331,7 +335,7 @@ func TestOnlineInstallWiring(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{}, online: []wsl.Online{{Name: "Ubuntu-24.04", Description: "Ubuntu 24.04 LTS"}}}
 	a, _ := newTestApp(t, fb)
 	tt := ui.NewTester(a.View, 1280, 1000)
-	click(t, tt, "安装发行版")
+	click(t, tt, "在线安装")
 	click(t, tt, "获取在线列表")
 	tt.Frame()
 	if !tt.HasText("Ubuntu-24.04") {
@@ -372,9 +376,9 @@ func TestDistroConfigConfirmForStoppedAndWrite(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped, Version: 2}}}
 	a, _ := newTestApp(t, fb)
 	tt := ui.NewTester(a.View, 1280, 1200)
-	click(t, tt, "更多操作 Ubuntu")
-	click(t, tt, "发行版详情")
+	click(t, tt, "Ubuntu")
 	click(t, tt, "配置")
+	click(t, tt, "发行版配置 (wsl.conf)")
 	click(t, tt, "读取 wsl.conf")
 	if a.Confirm == nil || a.Confirm.Kind != "readconf" {
 		t.Fatal("停止发行版读取前缺少确认")

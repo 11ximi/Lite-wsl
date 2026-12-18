@@ -25,7 +25,7 @@ func TestWorkbenchActionsAndLayout(t *testing.T) {
 					if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
 						t.Fatal("发行版工作区不应打开模态框")
 					}
-					for _, label := range []string{a.t("distro.terminal") + " Ubuntu", a.t("distro.stop") + " Ubuntu", a.t("distro.more") + " Ubuntu", a.t("detail.configuration"), a.t("detail.management")} {
+					for _, label := range []string{a.t("distro.terminal") + " Ubuntu", a.t("distro.stop") + " Ubuntu", a.t("distro.explorer"), a.t("detail.configuration"), a.t("detail.management")} {
 						node, ok := tt.Access(label)
 						if !ok || node.Bounds.W <= 0 || node.Bounds.X < 0 || node.Bounds.Y < 0 || node.Bounds.X+node.Bounds.W > float32(width) || node.Bounds.Y+node.Bounds.H > 600 {
 							t.Fatalf("工作区操作不可达: %s %+v", label, node.Bounds)
@@ -41,6 +41,10 @@ func TestWorkbenchActionsAndLayout(t *testing.T) {
 						t.Fatalf("终端主操作颜色或对比度错误: bg=%+v", bg)
 					}
 					click(t, tt, a.t("detail.configuration"))
+					if !tt.HasText(a.t("wslconf.editFile")) {
+						t.Fatalf("工作区配置页未展示全局 .wslconfig 入口")
+					}
+					click(t, tt, a.t("conf.tabDistro"))
 					save, ok := tt.Access(a.t("settings.saveConf"))
 					if !ok || !save.Disabled || save.Bounds.Y+save.Bounds.H > 600 {
 						t.Fatalf("未读取配置时保存必须禁用且留在视口: %+v", save)
@@ -112,7 +116,7 @@ func TestWorkbenchTargetAndConfirmation(t *testing.T) {
 		t.Fatal("Esc 取消后应恢复停止按钮焦点")
 	}
 	click(t, tt, "Debian")
-	click(t, tt, "更多操作 Debian")
+	click(t, tt, "管理")
 	click(t, tt, "注销")
 	if a.Confirm == nil || a.Confirm.Kind != "unregister" || a.Confirm.Distro.Name != "Debian" {
 		t.Fatal("更多菜单未打开目标发行版的注销确认")
@@ -130,10 +134,22 @@ func TestWorkbenchTargetAndConfirmation(t *testing.T) {
 func TestWorkbenchNarrowReturnAndSearchShortcuts(t *testing.T) {
 	a := previewApp(t)
 	tt := ui.NewTester(a.View, 800, 600)
+	// Ctrl+K 打开全局命令栏，Esc 关闭。
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Frame()
+	if !a.CommandPaletteOpen || !tt.Focused("搜索发行版、页面或命令…") {
+		t.Fatal("Ctrl+K 未打开命令栏或未聚焦搜索")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.CommandPaletteOpen {
+		t.Fatal("Esc 未关闭命令栏")
+	}
+	// / 聚焦目录搜索。
+	tt.Key(0, ui.KeySlash)
+	tt.Frame()
 	if !tt.Focused("搜索发行版") {
-		t.Fatal("Ctrl+K 未聚焦目录搜索")
+		t.Fatal("/ 未聚焦目录搜索")
 	}
 	tt.Type("Deb")
 	tt.Frame()
@@ -190,7 +206,15 @@ func TestWorkbenchKeyboardScrollAndFold(t *testing.T) {
 	if !a.SidebarCollapsed {
 		t.Fatal("Ctrl+B 未折叠目录")
 	}
+	// Ctrl+K 打开全局命令栏，Esc 关闭后 / 恢复目录并聚焦搜索。
 	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if !a.CommandPaletteOpen {
+		t.Fatal("Ctrl+K 未打开命令栏")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Key(0, ui.KeySlash)
 	tt.Frame()
 	if a.SidebarCollapsed || !tt.Focused("搜索发行版") {
 		t.Fatal("搜索快捷键未恢复目录")

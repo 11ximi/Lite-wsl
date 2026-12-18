@@ -10,11 +10,12 @@ import (
 	"lite-wsl/internal/wsl"
 )
 
-// designTokens 遵循 docs/TERN-DESIGN-SYSTEM.md 的语义令牌：
-// 分层表面（Sidebar / Canvas / Surface / Raise）、4 级发丝线（Line1–Line4）、
-// 4 级文本与克制语义色均由内置/经典主题派生并保障对比度。
+// designTokens 定义 Arc 风格语义令牌：
+// 外层壳层（Shell/Sidebar）、圆角内容工作区（WorkspaceBg/Canvas）、卡片（Surface/Panel）与
+// 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由内置/经典主题派生并保障对比度。
 type designTokens struct {
 	Dark                                                                 bool
+	Shell, WorkspaceBg, CardBorder, SidebarActive                        ui.Color
 	Canvas, Sidebar, Panel, Surface, Inset                               ui.Color
 	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      ui.Color
 	NavSelected, RowSelected, RowSelectedBorder                          ui.Color
@@ -62,24 +63,25 @@ const (
 	iconHero  float32 = 18
 	iconEmpty float32 = 28
 
-	// 圆角与尺寸规范（对齐 Tern --ctl-h: 28px, --ctl-r: 6px, --r-card: 12px, --r-panel: 16px）。
-	chipRadius    float32 = 6
-	controlRadius float32 = 6
-	rowRadius     float32 = 8
-	cardRadius    float32 = 12
-	dialogRadius  float32 = 16
-	pillRadius    float32 = 999
+	// 圆角与尺寸规范（Arc 风格柔和圆角：控件 8px、卡片 12px、工作区 12px、弹窗 14px）。
+	chipRadius      float32 = 6
+	controlRadius   float32 = 8
+	rowRadius       float32 = 8
+	cardRadius      float32 = 12
+	workspaceRadius float32 = 12
+	dialogRadius    float32 = 14
+	pillRadius      float32 = 999
 
-	titleBarHeight       float32 = 38
+	titleBarHeight       float32 = 36
 	navItemHeight        float32 = 30
 	controlHeight        float32 = 28
 	compactControlHeight float32 = 26
 	largeControl         float32 = 32
-	statusBarHeight      float32 = 28
+	statusBarHeight      float32 = 26
 
 	pagePadding       float32 = 22
 	narrowPagePadding float32 = 16
-	sidebarWidth      float32 = 216
+	sidebarWidth      float32 = 228
 	railWidth         float32 = 52
 )
 
@@ -210,8 +212,30 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 		modalBackdrop = ui.RGBA(24, 26, 44, 0.28)
 	}
 
+	// Arc 壳层与圆角工作区卡片：经典主题若 Page 与 Sidebar 同色，微调工作区底色以保持层级。
+	shell := sidebar
+	workspaceBg := page
+	var cardBorder, sidebarActive ui.Color
+	if dark {
+		if math.Abs(luminance(workspaceBg)-luminance(shell)) < 0.004 {
+			workspaceBg = mix(page, surface, 0.45)
+		}
+		cardBorder = mix(workspaceBg, text, 0.09)
+		sidebarActive = mix(sidebar, text, 0.12)
+	} else {
+		if math.Abs(luminance(workspaceBg)-luminance(shell)) < 0.01 {
+			workspaceBg = surface
+		}
+		cardBorder = mix(shell, text, 0.09)
+		sidebarActive = surface
+	}
+
 	return designTokens{
 		Dark:              dark,
+		Shell:             shell,
+		WorkspaceBg:       workspaceBg,
+		CardBorder:        cardBorder,
+		SidebarActive:     sidebarActive,
 		Canvas:            page,
 		Sidebar:           sidebar,
 		Panel:             panelSurface,
@@ -328,42 +352,54 @@ func pagePadFor(width float32) float32 {
 	return pagePadding
 }
 
-// shellChrome 返回外层壳层底色：Windows 11 Vibrancy 可用时严格复刻 Tern html.glass（深色 0.38 / 浅色 0.62 透明度）。
+// shellChrome 返回外层壳层底色：Windows 11 Vibrancy 可用时半透明透出，否则使用主题 Shell（Sidebar）色。
 func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(12, 12, 14, 0.38)
+			return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.46)
 		}
-		return ui.RGBA(239, 239, 236, 0.62)
+		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.68)
 	}
-	return d.Sidebar
+	return d.Shell
 }
 
-// workspacePaneBg 返回主工作区圆角视口底色：在 Vibrancy 模式下保留微透质感，非 Vibrancy 回退纯画布色。
+// workspacePaneBg 返回主工作区圆角视口底色：在 Vibrancy 模式下保留微透质感，非 Vibrancy 使用 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(d.Canvas.R, d.Canvas.G, d.Canvas.B, 0.84)
+			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.88)
 		}
-		return ui.RGBA(d.Canvas.R, d.Canvas.G, d.Canvas.B, 0.88)
+		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.94)
 	}
-	return d.Canvas
+	return d.WorkspaceBg
 }
 
-// modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Tern 质感。
+// modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
 func modalGlassBg(d designTokens) ui.Color {
 	if d.Dark {
-		return ui.RGBA(d.Canvas.R, d.Canvas.G, d.Canvas.B, 0.86)
+		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
 	}
-	return ui.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.90)
+	return ui.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.94)
 }
 
-// modalSidebarBg 返回弹窗左侧栏半透明底色。
+// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
 func modalSidebarBg(d designTokens) ui.Color {
 	if d.Dark {
-		return ui.RGBA(d.Sidebar.R, d.Sidebar.G, d.Sidebar.B, 0.88)
+		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.92)
 	}
-	return ui.RGBA(d.Sidebar.R, d.Sidebar.G, d.Sidebar.B, 0.92)
+	return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.95)
+}
+
+// applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。
+func applyWorkspaceCard(e ui.Element, c *ui.Context, d designTokens) ui.Element {
+	e.Radius(workspaceRadius).Clip().Background(workspacePaneBg(c, d)).Border(1, d.CardBorder)
+	if d.Dark {
+		e.Shadow(0, 4, 20, -4, ui.RGBA(0, 0, 0, 0.36)).
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.04))
+	} else {
+		e.Shadow(0, 2, 12, -2, ui.RGBA(15, 23, 42, 0.08))
+	}
+	return e
 }
 
 // applyCardChrome 为分组面板与卡片提供 Tern 极细 1px 发丝线与克制立体感。
@@ -609,19 +645,25 @@ func compactInput(c *ui.Context, key, label string, value *string, width float32
 	return input
 }
 
-// editor 渲染等宽多行编辑框。resetTop 只在调用方确认需要回到首行时传 true：
-// TextArea 初次获得文本会把插入符放在末尾并滚动到尾部，配置文件因此一打开就停在文档中段。
-func editor(c *ui.Context, key, label string, value *string, height float32, resetTop ...bool) {
+// editor 渲染等宽多行编辑框。height <= 0 时由外层 Grow(1) 撑满。
+// resetTop 只在调用方确认需要回到首行时传 true。
+func editor(c *ui.Context, key, label string, value *string, height float32, resetTop ...bool) ui.Element {
 	d := design(c)
 	ed := ui.TextArea(c.Key(key), value).Label(label).Font(monoFont).FontSize(metaSize).
-		Height(height).Padding(10).Radius(rowRadius).Background(d.FieldBg).Border(1, d.Line2).
+		Padding(12).Radius(rowRadius).Background(d.FieldBg).Border(1, d.Line2).
 		TextColor(d.Text)
+	if height > 0 {
+		ed.Height(height)
+	} else {
+		ed.Grow(1).MinHeight(0)
+	}
 	if len(resetTop) > 0 && resetTop[0] {
 		ed.SetTextSelection(0, 0)
 	}
 	if ed.Focused() {
 		ed.Border(1, d.Accent)
 	}
+	return ed
 }
 
 func separator(c *ui.Context) {

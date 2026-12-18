@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/wsl"
@@ -11,8 +12,9 @@ import (
 
 // Demo 只用于 --demo 预览；正式运行绝不自动回退到模拟数据。
 type Demo struct {
-	mu sync.Mutex
-	ds []wsl.Distro
+	mu   sync.Mutex
+	ds   []wsl.Distro
+	tick uint64
 }
 
 func NewDemo() *Demo {
@@ -97,7 +99,29 @@ func (d *Demo) Resources(ctx context.Context, x wsl.Distro) (wsl.Resources, erro
 	if x.State != wsl.Running {
 		return wsl.Resources{}, errors.New("演示模式：未运行")
 	}
-	return wsl.Resources{Memory: "演示内存 1.2 GB", Disk: "演示磁盘 12 GB / 64 GB", Load: "0.10 0.20 0.15"}, nil
+	d.tick++
+	t := d.tick
+	rss := uint64(380<<20) + (t%5)*(24<<20)
+	cpuDistro := t * 95
+	disk := "Filesystem Size Used Avail Use% Mounted on\n/dev/sdc 256G 18G 238G 8% /"
+	if x.Name == "archlinux" {
+		rss = uint64(210<<20) + (t%4)*(12<<20)
+		cpuDistro = t * 35
+		disk = "Filesystem Size Used Avail Use% Mounted on\n/dev/sdd 128G 9G 119G 7% /"
+	}
+	return wsl.Resources{
+		Memory:         "MemTotal: 8388608 kB\nMemAvailable: 6291456 kB",
+		Disk:           disk,
+		Load:           "0.18 0.14 0.10 1/96 1024",
+		SampledAt:      time.Now().UnixNano(),
+		VMCPUTicks:     t * 1600,
+		CPUCores:       8,
+		DistroCPUTicks: cpuDistro,
+		DistroRSSBytes: rss,
+		NetRxBytes:     t * (420 << 10),
+		NetTxBytes:     t * (95 << 10),
+		HasNet:         true,
+	}, nil
 }
 func (d *Demo) ReadDistroConfig(ctx context.Context, x wsl.Distro) (string, error) {
 	return "[boot]\nsystemd = true\n", nil

@@ -31,6 +31,7 @@ func TestWorkbenchGroupsAndConfigSelection(t *testing.T) {
 	click(t, tt, "运行中环境")
 	click(t, tt, "Ubuntu")
 	click(t, tt, "配置")
+	click(t, tt, "发行版配置 (wsl.conf)")
 	click(t, tt, "读取 wsl.conf")
 	if !a.ConfLoaded {
 		t.Fatal("运行中发行版配置未成功读取")

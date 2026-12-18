@@ -345,8 +345,8 @@ func mainWindowOptions(a *app.App) mygo.WindowOptions {
 		TitleBarHeight: 36,
 		Width:          1220,
 		Height:         800,
-		MinWidth:       760,
-		MinHeight:      520,
+		MinWidth:       960,
+		MinHeight:      640,
 		Content:        mainContent(a),
 	}
 }

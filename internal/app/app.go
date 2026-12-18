@@ -29,7 +29,6 @@ func New(b Backend, store *settings.Store, acts *actions.Service, tm *tasks.Mana
 		}
 	}
 	a.applySettingsFields()
-	a.initMirror()
 	if tm != nil {
 		tm.OnChange = func() { a.invalidate() }
 		tm.OnComplete = func(tasks.Task) {
@@ -208,10 +207,24 @@ func (a *App) ConfirmRun() {
 		a.runActionConfirmed(c)
 	case "clearglobal":
 		if c.Input == a.WSLConfigPath && c.Original == a.WSLConfigOriginal {
+			a.WSLConfigText = ""
+			a.clearWSLConfigDrafts()
+			a.WSLConfigErr = ""
+			if doc, e := config.Parse(nil); e == nil {
+				a.WSLConfig = doc
+			}
 			a.saveWSLConfig(true)
 		} else {
 			a.WSLConfigErr = "配置目标已变化，请重新读取"
 		}
+	case "discardwslconfig":
+		if c.Input != "" {
+			a.WSLConfigPath = c.Input
+			a.WSLConfig = nil
+		}
+		a.LoadWSLConfig()
+	case "reloadwslconfig":
+		a.LoadWSLConfig()
 	case "manage":
 		a.runManagement(c.Distro, c.Input, c.Text)
 	case "taskcancel":
@@ -234,6 +247,8 @@ func (a *App) Launch(kind string, d wsl.Distro, cmd string) {
 		}
 	})
 }
+
+func creationKey(name string) string { return "create:" + strings.ToLower(strings.TrimSpace(name)) }
 
 func (a *App) Install(name string) {
 	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "install", a.t("install.install")+" "+name, func(ctx context.Context, stage func(string)) error {
@@ -310,7 +325,7 @@ func (a *App) ReadConf() {
 }
 
 func (a *App) doReadConf(d wsl.Distro) {
-	a.clearConfigDrafts()
+	a.clearDistroConfigDrafts()
 	a.ConfGeneration++
 	gen := a.ConfGeneration
 	a.ConfBusy = true
@@ -426,8 +441,95 @@ func (a *App) SaveSettings() {
 	}
 }
 
+// wslConfigDirty 判断 .wslconfig 在图形表单或直接文本中是否存在未保存改动。
+func (a *App) wslConfigDirty() bool {
+	if a.WSLConfig == nil {
+		return false
+	}
+	if a.WSLConfigText != a.WSLConfigOriginal {
+		return true
+	}
+	return a.hasPendingWSLConfigDraft()
+}
+
+// syncWSLConfigDoc 将当前 WSLConfigText 解析回共享的 config.Document；
+// 超过 1 MiB 或含 NUL 时保留原文与错误提示，不静默丢弃草稿。
+func (a *App) syncWSLConfigDoc() bool {
+	if len(a.WSLConfigText) > config.MaxConfigBytes {
+		a.WSLConfigErr = "配置超过 1 MiB，拒绝保存"
+		return false
+	}
+	doc, e := config.Parse([]byte(a.WSLConfigText))
+	if e != nil {
+		a.WSLConfigErr = e.Error()
+		return false
+	}
+	a.WSLConfig = doc
+	a.WSLConfigErr = ""
+	return true
+}
+
+// OpenWSLConfigEditor 先提交尚未失焦的合法表单草稿，再平滑展开 .wslconfig 原始文本编辑层。
+// 若表单中存在非法草稿，保持当前错误提示并拒绝切换，避免静默覆盖。
+func (a *App) OpenWSLConfigEditor() {
+	if a.WSLConfig == nil && a.WSLConfigPath != "" {
+		a.LoadWSLConfig()
+	}
+	if !a.flushWSLConfigDrafts() {
+		return
+	}
+	a.WSLConfigEditorOpen = true
+	a.WSLConfigCaretTop = true
+	a.FocusWSLConfigEditor = true
+	a.SidebarHoverOpen = false
+}
+
+// CloseWSLConfigEditor 收起原始文本编辑层并保留所有未保存草稿供图形表单继续使用。
+func (a *App) CloseWSLConfigEditor() {
+	if a.WSLConfig != nil {
+		if a.syncWSLConfigDoc() {
+			a.clearWSLConfigDrafts()
+		}
+	}
+	a.WSLConfigEditorOpen = false
+}
+
+// RequestReloadWSLConfig 在存在未保存改动时先提示确认，再重新读取 .wslconfig。
+func (a *App) RequestReloadWSLConfig() {
+	if a.wslConfigDirty() {
+		a.Confirm = &Confirm{Kind: "reloadwslconfig"}
+		return
+	}
+	a.LoadWSLConfig()
+}
+
+// RequestSwitchWSLConfigPath 在切换目标 .wslconfig 文件前检查未保存改动。
+func (a *App) RequestSwitchWSLConfigPath(path string) {
+	if path == "" || path == a.WSLConfigPath {
+		return
+	}
+	if a.wslConfigDirty() {
+		a.Confirm = &Confirm{Kind: "discardwslconfig", Input: path}
+		return
+	}
+	a.WSLConfigPath = path
+	a.WSLConfig = nil
+	a.LoadWSLConfig()
+}
+
+// RequestClearWSLConfig 触发清空 .wslconfig 的确认弹窗。
+func (a *App) RequestClearWSLConfig() {
+	if a.WSLConfig == nil {
+		return
+	}
+	a.Confirm = &Confirm{Kind: "clearglobal", Input: a.WSLConfigPath, Original: a.WSLConfigOriginal}
+}
+
 func (a *App) SaveWSLConfig() { a.saveWSLConfig(false) }
 func (a *App) saveWSLConfig(allowClear bool) {
+	if !allowClear && !a.flushWSLConfigDrafts() {
+		return
+	}
 	if a.WSLConfigErr != "" {
 		return
 	}
@@ -437,6 +539,10 @@ func (a *App) saveWSLConfig(allowClear bool) {
 	}
 	if a.WSLConfig == nil {
 		a.WSLConfigErr = "尚未加载 .wslconfig"
+		return
+	}
+	if len(a.WSLConfigText) > config.MaxConfigBytes {
+		a.WSLConfigErr = "配置超过 1 MiB，拒绝保存"
 		return
 	}
 	doc, e := config.Parse([]byte(a.WSLConfigText))
@@ -462,8 +568,10 @@ func (a *App) saveWSLConfig(allowClear bool) {
 			return
 		}
 		a.WSLConfig = doc
+		a.WSLConfigText = text
 		a.WSLConfigOriginal = text
 		a.WSLConfigExists = true
+		a.clearWSLConfigDrafts()
 		a.WSLConfigErr = ""
 		a.WSLConfigMsg = a.t("settings.restartHint")
 		if backup != "" {
@@ -477,7 +585,7 @@ func (a *App) LoadWSLConfig() {
 		a.WSLConfigErr = "配置路径为空"
 		return
 	}
-	a.clearConfigDrafts()
+	a.clearWSLConfigDrafts()
 	path := a.WSLConfigPath
 	type loaded struct {
 		doc    *config.Document
@@ -657,6 +765,7 @@ func (a *App) ApplyResources(res map[string]wsl.Resources, note string) bool {
 		return false
 	}
 	a.Resources = res
+	a.recordResourceHistory()
 	a.RebuildResourceLabels()
 	a.ResourceNote = note
 	return true

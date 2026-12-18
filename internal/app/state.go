@@ -3,11 +3,9 @@ package app
 import (
 	"context"
 	"github.com/egoist/mygo/ui"
-	"sync"
 
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/config"
-	"lite-wsl/internal/mirror"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/wsl"
@@ -22,7 +20,7 @@ type Confirm struct {
 }
 
 type App struct {
-	ConfAdvanced, GlobalAdvanced bool
+	ConfAdvanced bool
 
 	Context context.Context
 
@@ -30,12 +28,13 @@ type App struct {
 	WSLConfigOriginal string
 	WSLConfigExists   bool
 
-	DetailInfo  wsl.DetailInfo
-	DetailCaps  wsl.Capabilities
-	DetailErr   string
-	DetailBusy  bool
-	ManageOp    int
-	ManageValue string
+	DetailInfo    wsl.DetailInfo
+	DetailCaps    wsl.Capabilities
+	DetailErr     string
+	DetailBusy    bool
+	ManageOp      int
+	ManageValue   string
+	ManageModalOp string
 
 	ChoosePath func(string, func(string, error))
 	Backend    Backend
@@ -46,7 +45,6 @@ type App struct {
 	// Dispatch 把后台结果送回 UI 主线程；为 nil 时同步执行（仅测试与 demo）。
 	Dispatch   func(func())
 	Invalidate func()
-	mu         sync.Mutex
 
 	Lang, ThemeSetting string
 	LangIdx, ThemeIdx  int
@@ -56,13 +54,20 @@ type App struct {
 	FilterIdx, BackupTab, SettingsTab           int
 	DetailOpen, ActionEditorOpen, TasksExpanded bool
 	SettingsOpen, SidebarCollapsed              bool
+	SidebarHoverOpen, SidebarHoverDismissed     bool
+	CommandPaletteOpen, FocusCommandPalette     bool
+	CommandQuery                                string
+	CommandIndex                                int
+	WSLConfigEditorOpen, WSLConfigCaretTop      bool
+	FocusWSLConfigEditor                        bool
 	FocusDistroSearch, SystemInfoOpen           bool
 	SettingsQuery                               string
 	SidebarRunningFolded, SidebarStoppedFolded  bool
 	DistroList                                  ui.ListState
-	ListIndex, DetailTab, VersionFilter         int
+	ListIndex, DetailTab, ConfigSubTab          int
 	Loading                                     bool
 	ResourceLabels                              map[string][3]string
+	ResourceHistory                             map[string]*distroResourceHistory
 	MoreDistro                                  string
 
 	Distros                []wsl.Distro
@@ -71,16 +76,6 @@ type App struct {
 
 	Online    []wsl.Online
 	OnlineErr string
-
-	InstallTab                                  int
-	MirrorConfig                                mirror.Config
-	MirrorConfigText                            string
-	MirrorConfigPath                            string
-	MirrorConfigOpen                            bool
-	MirrorCaretTop                              bool
-	MirrorName, MirrorDir, MirrorErr, MirrorMsg string
-	MirrorDownloader                            *mirror.Downloader
-	mirrorState                                 mirrorStatus
 
 	Resources    map[string]wsl.Resources
 	ResourceNote string

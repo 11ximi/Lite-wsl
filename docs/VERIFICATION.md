@@ -155,3 +155,31 @@
 - 本机单显示器 96 DPI，无法做物理 125%/150% 切换与跨显示器拖拽。已确认的事实：MyGo 以 `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` 运行（`mygo/internal/windows/app.go:153`），布局按 DIP 计算；渲染在 1.25×/1.5×/2× 下已用真实 `App.View` 导出并断言发丝线不消失。`WM_DPICHANGED` 处理属 MyGo `internal/windows/window.go:609`，本仓库未修改该路径。
 - 托盘交互、窗口快捷键（Alt-Tab/贴靠）的人工观感未验收。
 - 模糊除截图观感外没有量化指标。
+
+## Unreleased：移除镜像源、Arc 风格 UI 与 `.wslconfig` 双模式编辑
+
+本节记录本次在 Linux/WSL 环境实际执行过的自动化验证与 headless 渲染检查（未在真实 Windows/WSL 执行写入、安装或真机截图）。v0.2.0 节中的镜像源证据保留为历史记录；镜像源功能本身已于本轮移除。
+
+### 自动化命令
+
+| 命令 | 结果 |
+| --- | --- |
+| `gofmt -l .` | 无输出 |
+| `go vet ./...` | 通过 |
+| `go test ./...` | 全部包通过（含新增创建锁、命令栏、侧边栏悬停滑出与 `.wslconfig` 双模式测试） |
+| `go test -race ./internal/wsl ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` | 通过，无数据竞争 |
+| `go test -race ./internal/app -run 'TestCommandPalette\|TestCollapsedSidebar\|TestWSLConfig\|TestCreationMutex\|TestWorkbench'` | 通过，无数据竞争 |
+| `go test ./internal/app -run '^$' -bench 'WorkbenchFrame' -benchmem` | `308381 ns/op`（约 `0.31 ms/op`），`10516 B/op`，`302 allocs/op`（1220×800，AMD Ryzen 5 PRO 6650U；不含原生合成与 GPU 呈现） |
+| `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .` | 通过，产物 20M |
+
+### Headless 渲染与目检
+
+- `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestWorkbenchV2Previews|TestExportTernPreviews' -count=1`：导出 36 张预览图，包含新增 `state-command-palette.png`、`state-wslconfig-form.png`、`state-wslconfig-editor.png`。
+- `LITE_WSL_GALLERY_DIR="$PWD/dist/gallery" go test ./internal/app -run TestGalleryAtDeviceScales -count=1`：导出 70 张图集（7 场景 × 2 主题/语言 × 1×/1.25×/1.5×/2× 及 1.5× 减弱动效）。
+- 已目检 `workbench-10-zh-dark-1200x840.png`、`workbench-10-en-light-1200x840.png`、`workbench-10-zh-dark-800x600.png`、`state-narrow-detail.png`、`state-empty.png`、`state-command-palette.png`、`state-wslconfig-form.png`、`state-wslconfig-editor.png`、`dist/gallery/install-760-dark-zh-1.5xmotion.png`：壳层与圆角内容卡片层级清晰、中英文无截断、1.5× 缩放发丝线可见、760 宽窗可用、镜像源入口已彻底移除。
+
+### 仍未验证
+
+- 真实 Windows 11 原生窗口下的 Vibrancy / 毛玻璃观感、逐帧 GPU 呈现时间与真实 DirectWrite 渲染。
+- 物理 125%/150% 显示缩放切换与跨显示器拖拽。
+- 真实 Windows 桌面集成（托盘交互、系统快捷键、文件选择对话框）与真实 WSL 安装/导入/写 `.wslconfig` 端到端写入。

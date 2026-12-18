@@ -1,0 +1,460 @@
+package app
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/wsl"
+)
+
+const resourceHistoryLimit = 30
+
+type resourceSample struct {
+	At             int64
+	DistroCPUTicks uint64
+	VMCPUTicks     uint64
+	CPUCores       int
+	CPUPct         float32
+	HasCPU         bool
+
+	MemUsedBytes  uint64
+	MemTotalBytes uint64
+	MemIsolated   bool
+	MemRatio      float32
+	HasMem        bool
+
+	DiskRatio float32
+	HasDisk   bool
+
+	NetRxBytes uint64
+	NetTxBytes uint64
+	HasNet     bool
+	NetRxBps   float64
+	NetTxBps   float64
+	HasNetRate bool
+}
+
+type distroResourceHistory struct {
+	Prev *resourceSample
+	Last resourceSample
+	CPU  []float32 // 0..100
+	Mem  []float32 // 0..100
+	Net  []float32 // total bytes/s (rx+tx)
+}
+
+func appendSample(series []float32, v float32) []float32 {
+	series = append(series, v)
+	if len(series) > resourceHistoryLimit {
+		series = series[len(series)-resourceHistoryLimit:]
+	}
+	return series
+}
+
+// recordResourceHistory 将当前 App.Resources 中的最新采样并入按发行版隔离的滑动窗口历史，
+// 并在相邻两次采样之间计算真实的 CPU 百分比与网络吞吐率。
+func (a *App) recordResourceHistory() {
+	if a.ResourceHistory == nil {
+		a.ResourceHistory = map[string]*distroResourceHistory{}
+	}
+	running := map[string]bool{}
+	for _, d := range a.Distros {
+		if d.State == wsl.Running {
+			running[d.Name] = true
+		} else if h, ok := a.ResourceHistory[d.Name]; ok {
+			// 已停止发行版清空上次计数器，避免重启后出现错误的差分尖峰。
+			h.Prev = nil
+		}
+	}
+	for name, r := range a.Resources {
+		if len(a.Distros) > 0 && !running[name] {
+			continue
+		}
+		h := a.ResourceHistory[name]
+		if h == nil {
+			h = &distroResourceHistory{}
+			a.ResourceHistory[name] = h
+		}
+		sample := resourceSample{
+			At:             r.SampledAt,
+			DistroCPUTicks: r.DistroCPUTicks,
+			VMCPUTicks:     r.VMCPUTicks,
+			CPUCores:       r.CPUCores,
+			NetRxBytes:     r.NetRxBytes,
+			NetTxBytes:     r.NetTxBytes,
+			HasNet:         r.HasNet,
+		}
+		// CPU：利用各发行版独立的 PID 命名空间进程累计 jiffies 与共享 VM 总 jiffies 的差值。
+		if h.Prev != nil && r.VMCPUTicks > h.Prev.VMCPUTicks && r.DistroCPUTicks >= h.Prev.DistroCPUTicks {
+			pct := float32(r.DistroCPUTicks-h.Prev.DistroCPUTicks) / float32(r.VMCPUTicks-h.Prev.VMCPUTicks) * 100
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			sample.CPUPct = pct
+			sample.HasCPU = true
+			h.CPU = appendSample(h.CPU, pct)
+		}
+
+		// 内存：优先使用本发行版进程 VmRSS 总和（按 PID 命名空间隔离），否则回退共享 VM 内存。
+		vmTotalKB, vmAvailKB := parseMeminfoKB(r.Memory)
+		vmTotalBytes := vmTotalKB * 1024
+		vmUsedBytes := (vmTotalKB - min(vmAvailKB, vmTotalKB)) * 1024
+		sample.MemTotalBytes = vmTotalBytes
+		if r.DistroRSSBytes > 0 {
+			sample.MemUsedBytes = r.DistroRSSBytes
+			sample.MemIsolated = true
+			sample.HasMem = true
+		} else if vmTotalBytes > 0 {
+			sample.MemUsedBytes = vmUsedBytes
+			sample.HasMem = true
+		}
+		if sample.HasMem && vmTotalBytes > 0 {
+			ratio := float32(sample.MemUsedBytes) / float32(vmTotalBytes)
+			if ratio > 1 {
+				ratio = 1
+			}
+			sample.MemRatio = ratio
+			h.Mem = appendSample(h.Mem, ratio*100)
+		}
+
+		// 网络：/proc/net/dev 累计字节差分（WSL 2 共享虚拟机网络命名空间）。
+		if h.Prev != nil && r.HasNet && h.Prev.HasNet && r.SampledAt > h.Prev.At &&
+			r.NetRxBytes >= h.Prev.NetRxBytes && r.NetTxBytes >= h.Prev.NetTxBytes {
+			dt := float64(r.SampledAt-h.Prev.At) / 1e9
+			if dt > 0 {
+				sample.NetRxBps = float64(r.NetRxBytes-h.Prev.NetRxBytes) / dt
+				sample.NetTxBps = float64(r.NetTxBytes-h.Prev.NetTxBytes) / dt
+				sample.HasNetRate = true
+				h.Net = appendSample(h.Net, float32(sample.NetRxBps+sample.NetTxBps))
+			}
+		}
+
+		prevCopy := sample
+		h.Prev = &prevCopy
+		h.Last = sample
+	}
+}
+
+func parseMeminfoKB(raw string) (total, available uint64) {
+	for _, line := range strings.Split(strings.TrimSpace(raw), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		n, _ := strconv.ParseUint(f[1], 10, 64)
+		switch f[0] {
+		case "MemTotal:":
+			total = n
+		case "MemAvailable:":
+			available = n
+		}
+	}
+	return total, available
+}
+
+func formatBytesIEC(b uint64) string {
+	const (
+		kib = 1024
+		mib = 1024 * kib
+		gib = 1024 * mib
+		tib = 1024 * gib
+	)
+	switch {
+	case b >= tib:
+		return fmt.Sprintf("%.2f TiB", float64(b)/tib)
+	case b >= gib:
+		return fmt.Sprintf("%.2f GiB", float64(b)/gib)
+	case b >= mib:
+		return fmt.Sprintf("%.0f MiB", float64(b)/mib)
+	case b >= kib:
+		return fmt.Sprintf("%.0f KiB", float64(b)/kib)
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
+func formatRate(bps float64) string {
+	if bps < 0 || math.IsNaN(bps) || math.IsInf(bps, 0) {
+		return "0 B/s"
+	}
+	switch {
+	case bps >= 1<<30:
+		return fmt.Sprintf("%.1f GB/s", bps/(1<<30))
+	case bps >= 1<<20:
+		return fmt.Sprintf("%.1f MB/s", bps/(1<<20))
+	case bps >= 1<<10:
+		return fmt.Sprintf("%.0f KB/s", bps/(1<<10))
+	default:
+		return fmt.Sprintf("%.0f B/s", bps)
+	}
+}
+
+func colorWithAlpha(c ui.Color, alpha float32) ui.Color {
+	return ui.RGBA(c.R, c.G, c.B, alpha)
+}
+
+// sparklineChart 使用 MyGo 矢量 Painter 绘制带水平网格线与渐变面积填充的折线图。
+// maxVal <= 0 时自动按序列峰值缩放（适合网络吞吐率）。
+func sparklineChart(c *ui.Context, key string, points []float32, maxVal float32, stroke ui.Color, emptyLabel string) {
+	d := design(c)
+	pts := append([]float32(nil), points...)
+	box := ui.Box(c.Key(key)).FillWidth().Height(76).Radius(rowRadius).Background(d.WellBg).Border(1, d.Line1).Clip()
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 4 || r.H <= 4 {
+			return
+		}
+		padX := float32(6)
+		padY := float32(8)
+		w := r.W - padX*2
+		h := r.H - padY*2
+		x0 := r.X + padX
+		y0 := r.Y + padY
+
+		// 3 条极淡的水平参考线（25% / 50% / 75%）。
+		for _, frac := range []float32{0.25, 0.5, 0.75} {
+			gy := y0 + h*frac
+			p.Line(r.X, gy, r.X+r.W, gy, 1, d.Line1)
+		}
+		if len(pts) == 0 {
+			return
+		}
+		ceiling := maxVal
+		if ceiling <= 0 {
+			for _, v := range pts {
+				if v > ceiling {
+					ceiling = v
+				}
+			}
+			if ceiling < 1024 {
+				ceiling = 1024
+			}
+			ceiling *= 1.15
+		}
+		yFor := func(v float32) float32 {
+			ratio := v / ceiling
+			if ratio < 0 {
+				ratio = 0
+			}
+			if ratio > 1 {
+				ratio = 1
+			}
+			return y0 + h*(1-ratio)
+		}
+
+		var linePath, areaPath ui.Path
+		if len(pts) == 1 {
+			cy := yFor(pts[0])
+			linePath.MoveTo(x0, cy).LineTo(x0+w, cy)
+			areaPath.MoveTo(x0, y0+h).LineTo(x0, cy).LineTo(x0+w, cy).LineTo(x0+w, y0+h).Close()
+		} else {
+			step := w / float32(max(resourceHistoryLimit-1, len(pts)-1))
+			startX := x0 + w - step*float32(len(pts)-1)
+			for i, v := range pts {
+				px := startX + step*float32(i)
+				py := yFor(v)
+				if i == 0 {
+					linePath.MoveTo(px, py)
+					areaPath.MoveTo(px, y0+h).LineTo(px, py)
+				} else {
+					linePath.LineTo(px, py)
+					areaPath.LineTo(px, py)
+				}
+			}
+			areaPath.LineTo(x0+w, y0+h).Close()
+		}
+		topAlpha := float32(0.24)
+		if !d.Dark {
+			topAlpha = 0.16
+		}
+		p.FillPathGradient(&areaPath, ui.LinearGradient{
+			Angle: 180,
+			From:  colorWithAlpha(stroke, topAlpha),
+			To:    colorWithAlpha(stroke, 0.01),
+		})
+		p.StrokePath(&linePath, 1.75, stroke)
+		// 末端高亮点
+		lastY := yFor(pts[len(pts)-1])
+		var dot ui.Path
+		dot.Circle(x0+w, lastY, 3)
+		p.FillPath(&dot, stroke)
+	})
+	if len(pts) == 0 && emptyLabel != "" {
+		box.Center().Children(func() {
+			ui.Text(c, emptyLabel).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+		})
+	}
+}
+
+func monitorCard(c *ui.Context, key, iconName, title, tooltip, primaryVal, subVal string, accent ui.Color, chart func()) {
+	d := design(c)
+	applyCardChrome(ui.Column(c.Key(key)).FillWidth().Padding(16).Gap(10).Tooltip(tooltip), d).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(24, 24).Radius(chipRadius).Background(mix(d.Surface, accent, 0.14)).Center().Shrink(0).Children(func() {
+				ui.Icon(c, icons[iconName]).FontSize(iconXs).TextColor(accent)
+			})
+			ui.Text(c, title).FontSize(bodySize).FontWeight(600).TextColor(d.Text).Grow(1).MinWidth(0).SingleLine()
+		})
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.Text(c, primaryVal).Font(monoFont).FontSize(22).FontWeight(600).FontFeatures("tnum").TextColor(d.Text).SingleLine()
+			ui.Text(c, subVal).FontSize(captionSize).TextColor(d.Text3).SingleLine().Tooltip(subVal)
+		})
+		chart()
+	})
+}
+
+// viewResourceMonitor 以 4 张独立图表卡片呈现 CPU、内存、磁盘与网络，
+// 明确区分本环境独立隔离指标与 WSL 2 共享虚拟机指标。
+func (a *App) viewResourceMonitor(c *ui.Context, x wsl.Distro) {
+	d := design(c)
+	width, _ := c.Size()
+	cols := 2
+	if width < 820 {
+		cols = 1
+	}
+
+	running := x.State == wsl.Running
+	raw, hasRaw := a.Resources[x.Name]
+	var hist *distroResourceHistory
+	if a.ResourceHistory != nil {
+		hist = a.ResourceHistory[x.Name]
+	}
+	stoppedText := a.t("resource.stopped")
+	samplingText := a.t("mon.sampling")
+	emptyText := samplingText
+	if !running {
+		emptyText = stoppedText
+	}
+
+	memMetric, diskMetric, loadMetric := a.resourceMetrics(x)
+	loadShort := "—"
+	if fields := strings.Fields(loadMetric.Value); len(fields) > 0 {
+		loadShort = fields[0]
+	}
+
+	// 1. CPU
+	cpuVal := "—"
+	cpuSub := stoppedText
+	var cpuPts []float32
+	if running {
+		cpuSub = samplingText
+		if hist != nil && hist.Last.HasCPU {
+			cpuVal = fmt.Sprintf("%.1f%%", hist.Last.CPUPct)
+			cpuPts = hist.CPU
+			cores := hist.Last.CPUCores
+			if cores > 0 {
+				cpuSub = fmt.Sprintf(a.t("mon.cores"), cores, loadShort)
+			} else {
+				cpuSub = a.t("resource.loadOnly") + " · " + loadShort
+			}
+		} else if hasRaw && raw.CPUCores > 0 {
+			cpuSub = fmt.Sprintf(a.t("mon.cores"), raw.CPUCores, loadShort)
+		}
+	}
+
+	// 2. 内存
+	memVal := "—"
+	memSub := stoppedText
+	memScope := a.t("mon.isolatedRss")
+	memIsolated := true
+	var memPts []float32
+	if running {
+		memSub = samplingText
+		if hist != nil && hist.Last.HasMem {
+			memPts = hist.Mem
+			if hist.Last.MemIsolated {
+				memVal = formatBytesIEC(hist.Last.MemUsedBytes)
+				if memMetric.Value != "" && memMetric.Value != "—" {
+					memSub = fmt.Sprintf(a.t("mon.vmMemSub"), memMetric.Value)
+				} else if hist.Last.MemTotalBytes > 0 {
+					memSub = "/ " + formatBytesIEC(hist.Last.MemTotalBytes)
+				}
+			} else {
+				memScope = a.t("mon.sharedVm")
+				memIsolated = false
+				memVal = compactCardMetric(memMetric.Value)
+				memSub = a.t("resource.vmMemory")
+			}
+		} else if hasRaw && memMetric.Value != "" && memMetric.Value != "—" {
+			if raw.DistroRSSBytes > 0 {
+				memVal = formatBytesIEC(raw.DistroRSSBytes)
+				memSub = fmt.Sprintf(a.t("mon.vmMemSub"), memMetric.Value)
+			} else {
+				memScope = a.t("mon.sharedVm")
+				memIsolated = false
+				memVal = compactCardMetric(memMetric.Value)
+				memSub = a.t("resource.vmMemory")
+			}
+		}
+	}
+
+	// 3. 磁盘
+	diskVal := "—"
+	if running && diskMetric.Value != "" && diskMetric.Value != "—" {
+		diskVal = diskMetric.Value
+		if diskMetric.Percent != "" {
+			diskVal += " (" + diskMetric.Percent + ")"
+		}
+	}
+	diskColor := d.Accent
+	if diskMetric.Ratio > 0.85 {
+		diskColor = d.Danger
+	} else if diskMetric.Ratio > 0.70 {
+		diskColor = d.Warning
+	}
+
+	// 4. 网络
+	netVal := "—"
+	netSub := stoppedText
+	var netPts []float32
+	if running {
+		netSub = samplingText
+		if hist != nil && hist.Last.HasNetRate {
+			netVal = fmt.Sprintf(a.t("mon.netRate"), formatRate(hist.Last.NetRxBps), formatRate(hist.Last.NetTxBps))
+			netSub = fmt.Sprintf(a.t("mon.netTotal"), formatBytesIEC(hist.Last.NetRxBytes), formatBytesIEC(hist.Last.NetTxBytes))
+			netPts = hist.Net
+		} else if hasRaw && raw.HasNet {
+			netSub = fmt.Sprintf(a.t("mon.netTotal"), formatBytesIEC(raw.NetRxBytes), formatBytesIEC(raw.NetTxBytes))
+		}
+	}
+
+	ui.Grid(c.Key("resource-monitor-grid")).Columns(cols).Gap(12).Children(func() {
+		monitorCard(c, "mon-card-cpu", "memory", a.t("mon.cpu"), a.t("mon.isolated"), cpuVal, cpuSub, d.Accent, func() {
+			sparklineChart(c, "chart-cpu", cpuPts, 100, d.Accent, emptyText)
+		})
+		memLine := memSub
+		if running && memIsolated && memSub != samplingText {
+			memLine = a.t("mon.rssPrefix") + " · " + memSub
+		}
+		monitorCard(c, "mon-card-mem", "load", a.t("mon.memory"), memScope, memVal, memLine, d.Success, func() {
+			sparklineChart(c, "chart-mem", memPts, 100, d.Success, emptyText)
+		})
+		diskLine := a.t("mon.diskRoot")
+		if !running {
+			diskLine = stoppedText
+		}
+		monitorCard(c, "mon-card-disk", "disk", a.t("mon.disk"), a.t("mon.diskFree"), diskVal, diskLine, diskColor, func() {
+			ui.Column(c).FillWidth().Height(76).Padding(16).Gap(8).Justify(ui.Center).
+				Radius(rowRadius).Background(d.WellBg).Border(1, d.Line1).Children(func() {
+				if running && diskMetric.HasBar {
+					ternMeter(c, "chart-disk-bar", diskMetric.Ratio, diskColor)
+				} else {
+					ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+						ui.Text(c, emptyText).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+					})
+				}
+			})
+		})
+		netLine := netSub
+		if running && netSub != samplingText {
+			netLine = a.t("mon.sharedNicShort") + " · " + netSub
+		}
+		monitorCard(c, "mon-card-net", "network", a.t("mon.network"), a.t("mon.sharedNic"), netVal, netLine, d.Warning, func() {
+			sparklineChart(c, "chart-net", netPts, 0, d.Warning, emptyText)
+		})
+	})
+}

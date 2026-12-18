@@ -4,18 +4,9 @@ import "github.com/egoist/mygo/ui"
 
 func (a *App) viewInstall(c *ui.Context) {
 	d := design(c)
-	description := a.t("desc.install")
-	if a.InstallTab == 1 {
-		description = a.t("mirror.description")
-	}
-	pageHeader(c, a.t("page.install"), description, func() {
-		actionButton(c, a.t("install.online"), "refresh", secondary).OnClick(func() { a.InstallTab = 0; a.RefreshOnline(); a.invalidate() })
+	pageHeader(c, a.t("page.install"), a.t("desc.install"), func() {
+		actionButton(c, a.t("install.online"), "refresh", secondary).OnClick(func() { a.RefreshOnline(); a.invalidate() })
 	})
-	tabs(c, "install-method", &a.InstallTab, a.t("mirror.official"), a.t("mirror.tab"))
-	if a.InstallTab == 1 {
-		a.viewMirrorInstall(c)
-		return
-	}
 	notice(c, a.OnlineErr, true)
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
 		settingGroupLabel(c, a.t("install.catalog"))

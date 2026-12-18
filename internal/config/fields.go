@@ -21,6 +21,12 @@ var networkingModes = map[string]bool{
 	"none":        true,
 }
 
+var autoMemoryReclaimModes = map[string]bool{
+	"disabled":  true,
+	"gradual":   true,
+	"dropcache": true,
+}
+
 // Field 是一次结构化字段更新。
 type Field struct {
 	Section, Key, Value string
@@ -50,7 +56,23 @@ func ValidateField(section, key, value string) error {
 		if !networkingModes[value] {
 			return errors.New("网络模式应为 nat / mirrored / bridged / virtioproxy / consomme / none")
 		}
-	case "boot.systemd", "interop.enabled", "interop.appendWindowsPath", "automount.enabled":
+	case "wsl2.swapFile", "wsl2.kernel", "wsl2.kernelCommandLine":
+		if value == "" {
+			return errors.New("路径或参数不能为空")
+		}
+	case "wsl2.vmIdleTimeout":
+		n, e := strconv.Atoi(value)
+		if e != nil || n < -1 {
+			return errors.New("空闲超时应为 -1（不自动关闭）或非负整数毫秒")
+		}
+	case "experimental.autoMemoryReclaim":
+		if !autoMemoryReclaimModes[value] {
+			return errors.New("自动内存回收应为 disabled / gradual / dropcache")
+		}
+	case "wsl2.localhostForwarding", "wsl2.guiApplications", "wsl2.nestedVirtualization",
+		"wsl2.pageReporting", "wsl2.dnsTunneling", "wsl2.firewall", "wsl2.autoProxy",
+		"experimental.sparseVhd",
+		"boot.systemd", "interop.enabled", "interop.appendWindowsPath", "automount.enabled":
 		if value != "true" && value != "false" {
 			return errors.New("布尔字段应为 true 或 false")
 		}
@@ -67,6 +89,22 @@ func ValidateField(section, key, value string) error {
 // UpdateField 仅用于明确支持的结构化字段，高级文本仍保留未知键。
 func UpdateField(text, section, key, value string) (string, error) {
 	return UpdateFields(text, []Field{{Section: section, Key: key, Value: value}})
+}
+
+// DeleteField 从文档中移除指定键，保留其余注释、未知键、BOM 与换行风格。
+func DeleteField(text, section, key string) (string, error) {
+	if e := validKey(section); e != nil {
+		return "", e
+	}
+	if e := validKey(key); e != nil {
+		return "", e
+	}
+	doc, e := Parse([]byte(text))
+	if e != nil {
+		return "", e
+	}
+	doc.Delete(section, key)
+	return string(doc.Bytes()), nil
 }
 
 // UpdateFields 原子地应用多个结构化字段：任一字段非法就整体不写，返回原文。
