@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"time"
 
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/config"
@@ -277,7 +276,7 @@ func (a *App) DoImport() {
 }
 
 func (a *App) DoExport() {
-	d, ok := a.SelectedDistro()
+	d, ok := a.backupDistro()
 	if !ok || strings.TrimSpace(a.ExportPath) == "" {
 		a.BackupErr = a.t("backup.needExport")
 		return
@@ -294,7 +293,7 @@ func (a *App) DoExport() {
 }
 
 func (a *App) DoClone() {
-	d, ok := a.SelectedDistro()
+	d, ok := a.backupDistro()
 	if !ok || strings.TrimSpace(a.CloneName) == "" || strings.TrimSpace(a.CloneDir) == "" {
 		a.BackupErr = a.t("backup.needClone")
 		return
@@ -423,6 +422,7 @@ func (a *App) SaveSettings() {
 		return
 	}
 	a.Settings.PollSeconds = n
+	a.Settings.AutoCheckUpdates = a.autoUpdateEnabled()
 	if e := a.Settings.Validate(); e != nil {
 		a.SettingsErr = e.Error()
 		return
@@ -770,19 +770,6 @@ func (a *App) ApplyResources(res map[string]wsl.Resources, note string) bool {
 	a.ResourceNote = note
 	return true
 }
-
-func (a *App) resourceText(d wsl.Distro) string {
-	if d.State != wsl.Running {
-		return a.t("distro.resourcesUnavailable")
-	}
-	r, ok := a.Resources[d.Name]
-	if !ok {
-		return a.t("distro.resourcesUnavailable")
-	}
-	return a.t("distro.resources", strings.TrimSpace(fmt.Sprintf("%s | %s", r.Memory, r.Disk)))
-}
-
-var _ = time.Now
 
 func (a *App) taskContext() context.Context {
 	if a.Context != nil {

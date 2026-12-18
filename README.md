@@ -3,11 +3,11 @@
 基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面。
 界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。
 
-## 下载 v0.2.2
+## 下载 v0.2.3
 
-从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.2) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
+从 [GitHub Releases](https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3) 下载 Windows x64 或 ARM64 安装包，或解压便携版后运行 `lite-wsl.exe`。程序使用本机 WSL；ARM64 仅做交叉编译和包结构检查，未经实机验证。
 
-安装包默认安装到 `D:\YiXiMi`，也可在安装向导中选择其他目录。升级前请从托盘退出旧版。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.2 发行说明](docs/releases/v0.2.2.md)。
+安装包默认安装到 `D:\YiXiMi`，也可在安装向导中选择其他目录。v0.2.3 起可在设置中手动检查更新或由程序启动时检查 GitHub 稳定版，下载并校验安装包；下载与退出安装均需确认（旧版无此入口时请从托盘退出后手动升级）。便携版、安装目录均附带授权文本；校验值见发行页的 `SHA256SUMS.txt`。完整功能和验证边界见 [v0.2.3 发行说明](docs/releases/v0.2.3.md)。
 
 ## 功能
 
@@ -15,7 +15,9 @@
 - 终端、Explorer、IDE 启动；终端支持 `auto`、`wt`、`cmd` 与自定义命令模板。
 - 在线发行版列表与 `wsl --install -d <name> --no-launch`（官方目录）。
 - tar 导入、导出、克隆（导出临时 tar 后导入）；路径、重名、目录占用校验。
+- 导入 / 导出 / 克隆页内独立选择源发行版（不随侧栏切换改变）；导入明确从归档创建新发行版。
 - 任务状态、阶段、错误详情、互斥与取消（取消只停止客户端等待，不回滚 WSL 作业）。
+- 软件更新：默认启动时检查 GitHub 稳定发行版，也可在设置中手动检查；仅匹配当前版本更新的同架构 NSIS 安装包，下载后校验大小与 SHA-256；点击「退出并安装」才退出应用并交给 PowerShell 等待助手启动交互式安装向导（不结束进程）。检查失败、无对应架构或校验失败不会提供安装。
 - 运行中发行版的资源文字信息（内存、磁盘、负载），不会为监控启动已停止发行版。
 - `.wslconfig` 与发行版 `/etc/wsl.conf` 编辑：`.wslconfig` 同时提供图形化设置与直接编辑文件（悬浮编辑层）两种方式，共享同一份草稿；保留注释、未知键、BOM 与换行风格；保存前备份，写入带冲突检测与陈旧锁回收。
 - 自定义动作：名称、命令、`$DISTRO_NAME`/`$DISTRO_ID` 变量、终端运行、JSON 导入导出。

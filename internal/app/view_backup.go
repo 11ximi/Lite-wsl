@@ -1,17 +1,20 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/wsl"
+)
 
 func (a *App) viewBackup(c *ui.Context) {
 	d := design(c)
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		pageHeader(c, a.t("page.backup"), a.t("desc.backup"), func() {
-			tabs(c, "backup-tabs", &a.BackupTab, a.t("backup.importTab"), a.t("backup.exportTab"), a.t("backup.cloneTab"))
-		})
+		pageHeader(c, a.t("page.backup"), a.t("desc.backup"), nil)
+		a.viewBackupTabs(c)
 		panel(c).Gap(14).Children(func() {
 			switch a.BackupTab {
 			case 0:
 				sectionHeading(c, a.t("backup.importTitle"), a.t("backup.importHint"), "")
+				ui.Text(c, a.t("backup.importNew")).FontSize(metaSize).TextColor(d.Text3)
 				separator(c)
 				field(c, "import-name", a.t("backup.name"), a.t("backup.nameHint"), &a.ImportName)
 				a.pathField(c, "import-dir", "import-directory", a.t("backup.dir"), a.t("backup.dirHint"), &a.ImportDir, "new-directory")
@@ -34,9 +37,9 @@ func (a *App) viewBackup(c *ui.Context) {
 				case 0:
 					actionButton(c, a.t("backup.import"), "install", primary).OnClick(func() { a.DoImport(); a.invalidate() })
 				case 1:
-					actionButton(c, a.t("backup.export"), "backup", primary).OnClick(func() { a.DoExport(); a.invalidate() })
+					actionButton(c, a.t("backup.export"), "backup", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoExport(); a.invalidate() })
 				case 2:
-					actionButton(c, a.t("backup.clone"), "distros", primary).OnClick(func() { a.DoClone(); a.invalidate() })
+					actionButton(c, a.t("backup.clone"), "distros", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoClone(); a.invalidate() })
 				}
 			})
 		})
@@ -63,15 +66,91 @@ func (a *App) pathField(c *ui.Context, fieldKey, pickerKey, label, hint string, 
 	})
 }
 
+// backupDistro keeps an explicit source bound to its identity, even if the sidebar changes.
+func (a *App) backupDistro() (wsl.Distro, bool) {
+	if a.BackupTarget == "" {
+		return a.SelectedDistro()
+	}
+	for _, d := range a.Distros {
+		if identity(d) == a.BackupTarget {
+			return d, true
+		}
+	}
+	return wsl.Distro{}, false
+}
+
+func (a *App) backupTargetAvailable() bool {
+	_, ok := a.backupDistro()
+	return ok
+}
+
+func (a *App) viewBackupTabs(c *ui.Context) {
+	d := design(c)
+	labels := []string{a.t("backup.importTab"), a.t("backup.exportTab"), a.t("backup.cloneTab")}
+	seg := ui.SegmentedBase(c.Key("backup-tabs"), &a.BackupTab, len(labels))
+	seg.Track.Label(a.t("page.backup")).Height(38).Padding(3).Gap(4).Radius(controlRadius).
+		Background(d.WellBg).AlignSelf(ui.Start).Children(func() {
+		for i, label := range labels {
+			selected := a.BackupTab == i
+			item := seg.Segment(i).Label(label).Height(32).MinWidth(90).Padding(0, 16).
+				Radius(chipRadius).FontSize(bodySize).Center()
+			bg, fg := ui.Transparent, d.Text3
+			if selected {
+				bg, fg = d.Surface, d.Text
+			} else if item.Hovered() {
+				bg, fg = d.HoverSurface, d.Text
+			}
+			item.Background(hoverColor(item, "backup-tab-bg", bg, selected || item.Hovered())).TextColor(fg).
+				Children(func() { ui.Text(c, label).SingleLine().FontWeight(500) })
+		}
+	})
+	if seg.Track.Changed() {
+		a.BackupErr, a.BackupMsg = "", ""
+	}
+}
+
 func (a *App) viewBackupTarget(c *ui.Context) {
 	d := design(c)
-	ui.Row(c).FillWidth().Padding(9, 12).Gap(10).Radius(rowRadius).Background(d.WellBg).Border(1, d.Line1).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.t("backup.target")).FontSize(metaSize).TextColor(d.Text3).Shrink(0)
-		if x, ok := a.SelectedDistro(); ok {
-			ui.Text(c, x.Name).FontSize(bodySize).FontWeight(600).Grow(1).MinWidth(0).SingleLine().Tooltip(x.Name)
-			statusPill(c, x.State, a.stateLabel(string(x.State)))
-		} else {
-			ui.Text(c, a.t("backup.choose")).FontSize(bodySize).TextColor(d.Text3)
+	target, ok := a.backupDistro()
+	value := a.BackupTarget
+	if ok {
+		value = identity(target)
+	}
+	ui.Column(c).FillWidth().Gap(5).Children(func() {
+		ui.Text(c, a.t("backup.target")).FontSize(metaSize).FontWeight(500).TextColor(d.Text2)
+		sel := ui.SelectBase(c.Key("backup-target"), &value)
+		sel.Trigger.Label(a.t("backup.target")).FillWidth().Height(36).Padding(0, 12).Gap(10).
+			Radius(controlRadius).Background(d.FieldBg).Border(1, d.Line2).Disabled(len(a.Distros) == 0).
+			Children(func() {
+				label := a.t("backup.choose")
+				if ok {
+					label = target.Name
+				}
+				ui.Text(c, label).FontSize(bodySize).Grow(1).MinWidth(0).SingleLine().Tooltip(label)
+				if ok {
+					statusPill(c, target.State, a.stateLabel(string(target.State)))
+				}
+				ui.Icon(c, icons["chevron-down"]).FontSize(iconSm).TextColor(d.Text3)
+			})
+		sel.Popup(func(p ui.Element) {
+			p.Padding(4).Radius(controlRadius).Background(d.Surface).Border(1, d.Line2)
+			for _, distro := range a.Distros {
+				item := sel.Item(identity(distro)).Label(distro.Name).Height(34).Padding(0, 10).Gap(10).Radius(chipRadius)
+				if item.Highlighted() {
+					item.Background(d.AccentSoft).TextColor(d.Text)
+				}
+				item.Children(func() {
+					ui.Text(c, distro.Name).FontSize(bodySize).Grow(1).MinWidth(0).SingleLine().Tooltip(distro.Name)
+					statusPill(c, distro.State, a.stateLabel(string(distro.State)))
+				})
+			}
+		})
+		if sel.Trigger.Changed() {
+			a.BackupTarget = value
+			a.BackupErr, a.BackupMsg = "", ""
+		}
+		if len(a.Distros) == 0 {
+			ui.Text(c, a.t("backup.noDistros")).FontSize(metaSize).TextColor(d.Text3)
 		}
 	})
 }

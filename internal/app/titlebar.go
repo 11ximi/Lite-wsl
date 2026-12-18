@@ -46,7 +46,8 @@ func (a *App) viewSidebarToggleButton(c *ui.Context, width float32) {
 }
 
 // viewApplicationTitleBar 采用 Arc 风格无缝顶栏：
-// 遵循 Windows 习惯把真实应用图标与名称放在最左上角；侧栏展开时，折叠按钮对齐侧栏右缘（类似 Arc / Linear）。
+// 遵循 Windows 习惯把真实应用图标与名称放在最左上角；侧栏展开时，折叠按钮对齐侧栏右缘（类似 Arc / Linear）；
+// 宽度 ≥ 900 时居中展示 Ctrl+K 命令栏胶囊，窄窗回退为搜索图标按钮。
 func (a *App) viewApplicationTitleBar(c *ui.Context) {
 	d := design(c)
 	width, _ := c.Size()
@@ -72,11 +73,48 @@ func (a *App) viewApplicationTitleBar(c *ui.Context) {
 
 		ui.Box(c.Key("titlebar-drag")).Grow(1).FillHeight().Role(ui.RoleGroup).Label(a.t("titlebar.drag")).DragWindow()
 
-		iconButton(c.Key("titlebar-command"), a.t("cmd.trigger"), "search").Tooltip(a.t("cmd.trigger") + " (Ctrl+K)").OnClick(func() {
-			a.OpenCommandPalette()
-			a.invalidate()
-		})
+		if width >= 900 {
+			pillW := min(float32(280), max(float32(180), width*0.24))
+			btn := ui.ButtonBase(c.Key("titlebar-command")).Label(a.t("cmd.trigger")).
+				Tooltip(a.t("cmd.trigger")+" (Ctrl+K)").
+				Width(pillW).Height(26).Padding(0, 10).Gap(7).Radius(pillRadius).Shrink(0).
+				AlignItems(ui.Center)
+			bg, bd := d.FieldBg, d.Line2
+			if btn.Hovered() {
+				bg, bd = d.HoverSurface, d.Line3
+			}
+			if btn.Pressed() {
+				bg, bd = d.PressedSurface, d.Line3
+			}
+			instant := btn.Hovered() || btn.Pressed()
+			btn.Background(hoverColor(btn, "cmd-pill-bg", bg, instant)).
+				Border(1, hoverColor(btn, "cmd-pill-bd", bd, instant))
+			applyPressScale(c, btn)
+			btn.Children(func() {
+				ui.Icon(c, icons["search"]).FontSize(iconSm).TextColor(d.Text3).Shrink(0)
+				ui.Text(c, a.t("cmd.placeholder")).FontSize(metaSize).TextColor(d.Text3).SingleLine().Grow(1).MinWidth(0)
+				ui.Text(c, "Ctrl+K").Font(monoFont).FontSize(captionSize).TextColor(d.Text4).SingleLine().Shrink(0)
+			}).OnClick(func() {
+				a.OpenCommandPalette()
+				a.invalidate()
+			})
+			ui.Box(c.Key("titlebar-drag-right")).Grow(1).FillHeight().DragWindow()
+		} else {
+			iconButton(c.Key("titlebar-command"), a.t("cmd.trigger"), "search").Tooltip(a.t("cmd.trigger") + " (Ctrl+K)").OnClick(func() {
+				a.OpenCommandPalette()
+				a.invalidate()
+			})
+		}
 
+		if a.Update.Available {
+			iconButton(c.Key("titlebar-update"), a.t("update.available")+" "+a.Update.Version, "download").
+				Tooltip(a.t("update.available") + " " + a.Update.Version).OnClick(func() {
+				a.OpenSettings()
+				a.SettingsTab = 0
+				a.SettingsQuery = a.t("update.title")
+				a.invalidate()
+			})
+		}
 		iconButton(c.Key("titlebar-refresh"), a.t("common.refresh"), "refresh").OnClick(func() { a.Refresh() })
 		if width < workbenchBreakpoint || a.SidebarCollapsed {
 			iconButton(c.Key("titlebar-install"), a.t("header.install"), "plus").OnClick(func() { a.Page = "install" })

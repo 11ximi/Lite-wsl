@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -12,8 +13,17 @@ func (a *App) ensureSettingsBaseline() {
 	if !a.SettingsBaselineReady {
 		a.SettingsBaseline = a.Settings
 		a.SettingsBaselinePoll = a.SettingsPoll
+		a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
 		a.SettingsBaselineReady = true
 	}
+}
+
+func (a *App) autoUpdateEnabled() bool {
+	if a.Updates == nil {
+		return false
+	}
+	_, _, enabled := a.Updates.Interfaces()
+	return enabled
 }
 
 func (a *App) settingsDirty() bool {
@@ -22,7 +32,7 @@ func (a *App) settingsDirty() bool {
 		a.Settings.TerminalCommand != a.SettingsBaseline.TerminalCommand ||
 		a.Settings.IDEPath != a.SettingsBaseline.IDEPath ||
 		a.Lang != a.SettingsBaseline.Language ||
-		a.SettingsPoll != a.SettingsBaselinePoll
+		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic
 }
 
 // viewSettingsModal 使用双栏设置窗，保留工作台上下文。
@@ -271,6 +281,13 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 						})
 					}
 
+					if searching && a.settingsMatchesQuery(a.t("update.title"), a.t("update.description"), "update", "GitHub", "自动更新", "检查更新") {
+						matched++
+						a.viewUpdates(c)
+					}
+					if showGeneral && !searching && a.Updates != nil {
+						a.viewUpdates(c)
+					}
 					if searching && matched == 0 {
 						ui.Column(c).FillWidth().Padding(32, 16).Center().Gap(6).Children(func() {
 							ui.Icon(c, icons["search"]).FontSize(22).TextColor(d.Text4)
@@ -281,6 +298,54 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 			})
 
 			a.viewSettingsStickyBar(c, isModal)
+		})
+	})
+}
+
+func (a *App) viewUpdates(c *ui.Context) {
+	d := design(c)
+	current, arch, automatic := a.Updates.Interfaces()
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		settingGroupLabel(c, a.t("update.title"))
+		settingGroup(c).Children(func() {
+			settingRow(c, a.t("update.autoTitle"), a.t("update.description"), func() {
+				sw := ternSwitch(c, "updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
+					if err := a.Updates.SetAutomatic(enabled); err != nil {
+						a.SettingsErr = err.Error()
+					} else {
+						a.SettingsMsg = a.t("settings.saved")
+					}
+					a.invalidate()
+				})
+				_ = sw
+			})
+			insetSeparator(c)
+			settingRow(c, a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
+				actionButton(c, a.t("update.check"), "refresh", ghost).OnClick(func() { a.Updates.Check(); a.invalidate() })
+			})
+			if a.Update.Available {
+				insetSeparator(c)
+				desc := a.Update.Notes
+				if desc == "" {
+					desc = a.Update.Stage
+				}
+				settingRow(c, a.t("update.available")+" "+a.Update.Version, desc, func() {
+					if a.Update.Kind == "" {
+						actionButton(c, a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
+						actionButton(c, a.t("update.download"), "download", primary).OnClick(func() { a.Updates.Download(); a.invalidate() })
+					} else if a.Update.Kind == "ready" {
+						actionButton(c, a.t("update.install"), "check", primary).OnClick(func() { a.Updates.Install(); a.invalidate() })
+					} else if a.Update.Kind == "installFailed" {
+						actionButton(c, a.t("update.retry"), "refresh", ghost).OnClick(func() { a.Updates.Install(); a.invalidate() })
+					}
+				})
+				if a.Update.Kind == "downloading" || a.Update.Kind == "installFailed" {
+					ui.Text(c, a.Update.Stage).FontSize(metaSize).TextColor(d.Text3).Padding(0, 14)
+				}
+			}
+			if a.Update.Error != "" {
+				ui.Box(c).Padding(4, 10).Children(func() { notice(c, a.Update.Error, true) })
+			}
 		})
 	})
 }
@@ -491,6 +556,9 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 				a.Settings.TerminalCommand = a.SettingsBaseline.TerminalCommand
 				a.Settings.IDEPath = a.SettingsBaseline.IDEPath
 				a.SettingsPoll = a.SettingsBaselinePoll
+				if a.Updates != nil {
+					_ = a.Updates.SetAutomatic(a.SettingsBaselineAutomatic)
+				}
 				if a.SettingsBaseline.Language == "en" {
 					a.SetLanguage(1)
 				} else {
@@ -506,6 +574,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 				if a.SettingsErr == "" {
 					a.SettingsBaseline = a.Settings
 					a.SettingsBaselinePoll = a.SettingsPoll
+					a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
 				}
 				a.invalidate()
 			})

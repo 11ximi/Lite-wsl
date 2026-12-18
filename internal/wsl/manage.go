@@ -10,16 +10,10 @@ import (
 	"strings"
 )
 
-// FastfetchInfo 汇总从运行中发行版实时采集的 Fastfetch 展示字段（不会启动已停止发行版）。
-type FastfetchInfo struct {
-	User, Host, OS, OSID, Kernel, Uptime, Shell, CPU, LocalIP, Packages string
-	Live                                                                bool
-}
-
-// DetailInfo 汇总详情页可以“离线”读到的信息：注册表路径、VHD 文件、WSL 版本与可选的运行中 Fastfetch 信息。
+// DetailInfo 汇总详情页可以“离线”读到的信息：注册表路径、VHD 文件与 WSL 版本。
 // 不为了展示详情启动发行版。
 type DetailInfo struct {
-	ID, Path, VHDPath, WSLVersion, LinuxOS string
+	ID, Path, VHDPath, WSLVersion string
 
 	// VHDBytes 是 VHD 文件在磁盘上的字节数（stat 大小），不是虚拟容量。
 	VHDBytes int64
@@ -28,8 +22,6 @@ type DetailInfo struct {
 	// VHDCapacity 是 VHDX 元数据中的虚拟容量；动态扩展文件通常远大于文件字节数。
 	VHDCapacity      int64
 	VHDCapacityKnown bool
-
-	Fetch FastfetchInfo
 }
 
 // linuxUser 按 Linux 账号上限（32 字符）限制，并禁止以 - 开头，避免被当作选项。
@@ -114,73 +106,6 @@ func (c *Client) SystemInfo(ctx context.Context, d Distro) (string, error) {
 		return "", errors.New("发行版未运行；系统信息查询不会自动启动它")
 	}
 	return c.Exec(ctx, x, false, nil, "cat", "/etc/os-release")
-}
-
-// FetchFastfetch 只在发行版处于运行中时执行一次轻量探针，采集 Fastfetch 所需的系统摘要；停止态绝不启动。
-func (c *Client) FetchFastfetch(ctx context.Context, d Distro) (FastfetchInfo, error) {
-	ds, e := c.List(ctx)
-	if e != nil {
-		return FastfetchInfo{}, e
-	}
-	x, e := matchDistro(ds, d)
-	if e != nil {
-		return FastfetchInfo{}, e
-	}
-	if x.State != Running {
-		return FastfetchInfo{}, errors.New("发行版未运行；Fastfetch 采集不会自动启动它")
-	}
-	const probe = `printf 'USER=%s\nHOST=%s\nKERNEL=%s\nUPTIME=%s\nSHELL=%s\nCPU=%s\nIP=%s\n' ` +
-		`"$(whoami 2>/dev/null)" "$(hostname 2>/dev/null)" "$(uname -r 2>/dev/null)" ` +
-		`"$(uptime -p 2>/dev/null | sed 's/^up //' || awk '{m=int($1/60); h=int(m/60); m=m%60; if(h>0) printf "%dh %dm", h, m; else printf "%dm", m}' /proc/uptime 2>/dev/null)" ` +
-		`"$(basename "${SHELL:-sh}" 2>/dev/null)" ` +
-		`"$(awk -F: '/model name/{gsub(/^[ \t]+/,"",$2); print $2; exit}' /proc/cpuinfo 2>/dev/null)" ` +
-		`"$(hostname -I 2>/dev/null | awk '{print $1}')"; ` +
-		`if command -v pacman >/dev/null 2>&1; then printf 'PACKAGES=%s (pacman)\n' "$(pacman -Qq 2>/dev/null | wc -l | tr -d ' ')"; ` +
-		`elif command -v dpkg-query >/dev/null 2>&1; then printf 'PACKAGES=%s (dpkg)\n' "$(dpkg-query -f '.\n' -W 2>/dev/null | wc -l | tr -d ' ')"; ` +
-		`elif command -v rpm >/dev/null 2>&1; then printf 'PACKAGES=%s (rpm)\n' "$(rpm -qa 2>/dev/null | wc -l | tr -d ' ')"; ` +
-		`elif command -v apk >/dev/null 2>&1; then printf 'PACKAGES=%s (apk)\n' "$(apk info 2>/dev/null | wc -l | tr -d ' ')"; fi; ` +
-		`grep -E '^(PRETTY_NAME|ID)=' /etc/os-release 2>/dev/null || true`
-	out, e := c.Exec(ctx, x, false, nil, "sh", "-c", probe)
-	if e != nil {
-		return FastfetchInfo{}, e
-	}
-	return ParseFastfetch(out), nil
-}
-
-// ParseFastfetch 解析轻量探针的 KEY=VALUE 输出。
-func ParseFastfetch(out string) FastfetchInfo {
-	info := FastfetchInfo{Live: true}
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		v = strings.Trim(strings.TrimSpace(v), `"'`)
-		switch k {
-		case "USER":
-			info.User = v
-		case "HOST":
-			info.Host = v
-		case "KERNEL":
-			info.Kernel = v
-		case "UPTIME":
-			info.Uptime = v
-		case "SHELL":
-			info.Shell = v
-		case "CPU":
-			info.CPU = v
-		case "IP":
-			info.LocalIP = v
-		case "PACKAGES":
-			info.Packages = v
-		case "PRETTY_NAME":
-			info.OS = v
-		case "ID":
-			info.OSID = strings.ToLower(v)
-		}
-	}
-	return info
 }
 
 // Resolve 返回注册表中与 d 对应的当前条目：优先按 GUID，其次按名称，并在 GUID 不一致时拒绝。

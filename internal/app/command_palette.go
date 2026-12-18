@@ -22,14 +22,22 @@ func (a *App) OpenCommandPalette() {
 	a.CommandPaletteOpen = true
 	a.CommandQuery = ""
 	a.CommandIndex = 0
+	for i, item := range a.buildPaletteItems() {
+		if d, ok := a.SelectedDistro(); ok && item.id == "distro:"+identity(d) {
+			a.CommandIndex = i
+			break
+		}
+	}
 	a.FocusCommandPalette = true
 	a.SidebarHoverOpen = false
+	a.CommandPointerValid = false
 }
 
 func (a *App) CloseCommandPalette() {
 	a.CommandPaletteOpen = false
 	a.CommandQuery = ""
 	a.CommandIndex = 0
+	a.CommandPointerValid = false
 }
 
 func (a *App) buildPaletteItems() []paletteItem {
@@ -112,6 +120,17 @@ func (a *App) buildPaletteItems() []paletteItem {
 		)
 	}
 
+	if a.Update.Available {
+		all = append(all, paletteItem{
+			id: "act:update", group: gActions, label: a.t("update.available") + " " + a.Update.Version,
+			icon: "download",
+			run: func() {
+				a.OpenSettings()
+				a.SettingsTab = 0
+				a.SettingsQuery = a.t("update.title")
+			},
+		})
+	}
 	all = append(all,
 		paletteItem{
 			id:       "act:edit-wslconfig",
@@ -244,10 +263,13 @@ func (a *App) viewCommandPalette(c *ui.Context) {
 			chosen.run()
 			a.invalidate()
 		}
+		revealSelection := false
 		if p.OverlayShortcut(0, ui.KeyDown) && len(items) > 0 {
 			a.CommandIndex = (a.CommandIndex + 1) % len(items)
+			revealSelection = true
 		} else if p.OverlayShortcut(0, ui.KeyUp) && len(items) > 0 {
 			a.CommandIndex = (a.CommandIndex - 1 + len(items)) % len(items)
+			revealSelection = true
 		} else if p.OverlayShortcut(0, ui.KeyEnter) && len(items) > 0 {
 			runSelected()
 			return
@@ -313,6 +335,17 @@ func (a *App) viewCommandPalette(c *ui.Context) {
 							row := ui.ButtonBase(c.Key(item.id)).Label(item.label).
 								FillWidth().Height(34).Padding(0, 10).Gap(10).Radius(controlRadius).
 								Justify(ui.Start).AlignItems(ui.Center).AccessSelected(active)
+							if row.Hovered() {
+								px, py, over := row.PointerPosition()
+								if over && (!a.CommandPointerValid || px != a.CommandPointerX || py != a.CommandPointerY) {
+									a.CommandPointerX, a.CommandPointerY, a.CommandPointerValid = px, py, true
+									a.CommandIndex = idx
+									active = true
+								}
+							}
+							if active && revealSelection {
+								row.ScrollIntoView()
+							}
 							bg, fg := ui.Transparent, d.Text2
 							if active {
 								bg, fg = d.AccentSoft, d.Text

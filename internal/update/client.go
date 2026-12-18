@@ -1,0 +1,338 @@
+// Package update checks the project's stable GitHub releases and stages verified NSIS installers.
+package update
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	repository             = "11ximi/Lite-wsl"
+	latestURL              = "https://api.github.com/repos/" + repository + "/releases/latest"
+	MaxPackageBytes  int64 = 256 << 20
+	maxMetadataBytes int64 = 1 << 20
+)
+
+type Release struct {
+	Version, Tag, Notes, PageURL string
+	Name, URL, SHA256            string
+	Size                         int64
+}
+
+type Package struct {
+	Path, SHA256 string
+	Size         int64
+}
+
+type Client struct {
+	HTTP                    *http.Client
+	Current, Arch, CacheDir string
+}
+
+func New(current, arch, cacheDir string) *Client {
+	return &Client{Current: current, Arch: arch, CacheDir: cacheDir, HTTP: &http.Client{
+		Timeout: 30 * time.Minute,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("too many update redirects")
+			}
+			host := req.URL.Hostname()
+			if req.URL.Scheme != "https" || req.URL.User != nil || (host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
+				return errors.New("untrusted update redirect")
+			}
+			return nil
+		},
+	}}
+}
+
+// version accepts stable numeric release tags only; preview versions never become updates.
+func version(s string) ([3]uint64, error) {
+	var v [3]uint64
+	s = strings.TrimPrefix(s, "v")
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return v, fmt.Errorf("invalid stable version %q", s)
+	}
+	for i, p := range parts {
+		if p == "" || (len(p) > 1 && p[0] == '0') {
+			return v, fmt.Errorf("invalid stable version %q", s)
+		}
+		for _, ch := range p {
+			if ch < '0' || ch > '9' {
+				return v, fmt.Errorf("invalid stable version %q", s)
+			}
+		}
+		n, err := strconv.ParseUint(p, 10, 32)
+		if err != nil {
+			return v, err
+		}
+		v[i] = n
+	}
+	return v, nil
+}
+
+func newer(candidate, current string) (bool, error) {
+	a, err := version(candidate)
+	if err != nil {
+		return false, err
+	}
+	b, err := version(current)
+	if err != nil {
+		return false, err
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i], nil
+		}
+	}
+	return false, nil
+}
+
+func (c *Client) get(ctx context.Context, address string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Lite-WSL/"+c.Current)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	if address != latestURL {
+		req.Header.Set("Accept", "application/octet-stream")
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("update request: %s", resp.Status)
+	}
+	return resp, nil
+}
+
+func (c *Client) read(ctx context.Context, address string, limit int64) ([]byte, error) {
+	resp, err := c.get(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		err = errors.New("update metadata exceeds size limit")
+	}
+	return b, err
+}
+
+type asset struct {
+	Name   string `json:"name"`
+	URL    string `json:"browser_download_url"`
+	Digest string `json:"digest"`
+	Size   int64  `json:"size"`
+}
+
+type metadata struct {
+	Tag        string  `json:"tag_name"`
+	Body       string  `json:"body"`
+	Draft      bool    `json:"draft"`
+	Prerelease bool    `json:"prerelease"`
+	Assets     []asset `json:"assets"`
+}
+
+func validAssetURL(address, tag, name string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == "https" && u.Host == "github.com" && u.User == nil && u.RawQuery == "" && u.Fragment == "" &&
+		u.EscapedPath() == "/"+repository+"/releases/download/"+url.PathEscape(tag)+"/"+url.PathEscape(name)
+}
+
+func digest(s string) (string, error) {
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != sha256.Size {
+		return "", errors.New("missing or invalid SHA-256 checksum")
+	}
+	return strings.ToLower(s), nil
+}
+
+func checksum(b []byte, name string) (string, error) {
+	found := ""
+	for _, line := range strings.Split(string(b), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || strings.TrimPrefix(fields[1], "*") != name {
+			continue
+		}
+		if found != "" {
+			return "", errors.New("duplicate installer checksum")
+		}
+		var err error
+		found, err = digest(fields[0])
+		if err != nil {
+			return "", err
+		}
+	}
+	return digest(found)
+}
+
+// Check returns nil for an equal/older release. Only the running architecture's installer is accepted.
+func (c *Client) Check(ctx context.Context) (*Release, error) {
+	b, err := c.read(ctx, latestURL, maxMetadataBytes)
+	if err != nil {
+		return nil, err
+	}
+	var m metadata
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m.Draft || m.Prerelease {
+		return nil, nil
+	}
+	isNew, err := newer(m.Tag, c.Current)
+	if err != nil || !isNew {
+		return nil, err
+	}
+	v := strings.TrimPrefix(m.Tag, "v")
+	name := "LiteWSL-Setup-" + v
+	switch c.Arch {
+	case "amd64":
+	case "arm64":
+		name += "-arm64"
+	default:
+		return nil, fmt.Errorf("unsupported update architecture %q", c.Arch)
+	}
+	name += ".exe"
+	var installer, sums *asset
+	for i := range m.Assets {
+		a := &m.Assets[i]
+		if a.Name == name {
+			if installer != nil {
+				return nil, errors.New("duplicate update installer")
+			}
+			installer = a
+		}
+		if a.Name == "SHA256SUMS.txt" {
+			if sums != nil {
+				return nil, errors.New("duplicate checksum asset")
+			}
+			sums = a
+		}
+	}
+	if installer == nil {
+		return nil, fmt.Errorf("release %s has no installer for %s", m.Tag, c.Arch)
+	}
+	if installer.Size <= 0 || installer.Size > MaxPackageBytes || !validAssetURL(installer.URL, m.Tag, name) {
+		return nil, errors.New("invalid installer URL or size")
+	}
+	var hash string
+	if installer.Digest != "" {
+		if !strings.HasPrefix(installer.Digest, "sha256:") {
+			return nil, errors.New("unsupported installer digest")
+		}
+		hash, err = digest(strings.TrimPrefix(installer.Digest, "sha256:"))
+	} else {
+		if sums == nil || !validAssetURL(sums.URL, m.Tag, sums.Name) {
+			return nil, errors.New("release has no trusted SHA256SUMS.txt")
+		}
+		var data []byte
+		data, err = c.read(ctx, sums.URL, 64<<10)
+		if err == nil {
+			hash, err = checksum(data, name)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Release{Tag: m.Tag, Version: v, Notes: m.Body, PageURL: "https://github.com/" + repository + "/releases/tag/" + url.PathEscape(m.Tag), Name: name, URL: installer.URL, SHA256: hash, Size: installer.Size}, nil
+}
+
+// Download removes only its own staging directory on failure, never the installed app.
+func (c *Client) Download(ctx context.Context, r Release) (pkg Package, err error) {
+	if r.Size <= 0 || r.Size > MaxPackageBytes || !validAssetURL(r.URL, r.Tag, r.Name) {
+		return pkg, errors.New("invalid update package")
+	}
+	if _, err := digest(r.SHA256); err != nil {
+		return pkg, err
+	}
+	if filepath.Base(r.Name) != r.Name || !strings.HasSuffix(r.Name, ".exe") {
+		return pkg, errors.New("invalid installer name")
+	}
+	if err := os.MkdirAll(c.CacheDir, 0700); err != nil {
+		return pkg, err
+	}
+	dir, err := os.MkdirTemp(c.CacheDir, "update-")
+	if err != nil {
+		return pkg, err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+	resp, err := c.get(ctx, r.URL)
+	if err != nil {
+		return pkg, err
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength >= 0 && resp.ContentLength != r.Size {
+		return pkg, errors.New("installer Content-Length differs from release size")
+	}
+	path := filepath.Join(dir, r.Name)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return pkg, err
+	}
+	h := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, r.Size+1))
+	if copyErr == nil {
+		copyErr = f.Sync()
+	}
+	closeErr := f.Close()
+	if copyErr != nil {
+		return pkg, copyErr
+	}
+	if closeErr != nil {
+		return pkg, closeErr
+	}
+	if n != r.Size {
+		return pkg, fmt.Errorf("installer size mismatch: got %d, expected %d", n, r.Size)
+	}
+	if hex.EncodeToString(h.Sum(nil)) != r.SHA256 {
+		return pkg, errors.New("installer SHA-256 mismatch")
+	}
+	return Package{Path: path, SHA256: r.SHA256, Size: r.Size}, nil
+}
+
+// Verify rechecks a staged installer immediately before handing it to the OS.
+func (p Package) Verify() error {
+	if _, err := digest(p.SHA256); err != nil {
+		return err
+	}
+	info, err := os.Lstat(p.Path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != p.Size || p.Size <= 0 || p.Size > MaxPackageBytes {
+		return errors.New("invalid staged installer")
+	}
+	f, err := os.Open(p.Path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, io.LimitReader(f, p.Size+1)); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != p.SHA256 {
+		return errors.New("staged installer SHA-256 mismatch")
+	}
+	return nil
+}

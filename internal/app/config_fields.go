@@ -37,12 +37,6 @@ var wslTextFields = []wslTextFieldSpec{
 	{"kernelCommandLine", "wsl2", "kernelCommandLine"},
 }
 
-// clearConfigDrafts 丢弃所有未提交的结构化字段草稿。
-func (a *App) clearConfigDrafts() {
-	a.ConfigDrafts = map[string]string{}
-	a.ConfigFocus = map[string]bool{}
-}
-
 // clearWSLConfigDrafts 仅清理 .wslconfig 相关的文本草稿，不影响发行版 wsl.conf 草稿。
 func (a *App) clearWSLConfigDrafts() {
 	for _, spec := range wslTextFields {
@@ -172,7 +166,6 @@ func (a *App) configField(c *ui.Context, key, label, hint, section, name string,
 }
 
 var networkingModes = []string{"nat", "mirrored", "bridged", "virtioproxy", "consomme", "none"}
-var autoMemoryReclaimModes = []string{"", "disabled", "gradual", "dropcache"}
 
 func (a *App) configDropdownRow(c *ui.Context, key, label, hint, section, name, currentLabel string, options []struct{ value, label string }) {
 	d := design(c)

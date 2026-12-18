@@ -71,7 +71,7 @@ func TestExportWorkbenchStates(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, scene := range []string{"confirm", "settings", "settings-appearance", "settings-tools", "settings-bottom", "management", "empty", "loading", "error", "task-running", "task-failed", "system-info", "install", "backup"} {
+	for _, scene := range []string{"confirm", "settings", "settings-appearance", "settings-tools", "settings-bottom", "management", "empty", "loading", "error", "task-running", "task-failed", "install", "backup"} {
 		for _, width := range []int{800, 1220} {
 			t.Run(fmt.Sprintf("%s-%d", scene, width), func(t *testing.T) {
 				a := previewApp(t)
@@ -120,8 +120,6 @@ func TestExportWorkbenchStates(t *testing.T) {
 					})
 					waitTask(t, a, tasks.Failed)
 					a.Page = "activity"
-				case "system-info":
-					a.SystemInfoOpen = true
 				}
 				height := 800
 				if width == 800 {

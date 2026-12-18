@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v0.9.2`（`go.mod` 固定）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+## v0.2.3 发布打包
+
+- 版本号同步到 `0.2.3`：`mygo.json`、`internal/app/updater.go`、`internal/i18n/visual.go`、`installer/lite-wsl.nsi`、`scripts/build-installer-nsis.sh`、`README.md`、`CHANGELOG.md` 与 `docs/releases/v0.2.3.md`。
+- `gofmt -l .`、`go vet ./...`、`go test ./...`、相关包 `go test -race ...` 全部通过；Windows amd64 与 ARM64 均以 `CGO_ENABLED=0`、`-tags 'mygo_nowebview mygo_noinspector mygo_nodownload'`、`-ldflags '-H=windowsgui -s -w'`、`-trimpath` 交叉编译通过（`file` 确认 PE32+ GUI，x86-64 / ARM64）。
+- 使用本机 NSIS 3.13 为两个架构生成安装包，生成 Windows x64/ARM64 便携 ZIP 与源码 ZIP；本地安装包未覆盖运行中的 `D:\YiXiMi\lite-wsl.exe`，未执行静默安装，也未在真实 Windows 上点击安装向导。
+- 发布资产命名与 `internal/update` 选择规则一致：`LiteWSL-Setup-0.2.3.exe`、`LiteWSL-Setup-0.2.3-arm64.exe`、两个便携 ZIP、源码 ZIP 与 `SHA256SUMS.txt`；哈希在打包完成后写入清单。
+
 ## 自动化命令与结果
 
 | 命令 | 结果 |
@@ -11,6 +18,14 @@
 | `go test ./...` | 全部通过（actions/app/config/i18n/settings/tasks/wsl） |
 | `go test -race ./internal/wsl ./internal/app ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` | 全部通过 |
 | `./scripts/build-windows.sh` | 生成 `dist/candidate/lite-wsl.exe`，`file` 报告 `PE32+ executable ... (GUI), x86-64` |
+
+### 搜索高亮、导入导出与自动更新补充
+
+- `go test ./...`、`go vet ./...`、`gofmt -l .`：本次修改后执行通过（下文命令/结果为本次补充，不替代真实 Windows 验证）。
+- `go test -race ./internal/update ./internal/app ./internal/settings -run 'TestStableRelease|TestRejectsPreviews|TestRedirect|TestInvalidPackage|TestInstall|TestAutoUpdater|TestBackupChoose|TestUpdateSettings|TestCommandPalette|TestDefaults|TestAutoCheck' -count=1`：通过。
+- `LITE_WSL_PREVIEW_DIR="$PWD/dist/review-previews" go test ./internal/app -run 'TestUpdateAndBackupPreviews' -count=1`：导出并目检 `backup-export-{light,dark}.png`、`settings-update-{light,dark}.png`；标签、下拉目标与更新卡片在浅深主题下可读。
+- 自动更新本地模拟覆盖：稳定标签与语义版本比较、架构对应安装包、发行摘要缺失时 `SHA256SUMS.txt`、尺寸/哈希不符拒绝并清理暂存目录、重定向主机白名单、路径穿越拒绝、安装前二次哈希复核、PowerShell 脚本不结束进程、UI 开关保存与入口。未执行：真实 GitHub API（本次请求返回 403）、真实下载、Windows PowerShell 交接与 NSIS 升级安装；自动更新采用公开 Release 摘要/校验和，不是独立密钥签名。
+- 已知边界：自动更新只在 Windows 正式运行接线，`--demo` 不访问网络；Linux 测试通过只能证明逻辑与 headless 界面。
 
 ## 覆盖的关键行为
 

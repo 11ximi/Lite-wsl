@@ -48,6 +48,16 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 				if !ok || drag.Bounds.X+drag.Bounds.W > nativeLeft || drag.Bounds.Y < 0 || drag.Bounds.Y+drag.Bounds.H > applicationTitleBarHeight {
 					t.Fatalf("拖动区越界或侵占原生按钮区: %+v", drag.Bounds)
 				}
+				cmd, ok := tt.Access(a.t("cmd.trigger"))
+				if !ok || cmd.Bounds.Y < 0 || cmd.Bounds.Y+cmd.Bounds.H > applicationTitleBarHeight || cmd.Bounds.X+cmd.Bounds.W > nativeLeft {
+					t.Fatalf("命令栏入口位置异常：%v %+v", ok, cmd.Bounds)
+				}
+				if width >= 900 && cmd.Bounds.W < 180 {
+					t.Fatalf("宽窗应显示居中命令栏胶囊，实际宽度=%.1f", cmd.Bounds.W)
+				}
+				if width < 900 && cmd.Bounds.W >= 100 {
+					t.Fatalf("窄窗应回退为紧凑搜索图标按钮，实际宽度=%.1f", cmd.Bounds.W)
+				}
 				// 全局入口集成在标题栏内，同时避开原生窗口三键；宽窗且侧栏展开时不重复展示侧栏已有入口。
 				keys := []string{"common.refresh", "nav.settings"}
 				if float32(width) < workbenchBreakpoint {

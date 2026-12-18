@@ -43,8 +43,6 @@ func (a *App) View(c *ui.Context) {
 	dismissedSidebarThisFrame := false
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
-		case a.MoreDistro != "":
-			a.MoreDistro = ""
 		case a.Confirm != nil:
 			a.Confirm = nil
 		case a.ManageModalOp != "":

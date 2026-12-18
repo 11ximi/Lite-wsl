@@ -118,3 +118,12 @@ func (r Result) Describe() string {
 	}
 	return ""
 }
+
+// OpenURL hands a validated HTTPS address to the Windows desktop URL handler.
+func OpenURL(ctx context.Context, runner Runner, address string) error {
+	if !strings.HasPrefix(address, "https://") || strings.ContainsAny(address, "\"\r\n") {
+		return fmt.Errorf("invalid URL")
+	}
+	_, err := runner.Run(ctx, Request{Program: "rundll32.exe", Args: []string{"url.dll,FileProtocolHandler", address}, Detached: true})
+	return err
+}

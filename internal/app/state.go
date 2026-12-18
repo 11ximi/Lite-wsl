@@ -8,6 +8,7 @@ import (
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
+	"lite-wsl/internal/update"
 	"lite-wsl/internal/wsl"
 )
 
@@ -19,7 +20,30 @@ type Confirm struct {
 	Text, Original, Identity string
 }
 
+type UpdateInfo struct {
+	Available bool
+	Version   string
+	Notes     string
+	PageURL   string
+	Stage     string
+	Kind      string
+	Release   *update.Release
+	Package   update.Package
+	Error     string
+}
+
+type UpdateBridge interface {
+	Interfaces() (current, arch string, automatic bool)
+	SetAutomatic(bool) error
+	Check()
+	Download()
+	Install()
+	OpenPage(string)
+}
+
 type App struct {
+	Updates      UpdateBridge
+	Update       UpdateInfo
 	ConfAdvanced bool
 
 	Context context.Context
@@ -56,11 +80,13 @@ type App struct {
 	SettingsOpen, SidebarCollapsed              bool
 	SidebarHoverOpen, SidebarHoverDismissed     bool
 	CommandPaletteOpen, FocusCommandPalette     bool
+	CommandPointerX, CommandPointerY            float32
+	CommandPointerValid                         bool
 	CommandQuery                                string
 	CommandIndex                                int
 	WSLConfigEditorOpen, WSLConfigCaretTop      bool
 	FocusWSLConfigEditor                        bool
-	FocusDistroSearch, SystemInfoOpen           bool
+	FocusDistroSearch                           bool
 	SettingsQuery                               string
 	SidebarRunningFolded, SidebarStoppedFolded  bool
 	DistroList                                  ui.ListState
@@ -68,7 +94,6 @@ type App struct {
 	Loading                                     bool
 	ResourceLabels                              map[string][3]string
 	ResourceHistory                             map[string]*distroResourceHistory
-	MoreDistro                                  string
 
 	Distros                []wsl.Distro
 	Query, Selected        string
@@ -83,6 +108,7 @@ type App struct {
 	ImportName, ImportDir, ImportArchive string
 	ExportPath, CloneName, CloneDir      string
 	BackupMsg, BackupErr                 string
+	BackupTarget                         string
 
 	WSLConfig                    *config.Document
 	WSLConfigText, WSLConfigPath string
@@ -109,7 +135,8 @@ type App struct {
 	ActionDraft                            actions.Action
 	SettingsPoll, SettingsMsg, SettingsErr string
 	// 仅用于设置页未保存状态栏对比，不改变持久化语义。
-	SettingsBaselineReady bool
-	SettingsBaseline      settings.Settings
-	SettingsBaselinePoll  string
+	SettingsBaselineReady     bool
+	SettingsBaseline          settings.Settings
+	SettingsBaselinePoll      string
+	SettingsBaselineAutomatic bool
 }

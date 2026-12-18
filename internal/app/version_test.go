@@ -20,6 +20,9 @@ func TestDisplayedVersionMatchesManifest(t *testing.T) {
 	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Version == "" {
 		t.Fatalf("mygo.json version: %v", err)
 	}
+	if Version != manifest.Version {
+		t.Fatalf("update client version %q != manifest %q", Version, manifest.Version)
+	}
 	for _, lang := range []string{"zh", "en"} {
 		if tag := i18n.T(lang, "settings.versionTag"); !strings.Contains(tag, manifest.Version) {
 			t.Fatalf("%s version tag %q does not carry %s", lang, tag, manifest.Version)

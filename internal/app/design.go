@@ -520,30 +520,6 @@ func iconButton(c *ui.Context, label, icon string) ui.Element {
 	return e
 }
 
-// surfaceIconButton 28×28 柔和表面图标按钮，与 28px 常规控件齐平。
-func surfaceIconButton(c *ui.Context, label, icon string) ui.Element {
-	d := design(c)
-	e := ui.ButtonBase(c).Label(label).Tooltip(label).Size(controlHeight, controlHeight).Center().Radius(controlRadius)
-	bg, fg, border := d.Line1, d.Text2, d.Line2
-	if !d.Dark {
-		bg = d.Surface
-	}
-	hovered, pressed := e.Hovered(), e.Pressed()
-	if hovered {
-		bg, fg, border = d.HoverSurface, d.Text, d.Line3
-	}
-	if pressed {
-		bg, fg, border = d.PressedSurface, d.Text, d.Line3
-	}
-	instant := hovered || pressed
-	e.Background(hoverColor(e, "sib-bg", bg, instant)).
-		TextColor(hoverColor(e, "sib-fg", fg, instant)).
-		Border(1, hoverColor(e, "sib-bd", border, instant))
-	applyPressScale(c, e)
-	e.Children(func() { ui.Icon(c, icons[icon]).FontSize(iconMd) })
-	return e
-}
-
 func dangerIconButton(c *ui.Context, label, icon string) ui.Element {
 	d := design(c)
 	e := ui.ButtonBase(c).Label(label).Tooltip(label).Size(controlHeight, controlHeight).Center().Radius(controlRadius)
@@ -747,41 +723,6 @@ func tabsChanged(c *ui.Context, key string, index *int, changed func(int), label
 				if changed != nil {
 					changed(i)
 				}
-			})
-		}
-	})
-}
-
-// segmentedTabsFull 宽撑满 28px 等分分段栏，用于详情检查器顶部的概览 / 配置 / 管理切换。
-func segmentedTabsFull(c *ui.Context, key string, index *int, labels ...string) {
-	d := design(c)
-	ui.Row(c.Key(key)).FillWidth().Height(controlHeight).Gap(2).Padding(2).Radius(controlRadius).
-		Background(d.TrackBg).Border(1, d.Line2).Children(func() {
-		for i, label := range labels {
-			selected := *index == i
-			e := ui.ButtonBase(c.Key(i)).Label(label).Grow(1).MinWidth(0).Height(controlHeight-6).Justify(ui.Center).
-				Padding(0, 8).Radius(4).FontSize(metaSize).AccessSelected(selected)
-			bg, fg := ui.Transparent, d.Text3
-			if selected {
-				bg = d.Surface
-				if d.Dark {
-					bg = d.Inset
-				}
-				fg = d.Text
-			} else if e.Hovered() {
-				bg, fg = d.HoverSurface, d.Text
-			}
-			e.Background(hoverColor(e, "stab-bg", bg, selected || e.Hovered())).
-				TextColor(hoverColor(e, "stab-fg", fg, selected || e.Hovered()))
-			e.Children(func() {
-				t := ui.Text(c, label).SingleLine()
-				if selected {
-					t.FontWeight(600)
-				} else {
-					t.FontWeight(500)
-				}
-			}).OnClick(func() {
-				*index = i
 			})
 		}
 	})
