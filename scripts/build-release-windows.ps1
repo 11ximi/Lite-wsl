@@ -49,14 +49,15 @@ New-Item -ItemType Directory -Path $out | Out-Null
 $goTags = "mygo_nowebview mygo_noinspector mygo_nodownload"
 $ldflags = "-H=windowsgui -s -w"
 $targets = @(
-    @{ Arch = "amd64"; Suffix = "" },
-    @{ Arch = "arm64"; Suffix = "-arm64" }
+    @{ Arch = "amd64"; Label = "x64"; Suffix = "" },
+    @{ Arch = "arm64"; Label = "arm64"; Suffix = "-arm64" }
 )
 $assets = New-Object System.Collections.Generic.List[string]
 $nsiSource = Get-Content "installer/lite-wsl.nsi" -Raw
 
 foreach ($target in $targets) {
     $arch = $target.Arch
+    $label = $target.Label
     $suffix = $target.Suffix
     $buildDir = Join-Path $out "build-$arch"
     New-Item -ItemType Directory -Path $buildDir | Out-Null
@@ -71,13 +72,13 @@ foreach ($target in $targets) {
     }
 
     # 便携包：包含程序、授权文本、图标、README 与对应发行说明。
-    $pkgRoot = Join-Path $out "LiteWSL-$Version-windows-$arch"
+    $pkgRoot = Join-Path $out "LiteWSL-$Version-windows-$label"
     $pkgDocs = Join-Path $pkgRoot "docs/releases"
     New-Item -ItemType Directory -Path $pkgDocs -Force | Out-Null
     Copy-Item -Path $exe -Destination (Join-Path $pkgRoot "lite-wsl.exe")
     Copy-Item -Path @("assets/lite-wsl.ico", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "README.md") -Destination $pkgRoot
     Copy-Item -Path $notes -Destination (Join-Path $pkgDocs "$tag.md")
-    $zip = Join-Path $out "LiteWSL-$Version-windows-$arch.zip"
+    $zip = Join-Path $out "LiteWSL-$Version-windows-$label.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory($pkgRoot, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
     $assets.Add($zip)
@@ -126,7 +127,7 @@ $sums = foreach ($file in $assets) {
 [IO.File]::WriteAllText((Join-Path $out "SHA256SUMS.txt"), (($sums -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 
 foreach ($target in $targets) {
-    foreach ($name in @("build-$($target.Arch)", "stage-$($target.Arch)", "LiteWSL-$Version-windows-$($target.Arch)")) {
+    foreach ($name in @("build-$($target.Arch)", "stage-$($target.Arch)", "LiteWSL-$Version-windows-$($target.Label)")) {
         $path = Join-Path $out $name
         if (Test-Path $path) { Remove-Item $path -Recurse -Force }
     }

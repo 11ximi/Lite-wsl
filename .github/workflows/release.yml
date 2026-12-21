@@ -144,12 +144,28 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = $env:TAG
           $repo = $env:GITHUB_REPOSITORY
+          $version = $tag.TrimStart("v")
+          $required = @(
+            "LiteWSL-Setup-$version.exe",
+            "LiteWSL-Setup-$version-arm64.exe",
+            "LiteWSL-$version-windows-x64.zip",
+            "LiteWSL-$version-windows-arm64.zip",
+            "LiteWSL-$version-source.zip",
+            "SHA256SUMS.txt"
+          )
           $files = Get-ChildItem dist/release -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object { $_.FullName }
           $sums = (Resolve-Path "dist/release/SHA256SUMS.txt").Path
           $notes = "docs/releases/$tag.md"
           & gh release view $tag --repo $repo *> $null
           $exists = ($LASTEXITCODE -eq 0)
           if ($exists) {
+            $existing = & gh release view $tag --repo $repo --json assets --jq '.assets[].name'
+            foreach ($name in $existing) {
+              if ($required -notcontains $name) {
+                & gh release delete-asset $tag $name -y --repo $repo
+                if ($LASTEXITCODE -ne 0) { throw "failed to delete stale asset $name" }
+              }
+            }
             & gh release upload $tag $files --clobber --repo $repo
             if ($LASTEXITCODE -ne 0) { throw "failed to upload release assets" }
             & gh release upload $tag $sums --clobber --repo $repo

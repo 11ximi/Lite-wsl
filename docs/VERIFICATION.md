@@ -258,3 +258,10 @@
 - 验证命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/wsl ./internal/app -count=1`、`GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .` 均通过。
 - 通过 `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run TestResourceInsightsPreviews -count=1` 导出并目检 `resource-cpu-light.png` / `resource-cpu-dark.png`：核心方块随占用率呈现中性/黄/红及填充高度变化。
 - 仍未验证：真实 Windows 上 WSL2 采样后的实际颜色分布（仅在当前 WSL2 Linux 环境只读核对过 `/proc/stat` 字段语义与 headless 预览）。
+
+### GitHub Actions 自动发布与 v0.3.1 安装包补齐
+
+- `main` 推送时读取 `mygo.json` 的版本号：若远端还没有对应 `vX.Y.Z` tag，则自动创建 tag，在 `windows-latest` 上安装 NSIS 并构建 x64/ARM64 exe、两个 NSIS 安装包、两个便携 ZIP、源码 ZIP 与完整 `SHA256SUMS.txt`，上传并覆盖 Release 资产；tag 已存在则仅执行测试，不重复发布。
+- tag 推送与手动 `workflow_dispatch` 也可重跑发布；发布前在 `ubuntu-latest` 执行 `go vet ./...` 与 `go test ./... -count=1`，并在 Windows 包发布后校验六个必需资产。
+- 修复首轮发布遗漏安装包导致更新器报 `missing or invalid SHA-256 checksum` 的问题：`v0.3.1` Release 已包含 `LiteWSL-Setup-0.3.1.exe`、`LiteWSL-Setup-0.3.1-arm64.exe` 与对应校验值；对线上 `v0.3.1` 用 `0.3.0/amd64` 客户端执行真实检查已能解析到安装包名与 SHA-256。
+- 仍未验证：Windows 真机执行静默安装/自动更新重启交接与 ARM64 实机运行。
