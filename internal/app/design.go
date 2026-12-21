@@ -388,16 +388,16 @@ func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	base := sidebarSurface(d)
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(base.R, base.G, base.B, 0.42)
+			return ui.RGBA(base.R, base.G, base.B, 0.30)
 		}
-		return ui.RGBA(base.R, base.G, base.B, 0.62)
+		return ui.RGBA(base.R, base.G, base.B, 0.45)
 	}
 	return base
 }
 
-// workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时在主题工作区色中混入少量强调色
-// 并保留清晰可见的透明玻璃（Dark 0.74 / Light 0.84）。它只叠在系统材质上、下面没有应用信息，
-// 只要不是完全透明穿底即可；无材质环境或特殊 Opaque 主题使用不透明 WorkspaceBg。
+// workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时在主题工作区色中混入少量强调色，
+// 以 0.68/0.80 的半透明玻璃叠在壳层强调色玻璃上（合成后约 0.78/0.89 不透明，既明显透出材质，
+// 又不至于让页面文字与下层信息叠在一起）。无材质环境或特殊 Opaque 主题使用不透明 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.WorkspaceBg
@@ -409,9 +409,9 @@ func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 		}
 		base := mix(d.WorkspaceBg, d.Accent, amount)
 		if d.Dark {
-			return ui.RGBA(base.R, base.G, base.B, 0.74)
+			return ui.RGBA(base.R, base.G, base.B, 0.68)
 		}
-		return ui.RGBA(base.R, base.G, base.B, 0.84)
+		return ui.RGBA(base.R, base.G, base.B, 0.80)
 	}
 	return d.WorkspaceBg
 }

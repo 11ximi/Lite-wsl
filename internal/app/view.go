@@ -122,11 +122,11 @@ func (a *App) View(c *ui.Context) {
 			// 打开设置页时把工作区玻璃调高透度（更实但仍半透明），避免设置项直接穿透、与下层信息混杂。
 			workspaceBg = settingsGlassBg(d)
 		}
-		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Background(ui.Transparent).Children(func() {
+		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Background(shellChrome(c, d)).Children(func() {
 			if showDockedSidebar {
-				ui.Column(c).Width(sidebarWidth).Shrink(0).FillHeight().Background(shellChrome(c, d)).Children(func() {
-					a.viewDistroDirectory(c, false)
-				})
+				// 侧栏与主区域之间的空隙由整行壳层底色（强调色玻璃）填充，不能再留出完全透明、
+				// 直接露出材质的“缝”。
+				a.viewDistroDirectory(c, false)
 			}
 			// Arc 风格右侧圆角内容卡片：切换发行版与页面时仅更新卡片内部，外层壳层保持静止。
 			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 6, cardInsetLeft).Children(func() {

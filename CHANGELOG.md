@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.11
+
+- 修复标题栏下方、侧栏与工作区卡片之间的亮色“缝”：主区域整行恢复 `shellChrome` 强调色玻璃底色，padding 空隙不再直接露出未上色的原生材质。
+- 调校透明玻璃视感：`shellChrome` 调整为 Dark 0.30 / Light 0.45，工作区卡片混入少量强调色并调整为 0.68 / 0.80（叠在壳层上合成约 0.78 / 0.89），在保持文字可读的同时让透明模糊更明显；设置页/模态等叠层场景保持更高不透明度。
+- 新增 `TestNoRawTransparentSeamsAroundWorkspace` 回归测试，断言标题栏下方、侧栏旁与底部间隙为强调色半透明玻璃而非 alpha=0；同步更新 `AGENTS.md` 与 `docs/VERIFICATION.md`。
+- 尚未在真实 Windows 11 窗口上复验最终观感：深色且均匀的背景上 Acrylic 视觉差异本就较弱，建议在亮色或内容丰富的窗口前观察；详见 [v0.3.11 发行说明](docs/releases/v0.3.11.md)。
+
 ## v0.3.10
 
 - 修复 Windows 11 Acrylic 透明玻璃完全不可见：根因是只把内容列设透明，而 MyGo 隐式窗口根元素 `c.Root()` 仍绘制不透明主题底色；现已在材质可用且非 Opaque 特殊主题时把 `c.Root()` 设为透明。

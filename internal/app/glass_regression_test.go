@@ -68,6 +68,27 @@ func TestAllPagesKeepGlassWithVibrancy(t *testing.T) {
 	}
 }
 
+// 标题栏、侧栏与工作区之间的间隙必须由壳层强调色玻璃填充，不能露出完全透明的材质“缝”。
+func TestNoRawTransparentSeamsAroundWorkspace(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "archlinux", State: wsl.Running, Version: 2, Default: true}}}
+	a, _ := newTestApp(t, fb)
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.SetVibrancy(true)
+	tt.Frame()
+	img := tt.Image()
+	for _, p := range [][2]int{{232, 400}, {600, 38}, {600, 797}} {
+		_, _, _, al := img.At(p[0], p[1]).RGBA()
+		alpha := al >> 8
+		if alpha == 0 {
+			t.Fatalf("位置 %v 是完全透明的原生缝隙，直接露出了材质层", p)
+		}
+		if alpha >= 255 {
+			t.Fatalf("位置 %v 应为半透明强调色玻璃，alpha=%d", p, alpha)
+		}
+	}
+}
+
 // Opaque Glass 是特殊主题：即使系统材质可用，整窗也保持完全不透明。
 func TestOpaqueGlassThemesStayOpaqueOnAllPages(t *testing.T) {
 	for _, th := range []string{"opaque-glass", "opaque-glass-light"} {

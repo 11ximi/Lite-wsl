@@ -8,7 +8,7 @@ Unicode true
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.10"
+  !define APP_VERSION "0.3.11"
 !endif
 !ifndef OUTDIR
   !define OUTDIR "D:\LiteWsl"
