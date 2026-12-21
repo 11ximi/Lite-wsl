@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"lite-wsl/internal/platform"
@@ -268,5 +269,11 @@ func TestAutoUpdaterManualCheckReportsUpToDateAndSilentCheckStaysQuiet(t *testin
 	u.CheckAuto()
 	if a.Update.UpToDate || a.Update.Checked || a.Update.Error != "" {
 		t.Fatalf("silent check should stay quiet: %+v", a.Update)
+	}
+}
+
+func TestUpdateCheckTimeoutAllowsSlowGitHubHandshake(t *testing.T) {
+	if updateCheckTimeout < 90*time.Second {
+		t.Fatalf("update check timeout too short: %s", updateCheckTimeout)
 	}
 }

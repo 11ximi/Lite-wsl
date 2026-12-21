@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const allHelp = "--distribution-id --manage --move --resize --set-default-user --set-version --format"
+const allHelp = "--distribution-id --manage --move --resize --compact --set-default-user --set-version --format"
 
 func stoppedList(version string) []platform.Result {
 	return []platform.Result{ok("Ubuntu\n"), ok("* Ubuntu Stopped " + version + "\n"), ok("")}
@@ -20,12 +20,22 @@ func TestProbeAcceptsActualNonzeroHelp(t *testing.T) {
 	f := &fakeRunner{replies: []platform.Result{{Stdout: []byte(allHelp), ExitCode: 255}}, errs: []error{errors.New("exit status 255")}}
 	c := New(f)
 	caps, e := c.Probe(context.Background())
-	if e != nil || !caps.Move || !caps.Resize || !caps.Convert || !caps.DistributionID {
+	if e != nil || !caps.Move || !caps.Resize || !caps.Compact || !caps.Convert || !caps.DistributionID {
 		t.Fatalf("%+v %v", caps, e)
 	}
 }
+func TestParseDiskUsage(t *testing.T) {
+	got := parseDiskUsage("Filesystem 1B-blocks Used Available Use% Mounted on\n/dev/sdc 10737418240 3221225472 7516192768 30% /")
+	if !got.Known || got.TotalBytes != 10737418240 || got.UsedBytes != 3221225472 || got.AvailableBytes != 7516192768 {
+		t.Fatalf("disk usage=%+v", got)
+	}
+	if got := parseDiskUsage("broken output"); got.Known {
+		t.Fatalf("invalid disk usage accepted: %+v", got)
+	}
+}
+
 func TestManagementContracts(t *testing.T) {
-	for _, tc := range []struct{ op, value, flag string }{{"resize", "256GB", "--resize"}, {"user", "alice", "--set-default-user"}, {"version", "1", "--set-version"}} {
+	for _, tc := range []struct{ op, value, flag string }{{"resize", "256GB", "--resize"}, {"compact", "", "--compact"}, {"user", "alice", "--set-default-user"}, {"version", "1", "--set-version"}} {
 		t.Run(tc.op, func(t *testing.T) {
 			replies := []platform.Result{ok(allHelp)}
 			replies = append(replies, stoppedList("2")...)
@@ -42,7 +52,7 @@ func TestManagementContracts(t *testing.T) {
 			for _, r := range f.calls {
 				if strings.Contains(strings.Join(r.Args, "|"), tc.flag) {
 					found = true
-					if r.Args[len(r.Args)-1] != tc.value {
+					if tc.value != "" && r.Args[len(r.Args)-1] != tc.value {
 						t.Fatalf("%q", r.Args)
 					}
 				}
@@ -82,6 +92,9 @@ func TestManagementRejectsUnsupportedAndRunningResize(t *testing.T) {
 	if c.Manage(context.Background(), Distro{Name: "Ubuntu"}, "resize", "1TB") == nil {
 		t.Fatal("不支持选项仍执行")
 	}
+	if c.Manage(context.Background(), Distro{Name: "Ubuntu"}, "compact", "") == nil {
+		t.Fatal("不支持 compact 仍执行")
+	}
 	f := &fakeRunner{replies: []platform.Result{ok(allHelp), ok("Ubuntu\nOther\n"), ok("Ubuntu Stopped 2\nOther Running 2\n"), ok("Other\n")}}
 	c = New(f)
 	if e := c.Manage(context.Background(), Distro{Name: "Ubuntu"}, "resize", "128GB"); e == nil || !strings.Contains(e.Error(), "关闭所有") {
@@ -92,7 +105,36 @@ func TestManagementRejectsUnsupportedAndRunningResize(t *testing.T) {
 			t.Fatal("尚有运行发行版时执行扩容")
 		}
 	}
+	// compact 要求目标发行版停止，不自动 shutdown；运行中拒绝且不执行命令。
+	f = &fakeRunner{replies: []platform.Result{ok(allHelp), ok("Ubuntu\n"), ok("* Ubuntu Running 2\n"), ok("Ubuntu\n")}}
+	c = New(f)
+	if e := c.Manage(context.Background(), Distro{Name: "Ubuntu"}, "compact", ""); e == nil || !strings.Contains(e.Error(), "停止") {
+		t.Fatalf("%v", e)
+	}
+	for _, r := range f.calls {
+		if len(r.Args) > 0 && r.Args[0] == "--manage" {
+			t.Fatal("运行中发行版仍执行 compact")
+		}
+	}
 }
+func TestDetailsReadsDiskUsageOnlyWhenRunning(t *testing.T) {
+	f := &fakeRunner{replies: []platform.Result{
+		ok("WSL version: 3.0.5"),
+		ok("Filesystem 1B-blocks Used Available Use% Mounted on\n/dev/sdc 10737418240 3221225472 7516192768 30% /\n"),
+	}}
+	c := New(f)
+	c.probed = true
+	c.idSupported = true
+	c.caps = Capabilities{DistributionID: true}
+	info, e := c.Details(context.Background(), Distro{Name: "Ubuntu", ID: "id", Path: t.TempDir(), State: Running})
+	if e != nil || !info.DiskUsage.Known || info.DiskUsage.UsedBytes != 3221225472 || info.DiskUsage.TotalBytes != 10737418240 {
+		t.Fatalf("disk usage=%+v err=%v", info.DiskUsage, e)
+	}
+	if len(f.calls) != 2 || !strings.Contains(strings.Join(f.calls[1].Args, " "), "--exec df -B1 /") {
+		t.Fatalf("running distro should query df read-only: %+v", f.calls)
+	}
+}
+
 func TestDetailsVHDAndOSDoesNotStartStopped(t *testing.T) {
 	dir := t.TempDir()
 	if e := os.WriteFile(filepath.Join(dir, "ext4.vhdx"), []byte("fake-vhd"), 0600); e != nil {

@@ -143,13 +143,8 @@ func (a *App) viewDistroDirectory(c *ui.Context, narrow bool) {
 				}
 				x := a.Distros[entry.index]
 				selected := a.Page == "distros" && x.Name == a.Selected
-				// 连续 1px 细竖引导线 + 右缩进，清晰体现发行版隶属于上方分组（选中项点亮强调色）。
-				ui.Row(rc).FillWidth().Height(navItemHeight).Padding(0, 0, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-					railColor := d.Line2
-					if selected {
-						railColor = d.Accent
-					}
-					ui.Box(rc).Width(1).Height(navItemHeight).Background(railColor).Shrink(0)
+				// 发行版列表项不画左侧树形竖线，直接以状态点、名称、默认星标与选中胶囊表达层级。
+				ui.Row(rc).FillWidth().Height(navItemHeight).Padding(0, 0, 0, 10).AlignItems(ui.Center).Children(func() {
 					btn := ui.ButtonBase(rc).Label(x.Name).Tooltip(x.Name+" · "+a.stateLabel(string(x.State))).
 						Grow(1).MinWidth(0).Height(navItemHeight-2).Padding(0, 9).Gap(7).Radius(controlRadius).AccessSelected(selected)
 					bg, fg := ui.Transparent, d.Text2

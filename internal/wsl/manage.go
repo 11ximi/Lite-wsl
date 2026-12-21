@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +23,9 @@ type DetailInfo struct {
 	// VHDCapacity 是 VHDX 元数据中的虚拟容量；动态扩展文件通常远大于文件字节数。
 	VHDCapacity      int64
 	VHDCapacityKnown bool
+
+	// DiskUsage 是运行中发行版根文件系统看到的逻辑磁盘使用量；停止态不隐式启动，因此可能未知。
+	DiskUsage DiskUsage
 }
 
 // linuxUser 按 Linux 账号上限（32 字符）限制，并禁止以 - 开头，避免被当作选项。
@@ -52,6 +56,11 @@ func (c *Client) Details(ctx context.Context, d Distro) (DetailInfo, error) {
 	}
 	if text, e := c.call(ctx, false, nil, "--version"); e == nil {
 		info.WSLVersion = strings.TrimSpace(text)
+	}
+	if d.State == Running {
+		if text, e := c.Exec(ctx, d, false, nil, "df", "-B1", "/"); e == nil {
+			info.DiskUsage = parseDiskUsage(text)
+		}
 	}
 	return info, nil
 }
@@ -157,6 +166,23 @@ func nestedIn(source, target string) bool {
 	return strings.HasPrefix(t, s+`\`) || strings.HasPrefix(t, s+"/")
 }
 
+func parseDiskUsage(raw string) DiskUsage {
+	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		fields := strings.Fields(lines[i])
+		if len(fields) < 6 || fields[4] == "Use%" {
+			continue
+		}
+		total, e1 := strconv.ParseUint(fields[1], 10, 64)
+		used, e2 := strconv.ParseUint(fields[2], 10, 64)
+		available, e3 := strconv.ParseUint(fields[3], 10, 64)
+		if e1 == nil && e2 == nil && e3 == nil && total >= used {
+			return DiskUsage{UsedBytes: used, AvailableBytes: available, TotalBytes: total, Known: true}
+		}
+	}
+	return DiskUsage{}
+}
+
 func normalizeResize(value string) (string, error) {
 	v := strings.ToUpper(strings.TrimSpace(value))
 	if !resizeValue.MatchString(v) {
@@ -197,6 +223,11 @@ func (c *Client) Manage(ctx context.Context, d Distro, op, value string) error {
 			return e
 		}
 		args = []string{"--manage", d.Name, "--resize", value}
+	case "compact":
+		if !caps.Compact {
+			return errors.New("当前 WSL 不支持 --manage --compact（需要支持该选项的新版 WSL）")
+		}
+		args = []string{"--manage", d.Name, "--compact"}
 	case "user":
 		if !caps.DefaultUser {
 			return errors.New("当前 WSL 不支持 --set-default-user；可在发行版内修改 wsl.conf 的 [user] default")
@@ -244,6 +275,13 @@ func (c *Client) Manage(ctx context.Context, d Distro, op, value string) error {
 			if x.State != Stopped {
 				return errors.New("扩容前必须由用户明确关闭所有 WSL 发行版；本操作不会自动 shutdown")
 			}
+		}
+	case "compact":
+		if target.Version != 2 {
+			return errors.New("磁盘压缩仅适用于 WSL 2")
+		}
+		if target.State != Stopped {
+			return errors.New("压缩前必须先停止目标发行版")
 		}
 	case "version":
 		if target.State != Stopped {

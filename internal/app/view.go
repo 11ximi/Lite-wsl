@@ -230,6 +230,10 @@ func (a *App) viewConfirm(c *ui.Context) {
 					title = a.t("actions.deleteTitle")
 				case "discardwslconfig", "reloadwslconfig":
 					title = a.t("wslconf.discardTitle")
+				case "manage":
+					if cf.Input == "compact" {
+						title = a.t("manage.compact")
+					}
 				}
 				ui.Text(c, title).FontSize(sectionSize).FontWeight(600)
 				ui.Text(c, a.t("confirm.caution")).FontSize(metaSize).TextColor(d.Text3)
@@ -251,7 +255,11 @@ func (a *App) viewConfirm(c *ui.Context) {
 		case "readconf":
 			body(a.t("settings.confirmStartRead", cf.Distro.Name))
 		case "manage":
-			body(a.t("manage.confirm", cf.Distro.Name, cf.Input, cf.Text))
+			if cf.Input == "compact" {
+				body(a.t("manage.compactConfirm", cf.Distro.Name))
+			} else {
+				body(a.t("manage.confirm", cf.Distro.Name, cf.Input, cf.Text))
+			}
 		case "clearglobal":
 			body(a.t("conf.clearGlobal"))
 		case "clearconf":

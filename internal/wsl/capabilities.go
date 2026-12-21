@@ -11,7 +11,7 @@ import (
 )
 
 type Capabilities struct {
-	DistributionID, Move, Resize, DefaultUser, Convert bool
+	DistributionID, Move, Resize, Compact, DefaultUser, Convert bool
 	// Format 对应 `--export --format`；只有帮助文本里出现该选项时才按扩展名指定归档格式。
 	Format bool
 }
@@ -51,6 +51,7 @@ func (c *Client) Probe(ctx context.Context) (Capabilities, error) {
 		DistributionID: strings.Contains(text, "--distribution-id"),
 		Move:           strings.Contains(text, "--move"),
 		Resize:         strings.Contains(text, "--resize"),
+		Compact:        strings.Contains(text, "--compact"),
 		DefaultUser:    strings.Contains(text, "--set-default-user"),
 		Convert:        strings.Contains(text, "--set-version"),
 		Format:         strings.Contains(text, "--format"),

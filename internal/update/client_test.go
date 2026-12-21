@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 type memoryTransport struct{ files map[string][]byte }
@@ -298,5 +299,16 @@ func TestCheckStopsAfterThreeMetadataFailures(t *testing.T) {
 	}
 	if transport.calls != 3 {
 		t.Fatalf("metadata attempts=%d", transport.calls)
+	}
+}
+
+func TestClientTimeoutsTolerateSlowReleaseHosts(t *testing.T) {
+	c := New("0.3.3", "amd64", t.TempDir())
+	tr, ok := c.HTTP.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("unexpected transport %T", c.HTTP.Transport)
+	}
+	if tr.TLSHandshakeTimeout < 30*time.Second || tr.ResponseHeaderTimeout < 30*time.Second {
+		t.Fatalf("metadata timeouts too short: tls=%s header=%s", tr.TLSHandshakeTimeout, tr.ResponseHeaderTimeout)
 	}
 }

@@ -11,9 +11,10 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.4"
+const Version = "0.3.5"
 
-const updateCheckTimeout = 30 * time.Second
+// 检查更新串行经过最新版跳转、SHA256SUMS 与安装包 HEAD；给慢速代理链路留足重试预算。
+const updateCheckTimeout = 90 * time.Second
 
 // AutoUpdater bridges the network/package package to the UI thread. Operations never overlap;
 // results commit only while the controller is active and belong to the same generation.

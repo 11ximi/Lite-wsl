@@ -181,7 +181,7 @@ func (d *Demo) RunAction(ctx context.Context, a actions.Action, x wsl.Distro) (s
 }
 
 func (d *Demo) Capabilities(context.Context) (wsl.Capabilities, error) {
-	return wsl.Capabilities{DistributionID: true, Move: true, Resize: true, DefaultUser: true, Convert: true}, nil
+	return wsl.Capabilities{DistributionID: true, Move: true, Resize: true, Compact: true, DefaultUser: true, Convert: true}, nil
 }
 func (d *Demo) Details(ctx context.Context, x wsl.Distro) (wsl.DetailInfo, error) {
 	info := wsl.DetailInfo{
@@ -192,6 +192,9 @@ func (d *Demo) Details(ctx context.Context, x wsl.Distro) (wsl.DetailInfo, error
 		VHDCapacity:      1024 * (1 << 30),
 		VHDCapacityKnown: true,
 		WSLVersion:       "WSL 版本: 3.0.5.0\n内核版本: 6.18.58.1-1\nWindows 版本: 10.0.22621.5335",
+	}
+	if x.State == wsl.Running {
+		info.DiskUsage = wsl.DiskUsage{UsedBytes: 18 << 30, AvailableBytes: 110 << 30, TotalBytes: 128 << 30, Known: true}
 	}
 	return info, nil
 }
@@ -206,6 +209,8 @@ func (d *Demo) Manage(ctx context.Context, x wsl.Distro, op, value string) error
 			switch op {
 			case "move":
 				d.ds[i].Path = value
+			case "compact":
+				// 演示模式不操作真实磁盘。
 			case "version":
 				if value == "1" {
 					d.ds[i].Version = 1

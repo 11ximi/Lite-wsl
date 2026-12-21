@@ -30,7 +30,10 @@ func New(b Backend, store *settings.Store, acts *actions.Service, tm *tasks.Mana
 	a.applySettingsFields()
 	if tm != nil {
 		tm.OnChange = func() { a.invalidate() }
-		tm.OnComplete = func(tasks.Task) {
+		tm.OnComplete = func(task tasks.Task) {
+			if task.Kind == "manage" && task.State == tasks.Succeeded && a.Dispatch != nil {
+				a.Dispatch(func() { a.LoadDetails() })
+			}
 			if a.RequestRefresh != nil {
 				a.RequestRefresh()
 			}

@@ -96,7 +96,17 @@ func (a *App) viewManagement(c *ui.Context, d wsl.Distro) {
 		if a.DetailInfo.VHDCapacityKnown {
 			capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
 		}
-		vhdMeta = fmt.Sprintf(a.t("manage.currentVhd"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
+		vhdMeta = fmt.Sprintf(a.t("manage.vhdMeta"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
+	}
+	diskMeta := vhdMeta
+	if a.DetailInfo.DiskUsage.Known {
+		diskMeta = fmt.Sprintf(a.t("manage.diskUsageMeta"),
+			formatBytesIEC(a.DetailInfo.DiskUsage.UsedBytes),
+			formatBytesIEC(a.DetailInfo.DiskUsage.TotalBytes),
+			formatBytesIEC(a.DetailInfo.DiskUsage.AvailableBytes))
+		if vhdMeta != "" {
+			diskMeta += " · " + vhdMeta
+		}
 	}
 
 	notice(c, a.DetailErr, true)
@@ -105,6 +115,32 @@ func (a *App) viewManagement(c *ui.Context, d wsl.Distro) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		settingGroupLabel(c, a.t("manage.groupStorage"))
 		settingGroup(c).Children(func() {
+			manageRow(c, "disk", tok.Accent, a.t("manage.diskAnalysis"), a.t("manage.diskAnalysisDesc"), diskMeta, func() {
+				actionButton(c.Key("manage-btn-refresh-disk"), a.t("manage.refreshAnalysis"), "refresh", ghost).OnClick(func() {
+					a.LoadDetails()
+					a.invalidate()
+				})
+			})
+			insetSeparator(c)
+			manageRow(c, "disk", tok.Success, a.t("manage.compact"), a.t("manage.compactDesc"), "", func() {
+				if d.Version != 2 {
+					badge(c, a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
+					return
+				}
+				if !caps.Compact {
+					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+					return
+				}
+				if d.State != wsl.Stopped {
+					badge(c, a.t("manage.requiresStopped"), tok.Warning, tok.WarningSoft)
+					return
+				}
+				actionButton(c.Key("manage-btn-compact"), a.t("manage.compactBtn"), "disk", secondary).OnClick(func() {
+					a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: "compact"}
+					a.invalidate()
+				})
+			})
+			insetSeparator(c)
 			manageRow(c, "folder", tok.Accent, a.t("manage.move"), a.t("manage.moveDesc"), pathMeta, func() {
 				if !caps.Move {
 					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)

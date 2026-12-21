@@ -23,6 +23,11 @@ type ProcessInfo struct {
 	RSSBytes uint64
 }
 
+type DiskUsage struct {
+	UsedBytes, AvailableBytes, TotalBytes uint64
+	Known                                 bool
+}
+
 type Resources struct {
 	Memory, Disk, Load string
 	// SampledAt 是采样时间（Unix 纳秒），用于计算相邻采样的速率。

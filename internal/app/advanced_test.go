@@ -15,10 +15,10 @@ import (
 type advancedFake struct{ *fakeBackend }
 
 func (f advancedFake) Capabilities(context.Context) (wsl.Capabilities, error) {
-	return wsl.Capabilities{Move: true, Resize: true, DefaultUser: true, Convert: true}, nil
+	return wsl.Capabilities{Move: true, Resize: true, Compact: true, DefaultUser: true, Convert: true}, nil
 }
 func (f advancedFake) Details(context.Context, wsl.Distro) (wsl.DetailInfo, error) {
-	return wsl.DetailInfo{ID: "fake-guid", Path: "D:\\WSL\\Ubuntu", VHDKnown: true, VHDBytes: 4096, WSLVersion: "WSL mock"}, nil
+	return wsl.DetailInfo{ID: "fake-guid", Path: "D:\\WSL\\Ubuntu", VHDKnown: true, VHDBytes: 4096, VHDCapacity: 8 << 30, VHDCapacityKnown: true, DiskUsage: wsl.DiskUsage{UsedBytes: 2 << 30, AvailableBytes: 6 << 30, TotalBytes: 8 << 30, Known: true}, WSLVersion: "WSL mock"}, nil
 }
 func (f advancedFake) SystemInfo(context.Context, wsl.Distro) (string, error) {
 	return "NAME=Mock Linux", nil
@@ -27,6 +27,29 @@ func (f advancedFake) Manage(_ context.Context, d wsl.Distro, op, value string) 
 	f.record("manage:"+op, d.Name, value)
 	return nil
 }
+func TestDiskAnalysisAndCompactWorkflow(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped, Version: 2}}}
+	a, _ := newTestApp(t, fb)
+	a.Backend = advancedFake{fb}
+	a.Select("Ubuntu")
+	a.DetailOpen = true
+	a.DetailTab = 2
+	tt := ui.NewTester(a.View, 1200, 840)
+	tt.Frame()
+	if !tt.HasText("Linux 已用 2.00 GiB / 8.00 GiB") || !tt.HasText("VHDX 文件 4 KiB") {
+		t.Fatalf("磁盘分析信息缺失: %v", texts(tt))
+	}
+	click(t, tt, "一键压缩")
+	if a.Confirm == nil || a.Confirm.Kind != "manage" || a.Confirm.Input != "compact" {
+		t.Fatalf("压缩未进入确认: %+v", a.Confirm)
+	}
+	click(t, tt, "确认")
+	waitTask(t, a, tasks.Succeeded)
+	if got := fb.callsOf("manage:compact"); len(got) != 1 {
+		t.Fatalf("compact calls=%+v", got)
+	}
+}
+
 func TestManagementWorkflowAndFilePicker(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped, Version: 2}}}
 	a, _ := newTestApp(t, fb)

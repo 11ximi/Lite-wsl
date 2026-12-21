@@ -304,3 +304,24 @@
 - `internal/wsl/install.go` 已改为调用 `wsl --update --web-download`，绕过 Microsoft Store 更新源限制，直接使用 Web 下载；设置说明与 README 已同步。
 - 左下任务页脚不再把标题、状态、阶段和完整错误全部拼接：失败摘要显示为“任务标题 · 失败”，完整错误保留在任务活动页和 Tooltip；回归测试改为在任务活动页断言原始错误可见。
 - 已验证：`gofmt -l .` 无输出、`go vet ./...`、`go test ./... -count=1`、`go test ./internal/wsl ./internal/app -count=1` 通过。未执行真实 `wsl --update --web-download`，因为开发环境为 Linux/WSL，真实 Windows 更新源与权限仍需实机验证。
+
+### 更新检查超时导致 SHA256SUMS 读取失败
+
+- 根因：本机到 GitHub 的首次 TLS 握手实测约 42 秒；旧 `update.New` 把 TLS 握手/响应头超时设为 10s/20s，`AutoUpdater` 总检查预算仅 30s，重试耗尽预算后在读取 `SHA256SUMS.txt` 时报 `release checksums unavailable: context deadline exceeded`。
+- 修复：将 `TLSHandshakeTimeout` / `ResponseHeaderTimeout` 提高至 30s，并将更新检查总预算提高至 90s；新增 `TestClientTimeoutsTolerateSlowReleaseHosts` 与 `TestUpdateCheckTimeoutAllowsSlowGitHubHandshake`。
+- 命令：`gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/update ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；网络实测 `releases/latest` 冷握手约 42s 后成功、随后 `SHA256SUMS` 请求 3.3s 成功。
+- 仍未验证：真实 Windows 应用进程内的更新检查交互耗时（headless/真实客户端逻辑已覆盖，Windows 网络代理环境仍需实机确认）。
+
+### 移除发行版列表左侧竖引导线
+
+- 按确认的样式方案：移除发行版列表项左侧 1px 树形竖引导线（含选中强调段），选中行胶囊、状态圆点、名称与默认星标保持不变。
+- 已导出并目检 `workbench-10-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`：列表项对齐正常，选中胶囊与状态点清晰。
+
+### 磁盘空间分析与 VHDX 一键压缩
+
+- `internal/wsl/types.go` 新增 `DiskUsage`；`Details` 仅在发行版运行中执行只读 `df -B1 /` 解析根文件系统已用/可用/总量，停止态绝不为了展示启动发行版；`manage.go` 新增 `parseDiskUsage`。
+- `Capabilities` 新增 `--compact` 能力探测；`Manage` 新增 `compact` 操作，要求 WSL 2、目标发行版已停止、WSL 帮助包含 `--compact`，否则拒绝且不调用 `wsl.exe`；命令使用 `wsl --manage <name> --compact`，不自动 shutdown。
+- 管理页「存储与位置」新增磁盘空间分析行（Linux 使用量 / VHDX 文件占用 / 虚拟容量 / 重新分析）与压缩并回收空间行（一键压缩 → 二次确认 → 任务系统执行）；管理任务成功后通过 UI 线程重新读取详情刷新 VHDX 大小；无 `--compact` 或运行中显示明确标记。
+- 回归测试：`TestParseDiskUsage`、`TestDetailsReadsDiskUsageOnlyWhenRunning`、`TestManagementContracts/compact`、运行中 compact 拒绝、`TestDiskAnalysisAndCompactWorkflow`（分析信息、确认流、任务调用）。
+- 命令：`gofmt -l .` 无输出、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/wsl ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；导出并目检 `dist/previews/state-management.png`。
+- 仍未验证：真实 Windows 上 `wsl --manage <distro> --compact` 的 VHDX 回收效果、耗时与 3.0.1+ 能力、`df -B1 /` 真实数据（仅 fake runner/预览夹具验证）。

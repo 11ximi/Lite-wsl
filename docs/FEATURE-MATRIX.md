@@ -24,6 +24,7 @@
 | Linux 系统信息 | 模拟验证 | 详情概览 | `manage.go::SystemInfo` | 停止态拒绝查询且不自动启动；真实读取未执行 |
 | `.wslconfig` 编辑 | 模拟验证 | 设置 → WSL 全局配置 / 命令栏 | `wslconfig.go`、`ini.go`、`view_wslconfig_editor.go`、`arc_wslconfig_test.go` | 图形化设置与直接编辑文件（悬浮编辑层）共享同一份 `config.Document` 与草稿；混合换行、BOM、注释与未知键保留；外部修改冲突检测；未保存切换/重载提示；清空需确认 |
 | `.wslconfig` 结构化字段 | 模拟验证 | 设置 → WSL 全局配置 | `config/fields.go`、`config_fields.go`、`view_settings.go` | 内存、CPU、swap、swapFile、vmIdleTimeout、网络模式下拉、localhostForwarding、dnsTunneling、firewall、autoProxy、guiApplications、nestedVirtualization、pageReporting、kernel、kernelCommandLine、autoMemoryReclaim、sparseVhd；草稿校验后写回，不支持的选项不静默丢弃 |
+| 磁盘空间分析与 VHDX 压缩 | 模拟验证 | 详情 → 管理 → 存储与位置 | `manage.go`、`manage_test.go`、`advanced_test.go` | 运行态通过只读 `df -B1 /` 区分 Linux 使用量与宿主 VHDX 文件大小/虚拟容量，停止态不启动；一键压缩需 WSL 2、目标已停止、支持 `--compact` 且二次确认，失败保留原文不自动回滚 |
 | `wsl.conf` 编辑 | 模拟验证 | 详情 → 配置 | `distroconfig.go`、`ini.go`、`safety_test.go` | 运行中打开页面自动读取，停止态需用户确认启动；读取前禁止保存；目标身份与原文版本校验；root 原子写入；PID+时间戳目录锁与陈旧锁回收；清空需确认 |
 | `wsl.conf` 结构化字段 | 模拟验证 | 详情 → 配置 | `config/fields.go`、`config_fields.go` | systemd、默认用户、interop；其余走保留式高级文本 |
 | 配置冲突检测 | 模拟验证 | 配置页错误提示 | `safety_test.go`、`advanced_test.go` | 外部修改时拒绝覆盖；全局配置使用字节比较 |

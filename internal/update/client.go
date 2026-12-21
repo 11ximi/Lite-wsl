@@ -50,8 +50,9 @@ type Client struct {
 func New(current, arch, cacheDir string) *Client {
 	// Keep Go's default HTTP/2 negotiation: forcing HTTP/1.1 broke some local proxy paths.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSHandshakeTimeout = 10 * time.Second
-	transport.ResponseHeaderTimeout = 20 * time.Second
+	// 部分代理/网络到 GitHub 的冷握手可达数十秒；过短的握手超时会触发重试并在总检查超时前耗尽预算。
+	transport.TLSHandshakeTimeout = 30 * time.Second
+	transport.ResponseHeaderTimeout = 30 * time.Second
 	transport.IdleConnTimeout = 90 * time.Second
 	return &Client{Current: current, Arch: arch, CacheDir: cacheDir, RetryDelay: 600 * time.Millisecond, StallTimeout: 45 * time.Second, HTTP: &http.Client{
 		Transport: transport,
