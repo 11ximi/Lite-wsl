@@ -19,7 +19,7 @@
 | tar 导入、导出、克隆 | 模拟验证 + Native 选择器接线 | 导入/导出/克隆标签页 | `backup.go`、`backup_test.go` | 导出禁止覆盖；克隆清理自有临时目录；真实文件选择未在 Windows 点击验收 |
 | 导入/导出/克隆页内选择发行版 | 模拟验证 + headless UI | 导入 / 导出 / 克隆 | `view_backup.go`、`updates_backup_test.go` | 目标绑定身份；失效时禁用；未真实导出/导入 |
 | 自动更新检查、下载与安装交接 | 模拟验证 + 真实公网检查/下载（v0.2.3 / v0.2.5 发布后） | 设置 → 常规 → 软件更新；标题栏与命令栏入口 | `internal/update/`、`updater.go`、`updater_test.go`、`update/*_test.go` | 稳定版通过普通 Releases 跳转与 `SHA256SUMS.txt` 获取（不依赖 GitHub API 配额）、架构匹配、大小/SHA-256、失败清理、收紧重定向、真实字节进度、网络中断最多 3 次重试（校验错误不重试）、响应头/无数据停滞超时与 PowerShell 等待脚本；自动安装（默认关闭）校验后退出、静默安装并重启，运行中任务完成后再继续；真实 Windows 静默安装/重启交接未实机验收；是发布摘要/校验和完整性校验，不是独立签名 |
-| 资源监视与进程详情 | 模拟验证 + 真实只读 /proc 采样 | 资源监视页、CPU/内存详情弹窗 | `wsl/resources.go`、`resource_monitor.go`、`resource_modal.go`、`resource_insights_test.go` | 默认 2 秒；逐核心 ticks、进程 CPU/RSS、uptime、负载、真实字节磁盘/网络；停止态横幅与弱化卡片，不自动启动；真实 /proc 查询 31 ms（41 进程） |
+| 资源监视与进程详情 | 模拟验证 + 真实只读 /proc 采样 | 资源监视页、CPU/内存详情弹窗 | `wsl/resources.go`、`resource_monitor.go`、`resource_modal.go`、`resource_insights_test.go`、`resources_test.go` | 默认 2 秒；逐核心 ticks、进程 CPU/RSS、uptime、负载、真实字节磁盘/网络；停止态横幅与弱化卡片，不自动启动；真实 /proc 查询 31 ms（41 进程）；v0.3.7 起 `/proc/[0-9]*/stat` 短命进程缺失/不可读不再导致整段采样失败，错误提示限单行摘要 |
 | 安装路径、GUID、VHD 文件名大小 | 模拟验证 + 真实只读 | 详情概览 | `manage.go`、`wsl-readonly.json`、`registry-readonly.txt` | 详情分别显示 VHD 文件字节数与 VHDX 元数据虚拟容量 |
 | Linux 系统信息 | 模拟验证 | 详情概览 | `manage.go::SystemInfo` | 停止态拒绝查询且不自动启动；真实读取未执行 |
 | `.wslconfig` 编辑 | 模拟验证 | 设置 → WSL 全局配置 / 命令栏 | `wslconfig.go`、`ini.go`、`view_wslconfig_editor.go`、`arc_wslconfig_test.go` | 图形化设置与直接编辑文件（悬浮编辑层）共享同一份 `config.Document` 与草稿；混合换行、BOM、注释与未知键保留；外部修改冲突检测；未保存切换/重载提示；清空需确认 |

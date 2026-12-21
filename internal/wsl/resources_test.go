@@ -2,6 +2,9 @@ package wsl
 
 import (
 	"context"
+	"errors"
+	"os/exec"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -191,5 +194,50 @@ func TestParseResourcesExtendedCoreUptimeAndProcesses(t *testing.T) {
 	}
 	if res.NetRxBytes != 1000 || res.NetTxBytes != 2000 || !res.HasNet {
 		t.Fatalf("network=%+v", res)
+	}
+}
+
+// 资源采样失败时只保留错误首行，不能把完整 /proc/meminfo stdout 拼进周期提示。
+func TestBatchResourcesTrimsHugeCommandFailure(t *testing.T) {
+	huge := "MemTotal:       12249868 kB\nMemAvailable:   8509808 kB\n" + strings.Repeat("MemFree: 4244884 kB\n", 200)
+	c, f := newResourceClient(
+		ok("Ubuntu\r\n"),
+		platform.Result{ExitCode: 2, Stdout: []byte(huge)},
+	)
+	f.errs = []error{nil, errors.New("exit status 2")}
+	res, note := c.BatchResources(context.Background(), []Distro{{Name: "Ubuntu", State: Running}})
+	if len(res) != 0 {
+		t.Fatalf("失败采样不应返回资源: %+v", res)
+	}
+	if !strings.Contains(note, "资源采样失败") || !strings.Contains(note, "exit=2") {
+		t.Fatalf("失败提示缺少关键信息: %q", note)
+	}
+	if strings.Contains(note, "MemTotal") || len(note) > 320 {
+		t.Fatalf("失败提示泄漏完整 stdout 或过长: len=%d %q", len(note), note)
+	}
+}
+
+// 在 Linux/WSL 开发环境验证真实只读查询语法与解析，不调用 WSL、不修改系统。
+func TestResourceQueryReadsLinuxProc(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires /proc")
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh unavailable")
+	}
+	out, err := exec.Command(sh, "-c", resourceQuery).Output()
+	if err != nil {
+		t.Fatalf("resourceQuery failed: %v", err)
+	}
+	res, err := ParseResources(string(out), 1)
+	if err != nil {
+		t.Fatalf("ParseResources: %v", err)
+	}
+	if !strings.Contains(res.Memory, "MemTotal:") || res.Disk == "" || res.Load == "" || !res.HasProcesses || len(res.Processes) == 0 {
+		t.Fatalf("resourceQuery output incomplete: %+v", res)
+	}
+	if res.Processes[0].PID <= 0 || strings.TrimSpace(res.Processes[0].Name) == "" {
+		t.Fatalf("process parse failed: %+v", res.Processes[0])
 	}
 }

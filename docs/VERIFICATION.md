@@ -355,3 +355,11 @@
 - 真实 Windows 上导出 tar 后的清单记录与归档 SHA-256 校验（当前仅 fake backend 写入模拟归档测试）。
 - 真实用户 `.wslconfig` 上应用场景模板并保存（当前仅在临时目录测试文件验证保留格式、备份与写入）。
 - ARM64 实机运行与安装包静默升级重启交接（仅交叉编译与既有发布脚本验证）。
+
+## v0.3.7：资源采样 `/proc` race 与错误提示收口
+
+- 根因确认：截图报错为 `archlinux: 命令失败 (exit=2) ...` 并附带完整 `/proc/meminfo`。资源查询末尾遍历 `/proc/[0-9]*/stat` 的 `awk` 在短命进程消失或 `/proc` 项不可读时以 2 退出；因是脚本最后一条命令，`sh -c` 整体返回 2，`Client.call` 又把完整 stdout 拼进错误文本，最终周期提示显示成巨大红框。
+- 修复：进程 CPU/RSS 汇总与进程明细改为 `cat /proc/[0-9]*/stat 2>/dev/null || true | awk ...` 读取，缺失条目不再使采样失败；`resourcesRunning` 把错误裁剪为单行最多 240 字符；`Client.call` 的错误输出统一换行分隔。
+- 验证命令：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/wsl ./internal/app -run 'TestResource|TestBatch|TestSnapshot|TestParseResources' -count=1` 通过；Windows amd64/ARM64 交叉编译通过（临时产物已删除）。
+- 新增测试：`TestBatchResourcesTrimsHugeCommandFailure`、`TestResourceQueryReadsLinuxProc`（在宿主 Linux 只读执行真实查询并验证进程明细解析）。
+- 仍未验证：真实 Windows 上 `wsl.exe` 对运行中 `archlinux` 的连续资源采样与界面实机显示。

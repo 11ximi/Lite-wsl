@@ -3,22 +3,24 @@ package wsl
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // resourceQuery 一次 shell 调用取回内存、磁盘、负载及可选的按发行版隔离的 CPU/RSS 与共享网卡计数。
 // 只读 /proc 与 df，不写文件、不启动服务，也不改变发行版状态。
 const resourceQuery = `cat /proc/meminfo; printf '\n__DISK__\n'; df -h /; printf '\n__LOAD__\n'; cat /proc/loadavg; ` +
 	`printf '\n__CPU__\n'; head -n 1 /proc/stat; grep -c '^cpu[0-9]' /proc/stat 2>/dev/null || echo 0; ` +
-	`awk 'BEGIN{s=0} {n=split($0,a,")"); if(n>=2){split(a[n],b," "); s+=b[12]+b[13]}} END{print s}' /proc/[0-9]*/stat 2>/dev/null || echo 0; ` +
-	`printf '\n__RSS__\n'; awk '/^VmRSS:/{s+=$2} END{print s+0}' /proc/[0-9]*/status 2>/dev/null || echo 0; ` +
+	`{ cat /proc/[0-9]*/stat 2>/dev/null || true; } | awk 'BEGIN{s=0} {n=split($0,a,")"); if(n>=2){split(a[n],b," "); s+=b[12]+b[13]}} END{print s}'; ` +
+	`printf '\n__RSS__\n'; { cat /proc/[0-9]*/status 2>/dev/null || true; } | awk '/^VmRSS:/{s+=$2} END{print s+0}'; ` +
 	`printf '\n__NET__\n'; cat /proc/net/dev 2>/dev/null; ` +
 	`printf '\n__UPTIME__\n'; cat /proc/uptime 2>/dev/null; ` +
 	`printf '\n__CORES__\n'; grep '^cpu[0-9]' /proc/stat 2>/dev/null; ` +
 	`printf '\n__PAGESIZE__\n'; getconf PAGESIZE 2>/dev/null || echo 4096; ` +
-	`printf '\n__PROCS__\n'; awk '{ line=$0; p=index(line,"("); q=0; for(i=length(line); i>p; i--) if(substr(line,i,1)==")"){q=i; break} if(p<1 || q<=p) next; comm=substr(line,p+1,q-p-1); rest=substr(line,q+2); n=split(rest,f," "); if(n<22) next; ticks=f[12]+f[13]+0; rss=f[22]+0; path=FILENAME; sub("^/proc/","",path); sub("/stat$","",path); gsub(/[\t\r\n]/," ",comm); if(ticks>0 || rss>0) print path "\t" ticks "\t" rss "\t" comm; }' /proc/[0-9]*/stat 2>/dev/null`
+	`printf '\n__PROCS__\n'; { cat /proc/[0-9]*/stat 2>/dev/null || true; } | awk '{ line=$0; p=index(line,"("); q=0; for(i=length(line); i>p; i--) if(substr(line,i,1)==")"){q=i; break} if(p<2 || q<=p) next; pid=substr(line,1,p-1); gsub(/[ \t\r\n]/,"",pid); if(pid !~ /^[0-9]+$/) next; comm=substr(line,p+1,q-p-1); rest=substr(line,q+2); n=split(rest,f," "); if(n<22) next; ticks=f[12]+f[13]+0; rss=f[22]+0; gsub(/[\t\r\n]/," ",comm); if(ticks>0 || rss>0) print pid "\t" ticks "\t" rss "\t" comm; }'`
 
 // Resources 取单个发行版的资源。先只读查一次运行列表，绝不为已停止的发行版执行 Linux 命令
 // （Exec 在 WSL2 上会隐式启动发行版）。
@@ -36,9 +38,31 @@ func (c *Client) Resources(ctx context.Context, d Distro) (Resources, error) {
 func (c *Client) resourcesRunning(ctx context.Context, d Distro) (Resources, error) {
 	out, e := c.Exec(ctx, d, false, nil, "sh", "-c", resourceQuery)
 	if e != nil {
-		return Resources{}, e
+		return Resources{}, fmt.Errorf("资源采样失败: %s", conciseError(e))
 	}
 	return ParseResources(out, time.Now().UnixNano())
+}
+
+// conciseError 只保留错误首行并限制长度，避免把完整 stdout（如 /proc/meminfo）
+// 拼进周期性资源提示里撑满界面。
+func conciseError(e error) string {
+	if e == nil {
+		return ""
+	}
+	msg := e.Error()
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = msg[:i]
+	}
+	msg = strings.TrimSpace(msg)
+	const limit = 240
+	if len(msg) <= limit {
+		return msg
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(msg[cut]) {
+		cut--
+	}
+	return msg[:cut] + "…"
 }
 
 // ParseResources 解析 resourceQuery 的输出；__CPU__ / __RSS__ / __NET__ 为可选扩展段，
