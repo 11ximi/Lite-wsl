@@ -11,7 +11,7 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.1"
+const Version = "0.3.2"
 
 const updateCheckTimeout = 30 * time.Second
 

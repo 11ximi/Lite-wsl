@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,6 +76,41 @@ func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
 	th, _ := theme.Lookup("opaque-glass")
 	if shell != ui.Hex(th.Sidebar) || pane != ui.Hex(th.Page) || modal.A != 255 || side.A != 255 || shell.A != 255 {
 		t.Fatalf("opaque glass allowed translucency: shell=%+v pane=%+v modal=%+v side=%+v", shell, pane, modal, side)
+	}
+}
+
+func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		name := "light"
+		if dark {
+			name = "dark"
+		}
+		a := previewApp(t)
+		a.SetThemeID(name)
+		var d designTokens
+		var shell, pane ui.Color
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			a.configureDesign(c)
+			d = design(c)
+			shell = shellChrome(c, d)
+			pane = workspacePaneBg(c, d)
+		}, 100, 60, ui.TesterOptions{Dark: dark})
+		tt.Frame()
+		// 没有系统材质时壳层与工作区都必须保持不透明，避免不可读。
+		if shell != d.Shell || pane != d.WorkspaceBg || shell.A != 255 || pane.A != 255 {
+			t.Fatalf("%s 无材质回退错误: shell=%+v pane=%+v", name, shell, pane)
+		}
+		if math.Abs(luminance(d.Shell)-luminance(d.WorkspaceBg)) < 0.004 {
+			t.Fatalf("%s 侧栏与工作区色差不足: shell=%+v workspace=%+v", name, d.Shell, d.WorkspaceBg)
+		}
+		tt.SetVibrancy(true)
+		tt.Frame()
+		if shell.A == 255 || pane.A == 255 || shell.A >= pane.A {
+			t.Fatalf("%s 玻璃层级透明度错误: shell=%+v pane=%+v", name, shell, pane)
+		}
+		if shell.R == pane.R && shell.G == pane.G && shell.B == pane.B {
+			t.Fatalf("%s 玻璃下侧栏与工作区颜色应不同: shell=%+v pane=%+v", name, shell, pane)
+		}
 	}
 }
 

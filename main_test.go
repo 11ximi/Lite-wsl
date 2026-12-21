@@ -64,4 +64,7 @@ func TestMainWindowKeepsNativeFrameWithHiddenTitleBar(t *testing.T) {
 	if opts.Frameless || opts.HideWindowButtons || opts.DisableShadow {
 		t.Fatal("不应移除原生边缘、阴影或窗口按钮")
 	}
+	if opts.Vibrancy != mygo.VibrancyAcrylic {
+		t.Fatalf("主窗口应启用 Acrylic 原生玻璃材质: %q", opts.Vibrancy)
+	}
 }

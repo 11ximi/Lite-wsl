@@ -63,13 +63,13 @@ const (
 	iconHero  float32 = 18
 	iconEmpty float32 = 28
 
-	// 圆角与尺寸规范（Arc 风格柔和圆角：控件 8px、卡片 12px、工作区 12px、弹窗 14px）。
+	// 圆角与尺寸规范（Arc 风格分层圆角：芯片 6px、控件 8px、内层 10px、卡片 14px、工作区 16px、弹窗 18px）。
 	chipRadius      float32 = 6
 	controlRadius   float32 = 8
-	rowRadius       float32 = 8
-	cardRadius      float32 = 12
-	workspaceRadius float32 = 12
-	dialogRadius    float32 = 14
+	rowRadius       float32 = 10
+	cardRadius      float32 = 14
+	workspaceRadius float32 = 16
+	dialogRadius    float32 = 18
 	pillRadius      float32 = 999
 
 	titleBarHeight       float32 = 36
@@ -369,30 +369,32 @@ func pagePadFor(width float32) float32 {
 	return pagePadding
 }
 
-// shellChrome 返回外层壳层底色：Windows 11 Vibrancy 可用时半透明透出，否则使用主题 Shell（Sidebar）色。
+// shellChrome 返回外层壳层底色：Windows 11 Acrylic 可用时用半透冷调壳层透出材质，
+// 否则回退到主题 Shell（Sidebar）实色；Opaque 主题始终保持完全不透明。
 func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.Shell
 	}
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.46)
+			return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.62)
 		}
-		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.68)
+		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.76)
 	}
 	return d.Shell
 }
 
-// workspacePaneBg 返回主工作区圆角视口底色：在 Vibrancy 模式下保留微透质感，非 Vibrancy 使用 WorkspaceBg。
+// workspacePaneBg 返回主工作区圆角视口底色：玻璃模式下比壳层更实但仍透出材质，
+// 与侧栏形成清晰色差；无材质或 Opaque 主题使用不透明 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.WorkspaceBg
 	}
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.88)
+			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.86)
 		}
-		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.94)
+		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.92)
 	}
 	return d.WorkspaceBg
 }
@@ -423,10 +425,10 @@ func modalSidebarBg(d designTokens) ui.Color {
 func applyWorkspaceCard(e ui.Element, c *ui.Context, d designTokens) ui.Element {
 	e.Radius(workspaceRadius).Clip().Background(workspacePaneBg(c, d)).Border(1, d.CardBorder)
 	if d.Dark {
-		e.Shadow(0, 4, 20, -4, ui.RGBA(0, 0, 0, 0.36)).
-			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.04))
+		e.Shadow(0, 6, 24, -6, ui.RGBA(0, 0, 0, 0.42)).
+			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
 	} else {
-		e.Shadow(0, 2, 12, -2, ui.RGBA(15, 23, 42, 0.08))
+		e.Shadow(0, 4, 16, -4, ui.RGBA(15, 23, 42, 0.10))
 	}
 	return e
 }

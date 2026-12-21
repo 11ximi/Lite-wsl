@@ -364,6 +364,7 @@ func themeSource(name string) mygo.ThemeSource {
 }
 
 // mainWindowOptions 保留原生窗口边缘、阴影与三键，使用 36px 简洁顶栏与清晰黑曜石底板。
+// Windows 11 22H2+ 使用原生 Acrylic 材质；不支持材质的系统由视图自动回退到不透明主题底色。
 func mainWindowOptions(a *app.App) mygo.WindowOptions {
 	return mygo.WindowOptions{
 		Title:          "Lite WSL",
@@ -373,6 +374,7 @@ func mainWindowOptions(a *app.App) mygo.WindowOptions {
 		Height:         800,
 		MinWidth:       960,
 		MinHeight:      640,
+		Vibrancy:       mygo.VibrancyAcrylic,
 		Content:        mainContent(a),
 	}
 }

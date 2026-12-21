@@ -101,9 +101,6 @@ func (a *App) View(c *ui.Context) {
 	tbLayout := applicationTitleBarLayout(width, c.TitleBar())
 	showDockedSidebar := width >= workbenchBreakpoint && !a.SidebarCollapsed
 	cardInsetLeft := float32(8)
-	if showDockedSidebar {
-		cardInsetLeft = 0
-	}
 
 	root := ui.Column(c).Fill().Background(shellChrome(c, d))
 	root.Children(func() {
@@ -113,7 +110,7 @@ func (a *App) View(c *ui.Context) {
 				a.viewDistroDirectory(c, false)
 			}
 			// Arc 风格右侧圆角内容卡片：切换发行版与页面时仅更新卡片内部，外层壳层保持静止。
-			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(0, 8, 4, cardInsetLeft).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 6, cardInsetLeft).Children(func() {
 				applyWorkspaceCard(ui.Column(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0), c, d).Children(func() {
 					switch a.Page {
 					case "distros":

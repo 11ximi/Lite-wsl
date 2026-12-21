@@ -265,3 +265,12 @@
 - tag 推送与手动 `workflow_dispatch` 也可重跑发布；发布前在 `ubuntu-latest` 执行 `go vet ./...` 与 `go test ./... -count=1`，并在 Windows 包发布后校验六个必需资产。
 - 修复首轮发布遗漏安装包导致更新器报 `missing or invalid SHA-256 checksum` 的问题：`v0.3.1` Release 已包含 `LiteWSL-Setup-0.3.1.exe`、`LiteWSL-Setup-0.3.1-arm64.exe` 与对应校验值；对线上 `v0.3.1` 用 `0.3.0/amd64` 客户端执行真实检查已能解析到安装包名与 SHA-256。
 - 仍未验证：Windows 真机执行静默安装/自动更新重启交接与 ARM64 实机运行。
+
+## Arc 风格层次、圆角与原生玻璃材质
+
+- 内置 Arc Dark / Arc Light 调整色阶：侧栏为冷调壳层（Dark `#0B151A`、Light `#E6EEF1`），工作区为中性底板（Dark `#1B1D26`、Light `#F8F9FB`），卡片抬升（Dark `#272B36`、Light `#FFFFFF`），并用回归测试断言侧栏与工作区亮度差和无材质回退。
+- 圆角层级调整为芯片 6 / 控件 8 / 内层 10 / 卡片 14 / 工作区 16 / 弹窗 18 DIP；工作区与侧栏留 8 DIP 间距，上下留出轻量壳层边距。
+- `mainWindowOptions` 启用 `Vibrancy: mygo.VibrancyAcrylic`；`shellChrome` / `workspacePaneBg` 在 `c.Vibrancy()` 为真时使用不同透明度与色相透出材质，无材质环境与 Opaque Glass 主题保持完全不透明。
+- 验证命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译均通过。
+- 通过 `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestWorkbenchV2Previews|TestResourceInsightsPreviews' -count=1` 导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`state-settings-dirty-800x600.png`：侧栏与工作区/卡片层级清晰、圆角与间距协调。
+- 仍未验证：真实 Windows 11 22H2+ 窗口上的 Acrylic 透出观感（headless 只验证了半透明令牌与不透明回退，真实系统材质需实机确认）。
