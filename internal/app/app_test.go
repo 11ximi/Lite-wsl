@@ -351,6 +351,13 @@ func TestOnlineInstallWiring(t *testing.T) {
 	if !tt.HasText("Ubuntu-24.04") {
 		t.Fatalf("在线列表未显示: %s", texts(tt))
 	}
+	installBtn, ok := tt.AccessByRole(ui.RoleButton, "安装 Ubuntu-24.04")
+	if !ok {
+		t.Fatal("安装按钮缺少含发行版名称的可访问标签")
+	}
+	if installBtn.Bounds.W > 90 {
+		t.Fatalf("安装按钮仍显示发行版名称而过宽: %+v", installBtn.Bounds)
+	}
 	click(t, tt, "安装 Ubuntu-24.04")
 	waitTask(t, a, tasks.Succeeded)
 	if got := fb.callsOf("install"); len(got) != 1 || got[0].target != "Ubuntu-24.04" {

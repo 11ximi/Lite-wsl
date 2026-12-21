@@ -363,3 +363,9 @@
 - 验证命令：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/wsl ./internal/app -run 'TestResource|TestBatch|TestSnapshot|TestParseResources' -count=1` 通过；Windows amd64/ARM64 交叉编译通过（临时产物已删除）。
 - 新增测试：`TestBatchResourcesTrimsHugeCommandFailure`、`TestResourceQueryReadsLinuxProc`（在宿主 Linux 只读执行真实查询并验证进程明细解析）。
 - 仍未验证：真实 Windows 上 `wsl.exe` 对运行中 `archlinux` 的连续资源采样与界面实机显示。
+
+## v0.3.8：在线安装按钮精简
+
+- `view_install.go` 的在线目录安装按钮改为固定「+ 安装」，通过 `Label` / `Tooltip` 保留「安装 <发行版名>」完整名称。
+- 回归测试 `TestOnlineInstallWiring` 验证可访问标签存在且按钮宽度小于 90 DIP；`gofmt -l .`、`go vet ./...`、`go test ./... -count=1` 通过；已导出并目检 `install-dark.png`（按钮统一为「+ 安装」，列表整齐）。
+- 仍未验证：真实 Windows 高 DPI/窄窗下按钮视觉与点击观感。

@@ -39,7 +39,11 @@ func (a *App) viewInstall(c *ui.Context) {
 						ui.Text(c, o.Name).FontSize(bodySize).FontWeight(600).SingleLine().Tooltip(o.Name)
 						ui.Text(c, o.Description).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
 					})
-					actionButton(c, a.t("install.install")+" "+o.Name, "plus", primary).OnClick(func() { a.Install(o.Name); a.invalidate() })
+					name := o.Name
+					actionButton(c, a.t("install.install"), "plus", primary).
+						Label(a.t("install.install") + " " + name).
+						Tooltip(a.t("install.install") + " " + name).
+						OnClick(func() { a.Install(name); a.invalidate() })
 				})
 			}
 		})
