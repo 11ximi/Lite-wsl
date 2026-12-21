@@ -103,9 +103,17 @@ var messages = map[string][2]string{
 	"backup.badPath":             {"请使用绝对路径", "Use an absolute path"},
 	"settings.unsaved":           {"有未保存的修改", "Unsaved edits"},
 	"tray.show":                  {"显示窗口", "Show window"},
-	"tray.terminal":              {"打开终端", "Open terminal"},
+	"tray.terminal":              {"打开默认终端", "Open default terminal"},
 	"tray.refresh":               {"刷新", "Refresh"},
 	"tray.quit":                  {"退出", "Quit"},
+	"tray.distros":               {"发行版快捷操作", "Distribution actions"},
+	"tray.noDistros":             {"暂无发行版", "No distributions"},
+	"tray.selectDistro":          {"请先选择或设置默认发行版", "Select or set a default distribution first"},
+	"tray.openTerminal":          {"打开终端", "Open terminal"},
+	"tray.openExplorer":          {"打开文件资源管理器", "Open File Explorer"},
+	"tray.stopDistro":            {"停止发行版…", "Stop distribution…"},
+	"tray.startDistro":           {"启动发行版", "Start distribution"},
+	"tray.tooltip":               {"Lite WSL · %d 个运行中", "Lite WSL · %d running"},
 	"quit.busy":                  {"仍有任务进行中。退出只释放本应用的轮询与后台资源，不会停止正在执行的 WSL 作业。继续退出？", "Tasks are still running. Quitting releases this app's polling and background resources but does not stop WSL jobs. Quit anyway?"},
 }
 

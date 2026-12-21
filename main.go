@@ -140,15 +140,18 @@ func main() {
 			}
 		}
 		a.OnQuitPrompt = showWindow
+		a.Notify = func(title, body string) {
+			n := mygo.NewNotification(mygo.NotificationOptions{Title: title, Body: body})
+			n.OnClick(func() { showWindow() })
+			if err := n.Show(); err != nil {
+				log.Println("桌面通知不可用:", err)
+			}
+		}
+		a.CopyText = func(text string) { mygo.Clipboard.WriteText(text) }
+		trayRefresh := func() { a.Refresh(); win.Invalidate() }
+		trayQuit := func() { a.RequestQuit() }
 		setupTray := func() {
-			tr, err := a.SetupTray(showWindow, func() {
-				if d, ok := a.SelectedDistro(); ok {
-					a.Launch("terminal", d, "")
-				} else {
-					a.Toast = "请先选择发行版"
-				}
-				win.Invalidate()
-			}, func() { a.Refresh(); win.Invalidate() }, func() { a.RequestQuit() })
+			tr, err := a.SetupTray(showWindow, trayRefresh, trayQuit)
 			if err == nil {
 				tray = tr
 			}
@@ -250,6 +253,7 @@ func main() {
 					changed = a.ApplySnapshot(snap)
 				}
 				if changed {
+					a.SyncTray(tray, showWindow, trayRefresh, trayQuit)
 					win.Invalidate()
 				}
 			})

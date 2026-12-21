@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"lite-wsl/internal/actions"
+	"lite-wsl/internal/backups"
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
@@ -69,6 +70,8 @@ type App struct {
 	ManageModalOp string
 
 	ChoosePath func(string, func(string, error))
+	CopyText   func(string)
+	Notify     func(title, body string)
 	Backend    Backend
 	Store      *settings.Store
 	Settings   settings.Settings
@@ -94,6 +97,7 @@ type App struct {
 	CommandIndex                                int
 	WSLConfigEditorOpen, WSLConfigCaretTop      bool
 	FocusWSLConfigEditor                        bool
+	WSLTemplatePreview                          *wslConfigTemplatePreview
 	FocusDistroSearch                           bool
 	SettingsQuery                               string
 	SidebarRunningFolded, SidebarStoppedFolded  bool
@@ -117,6 +121,14 @@ type App struct {
 	ExportPath, CloneName, CloneDir      string
 	BackupMsg, BackupErr                 string
 	BackupTarget                         string
+	BackupStore                          *backups.Store
+	BackupHistory                        []backups.Entry
+	BackupHistoryLoaded                  bool
+	BackupHistoryErr                     string
+	ArchiveVerifyPath, ArchiveVerifyMsg  string
+	ArchiveVerifyErr                     string
+	ArchiveVerifying                     bool
+	ArchiveVerifyGen                     uint64
 
 	WSLConfig                    *config.Document
 	WSLConfigText, WSLConfigPath string
@@ -148,6 +160,7 @@ type App struct {
 	SettingsBaselinePoll        string
 	SettingsBaselineAutomatic   bool
 	SettingsBaselineAutoInstall bool
+	NotifiedVersion             string
 	AccentDraft                 string
 	FontDraft                   string
 	FontChoices                 []string

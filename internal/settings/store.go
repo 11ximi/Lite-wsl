@@ -23,12 +23,13 @@ type Settings struct {
 	PollSeconds        int    `json:"pollSeconds"`
 	AutoCheckUpdates   bool   `json:"autoCheckUpdates"`
 	AutoInstallUpdates bool   `json:"autoInstallUpdates"`
+	Notifications      bool   `json:"notifications"`
 	AccentColor        string `json:"accentColor"`
 	FontFamily         string `json:"fontFamily"`
 }
 
 func Defaults() Settings {
-	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 2, AutoCheckUpdates: true, AutoInstallUpdates: false}
+	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 2, AutoCheckUpdates: true, AutoInstallUpdates: false, Notifications: true}
 }
 
 type Store struct{ Path string }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/wsl"
 )
 
 //go:embed tray.png
@@ -33,25 +34,102 @@ func brandIcon() ui.ImageSource {
 	return brandIconImg
 }
 
+func (a *App) trayToolTip() string {
+	running := 0
+	for _, d := range a.Distros {
+		if d.State == wsl.Running {
+			running++
+		}
+	}
+	return a.t("tray.tooltip", running)
+}
+
+func (a *App) trayTerminalDistro() (wsl.Distro, bool) {
+	if d, ok := a.SelectedDistro(); ok {
+		return d, true
+	}
+	for _, d := range a.Distros {
+		if d.Default {
+			return d, true
+		}
+	}
+	if len(a.Distros) > 0 {
+		return a.Distros[0], true
+	}
+	return wsl.Distro{}, false
+}
+
+// BuildTrayMenu 生成托盘右键菜单：窗口、默认终端、刷新、按发行版分组的快捷操作与退出。
+func (a *App) BuildTrayMenu(show, refresh, quit func()) *mygo.Menu {
+	items := []*mygo.MenuItem{
+		{Label: a.t("tray.show"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+		{Label: a.t("tray.terminal"), Click: func(*mygo.MenuItem, *mygo.Window) {
+			if d, ok := a.trayTerminalDistro(); ok {
+				a.Launch("terminal", d, "")
+			} else {
+				a.Toast = a.t("tray.selectDistro")
+				a.invalidate()
+			}
+		}},
+		{Label: a.t("tray.refresh"), Click: func(*mygo.MenuItem, *mygo.Window) { refresh() }},
+		mygo.Separator(),
+	}
+	if len(a.Distros) == 0 {
+		items = append(items, &mygo.MenuItem{Label: a.t("tray.noDistros"), Disabled: true})
+	} else {
+		group := &mygo.MenuItem{Label: a.t("tray.distros"), Submenu: nil}
+		for _, distro := range a.Distros {
+			d := distro
+			sub := []*mygo.MenuItem{
+				{Label: a.t("tray.openTerminal"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("terminal", d, "") }},
+				{Label: a.t("tray.openExplorer"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("explorer", d, "") }},
+			}
+			if d.State == wsl.Running {
+				sub = append(sub, &mygo.MenuItem{Label: a.t("tray.stopDistro"), Click: func(*mygo.MenuItem, *mygo.Window) {
+					show()
+					a.AskLifecycle("stop", d)
+					a.invalidate()
+				}})
+			} else if d.State == wsl.Stopped {
+				sub = append(sub, &mygo.MenuItem{Label: a.t("tray.startDistro"), Click: func(*mygo.MenuItem, *mygo.Window) {
+					a.runLifecycle("start", d)
+					a.invalidate()
+				}})
+			}
+			group.Submenu = append(group.Submenu, &mygo.MenuItem{
+				Label:   d.Name,
+				Submenu: sub,
+			})
+		}
+		items = append(items, group)
+	}
+	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: a.t("tray.quit"), Click: func(*mygo.MenuItem, *mygo.Window) { quit() }})
+	return mygo.NewMenu(items)
+}
+
 // SetupTray 失败时返回错误，调用方保留窗口内操作路径，不把托盘设为唯一入口。
 // 左键单击托盘图标立即显示并聚焦主窗口；右键弹出快捷菜单。
-func (a *App) SetupTray(show func(), openTerminal func(), refresh func(), quit func()) (*mygo.Tray, error) {
+func (a *App) SetupTray(show func(), refresh func(), quit func()) (*mygo.Tray, error) {
 	tray, e := mygo.NewTray(mygo.TrayOptions{
 		ID:      "lite-wsl",
 		Icon:    trayIcon,
 		ToolTip: "Lite WSL",
-		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: a.t("tray.show"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
-			{Label: a.t("tray.terminal"), Click: func(*mygo.MenuItem, *mygo.Window) { openTerminal() }},
-			{Label: a.t("tray.refresh"), Click: func(*mygo.MenuItem, *mygo.Window) { refresh() }},
-			mygo.Separator(),
-			{Label: a.t("tray.quit"), Click: func(*mygo.MenuItem, *mygo.Window) { quit() }},
-		}),
+		Menu:    a.BuildTrayMenu(show, refresh, quit),
 	})
 	if e != nil {
 		log.Println("托盘不可用:", e)
 		return nil, e
 	}
+	tray.SetToolTip(a.trayToolTip())
 	tray.OnClick(func() { show() })
 	return tray, nil
+}
+
+// SyncTray 在列表变化后刷新托盘菜单，使运行中/停止状态保持最新。
+func (a *App) SyncTray(tray *mygo.Tray, show func(), refresh func(), quit func()) {
+	if tray == nil {
+		return
+	}
+	tray.SetMenu(a.BuildTrayMenu(show, refresh, quit))
+	tray.SetToolTip(a.trayToolTip())
 }

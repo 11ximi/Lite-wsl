@@ -11,7 +11,7 @@ func TestDefaultsCorruptionAndAtomicSave(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
 	v, e := s.Load()
-	if e != nil || v.Language != "zh" || v.PollSeconds != 2 {
+	if e != nil || v.Language != "zh" || v.PollSeconds != 2 || !v.Notifications {
 		t.Fatalf("%v %+v", e, v)
 	}
 	v.Language = "en"
@@ -62,6 +62,25 @@ func TestAutoCheckDefaultsOnAndPersistsExplicitOff(t *testing.T) {
 	v, err = s.Load()
 	if err != nil || v.AutoCheckUpdates || !v.AutoInstallUpdates {
 		t.Fatalf("automatic install preference did not round-trip: %+v %v", v, err)
+	}
+}
+
+func TestNotificationsDefaultAndExplicitOff(t *testing.T) {
+	s := NewStore(t.TempDir())
+	if err := os.WriteFile(s.Path, []byte(`{"language":"zh","theme":"dark","pollSeconds":2}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Load()
+	if err != nil || !v.Notifications {
+		t.Fatalf("legacy settings should enable notifications by default: %+v %v", v, err)
+	}
+	v.Notifications = false
+	if err := s.Save(v); err != nil {
+		t.Fatal(err)
+	}
+	v, err = s.Load()
+	if err != nil || v.Notifications {
+		t.Fatalf("explicitly disabled notifications did not persist: %+v %v", v, err)
 	}
 }
 

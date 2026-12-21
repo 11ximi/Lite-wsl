@@ -39,6 +39,7 @@ func (a *App) autoInstallEnabled() bool {
 func (a *App) settingsDirty() bool {
 	a.ensureSettingsBaseline()
 	return a.Settings.CloseToTray != a.SettingsBaseline.CloseToTray ||
+		a.Settings.Notifications != a.SettingsBaseline.Notifications ||
 		a.Settings.TerminalCommand != a.SettingsBaseline.TerminalCommand ||
 		a.Settings.IDEPath != a.SettingsBaseline.IDEPath ||
 		a.Lang != a.SettingsBaseline.Language ||
@@ -163,6 +164,7 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 					{0, "sliders", a.t("settings.catGeneral")},
 					{2, "palette", a.t("settings.appearance")},
 					{3, "wrench", a.t("settings.launchers")},
+					{4, "info", a.t("settings.catDiagnostics")},
 				}
 				for _, cat := range cats {
 					active := a.SettingsTab == cat.tab
@@ -214,6 +216,8 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 				sectionTitle = a.t("settings.appearance")
 			case 3:
 				sectionTitle = a.t("settings.launchers")
+			case 4:
+				sectionTitle = a.t("settings.catDiagnostics")
 			}
 
 			ui.Row(c).Shrink(0).FillWidth().Padding(14, 22).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -234,11 +238,16 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 						a.viewSettingsGlobalSection(c)
 						return
 					}
+					if a.SettingsTab == 4 && !searching {
+						a.viewDiagnosticsSection(c)
+						return
+					}
 
 					matched := 0
 					showAppearance := searching || a.SettingsTab == 2
 					showGeneral := searching || a.SettingsTab == 0
 					showTools := searching || a.SettingsTab == 3
+					showDiagnostics := searching || a.SettingsTab == 4
 
 					if showAppearance && a.settingsMatchesQuery(
 						a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"),
@@ -261,7 +270,8 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 
 					if showGeneral && a.settingsMatchesQuery(
 						a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.trayHint"),
-						a.t("settings.poll"), a.t("settings.pollHint"), a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "tray", "poll", "update wsl", "wsl --update", "升级 wsl",
+						a.t("settings.notifications"), a.t("settings.notificationsHint"),
+						a.t("settings.poll"), a.t("settings.pollHint"), "tray", "poll", "notification", "通知",
 					) {
 						matched++
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -271,11 +281,24 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 									ternSwitch(c, "close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray)
 								})
 								insetSeparator(c)
+								settingRow(c, a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
+									ternSwitch(c, "notifications", a.t("settings.notifications"), &a.Settings.Notifications)
+								})
+								insetSeparator(c)
 								settingRow(c, a.t("settings.poll"), a.t("settings.pollHint"), func() {
 									compactInput(c, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
 									ui.Text(c, a.t("settings.secondsUnit")).FontSize(metaSize).TextColor(d.Text3)
 								})
-								insetSeparator(c)
+							})
+						})
+					}
+
+					if showGeneral && a.settingsMatchesQuery(
+						a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新",
+					) {
+						matched++
+						ui.Column(c).FillWidth().Gap(6).Children(func() {
+							settingGroup(c).Children(func() {
 								running := false
 								if a.Tasks != nil {
 									for _, task := range a.Tasks.Snapshot() {
@@ -297,6 +320,13 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 								})
 							})
 						})
+					}
+
+					if showDiagnostics && a.settingsMatchesQuery(
+						a.t("settings.catDiagnostics"), a.t("diag.title"), a.t("diag.hint"), "diagnostic", "health", "诊断", "日志",
+					) {
+						matched++
+						a.viewDiagnosticsSection(c)
 					}
 
 					if showTools && a.settingsMatchesQuery(
@@ -626,6 +656,8 @@ func (a *App) viewSettingsGlobalSection(c *ui.Context) {
 			notice(c, a.WSLConfigMsg, false)
 		})
 
+		a.viewWSLConfigTemplates(c)
+
 		a.viewStructuredGlobal(c)
 	})
 }
@@ -686,6 +718,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 		if dirty {
 			actionButton(c, a.t("settings.reset"), "", ghost).OnClick(func() {
 				a.Settings.CloseToTray = a.SettingsBaseline.CloseToTray
+				a.Settings.Notifications = a.SettingsBaseline.Notifications
 				a.Settings.TerminalCommand = a.SettingsBaseline.TerminalCommand
 				a.Settings.IDEPath = a.SettingsBaseline.IDEPath
 				a.SettingsPoll = a.SettingsBaselinePoll

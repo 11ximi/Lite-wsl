@@ -32,6 +32,7 @@ internal/tasks          任务状态机、互斥键、历史上限、取消语�
 internal/settings       settings.json 校验、原子持久化、损坏文件备份回退
 internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构化字段校验、冲突检测与锁
 internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
+internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
 internal/i18n           中英词条目录（catalog / visual / workbench）
 internal/theme          内置浅深主题与 6 套经典主题数据（themes_gen.go 由 gen 生成）
 internal/app            状态、页面、主题与设计 token、动效、确认流、轮询、托盘、演示后端
@@ -42,15 +43,15 @@ docs/                   VERIFICATION、FEATURE-MATRIX、PERFORMANCE、TROUBLESHO
                         MIGRATION、UI-PRODUCT-REVIEW 等（TERN-DESIGN-SYSTEM 为旧 Tern 规范，待 Arc 迁移后清理）
 ```
 
-**依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
+**依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n, backups}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
 
-`internal/platform`、`internal/wsl`、`internal/tasks`、`internal/settings`、`internal/config`、`internal/actions`、`internal/i18n`、`internal/theme` **不得** import `github.com/egoist/mygo` 或 `mygo/ui`，保证可在 Linux 无窗口测试并可注入假执行器。只有 `internal/app`、`main` 及其 `frame_probe` 文件依赖 MyGo。系统调用通过接口注入（`platform.Runner`、`app.Backend`、`config.Executor`），禁止在业务包中直接执行 `wsl.exe` 或触碰桌面 API。
+`internal/platform`、`internal/wsl`、`internal/tasks`、`internal/settings`、`internal/config`、`internal/actions`、`internal/backups`、`internal/i18n`、`internal/theme` **不得** import `github.com/egoist/mygo` 或 `mygo/ui`，保证可在 Linux 无窗口测试并可注入假执行器。只有 `internal/app`、`main` 及其 `frame_probe` 文件依赖 MyGo。系统调用通过接口注入（`platform.Runner`、`app.Backend`、`config.Executor`），禁止在业务包中直接执行 `wsl.exe` 或触碰桌面 API。
 
 ## 常用命令
 
 ```sh
 go test ./...                                    # 全部测试（不访问真实 WSL、不联网）
-go test -race ./internal/wsl ./internal/app ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n
+go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n
 go vet ./...                                     # 静态检查
 gofmt -l .                                       # 与 CI 一致的格式检查（应无输出）
 go run . --demo                                  # Linux/WSL 界面预览（需要桌面显示环境）

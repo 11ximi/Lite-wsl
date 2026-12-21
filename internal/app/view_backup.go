@@ -1,6 +1,10 @@
 package app
 
 import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -19,6 +23,20 @@ func (a *App) viewBackup(c *ui.Context) {
 				field(c, "import-name", a.t("backup.name"), a.t("backup.nameHint"), &a.ImportName)
 				a.pathField(c, "import-dir", "import-directory", a.t("backup.dir"), a.t("backup.dirHint"), &a.ImportDir, "new-directory")
 				a.pathField(c, "import-archive", "import-file", a.t("backup.archive"), a.t("backup.archiveHint"), &a.ImportArchive, "open-tar")
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+					actionButton(c.Key("backup-verify-archive"), a.t("backup.verifyArchive"), "check", secondary).Disabled(a.ArchiveVerifying || strings.TrimSpace(a.ImportArchive) == "").OnClick(func() {
+						a.VerifyArchive(a.ImportArchive)
+						a.invalidate()
+					})
+					if a.ArchiveVerifying && a.archiveVerifyMatches(a.ImportArchive) {
+						ui.Icon(c, icons["refresh"]).FontSize(iconSm).TextColor(d.Accent).Shrink(0)
+						ui.Text(c, a.t("backup.verifying")).FontSize(metaSize).TextColor(d.Text3).SingleLine()
+					}
+				})
+				if a.archiveVerifyMatches(a.ImportArchive) {
+					notice(c, a.ArchiveVerifyErr, true)
+					notice(c, a.ArchiveVerifyMsg, false)
+				}
 			case 1:
 				sectionHeading(c, a.t("backup.exportTitle"), a.t("backup.exportHint"), "")
 				a.viewBackupTarget(c)
@@ -44,6 +62,49 @@ func (a *App) viewBackup(c *ui.Context) {
 			})
 		})
 		ui.Text(c, a.t("task.cancelHint")).FontSize(captionSize).TextColor(d.Text3).Padding(0, 4)
+		a.viewBackupHistory(c)
+	})
+}
+
+func (a *App) viewBackupHistory(c *ui.Context) {
+	if len(a.BackupHistory) == 0 && a.BackupHistoryErr == "" {
+		return
+	}
+	d := design(c)
+	panel(c).Gap(10).Children(func() {
+		sectionHeading(c, a.t("backup.historyTitle"), a.t("backup.historyHint"), "")
+		if a.BackupHistoryErr != "" {
+			notice(c, a.BackupHistoryErr, true)
+		}
+		shown := 0
+		for i := len(a.BackupHistory) - 1; i >= 0 && shown < 8; i-- {
+			e := a.BackupHistory[i]
+			shown++
+			ui.Column(c.Key("backup-history-"+e.ID)).FillWidth().Gap(4).Padding(8, 10).Radius(rowRadius).
+				Background(d.WellBg).Children(func() {
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(26, 26).Radius(chipRadius).Background(d.AccentSoft).Center().Shrink(0).Children(func() {
+						ui.Icon(c, icons["backup"]).FontSize(iconSm).TextColor(d.Accent)
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+						ui.Text(c, fmt.Sprintf("%s · %s", e.Distro, formatBytesIEC(uint64(max(e.Size, 0))))).FontSize(metaSize).TextColor(d.Text2).SingleLine()
+						ui.Text(c, filepath.Base(e.Path)+" · "+e.CreatedAt+" · "+shortHash(e.SHA256)).Font(monoFont).
+							FontSize(captionSize).TextColor(d.Text3).SingleLine().Tooltip(e.Path + "\nSHA-256 " + e.SHA256)
+					})
+					actionButton(c.Key("backup-history-verify-"+e.ID), a.t("backup.verifyArchive"), "check", ghost).Disabled(a.ArchiveVerifying).OnClick(func() {
+						a.VerifyArchive(e.Path)
+						a.invalidate()
+					})
+				})
+				if a.archiveVerifyMatches(e.Path) {
+					notice(c, a.ArchiveVerifyErr, true)
+					notice(c, a.ArchiveVerifyMsg, false)
+				}
+			})
+		}
+		if len(a.BackupHistory) == 0 {
+			ui.Text(c, a.t("backup.historyEmpty")).FontSize(metaSize).TextColor(d.Text3)
+		}
 	})
 }
 

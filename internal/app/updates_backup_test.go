@@ -92,13 +92,13 @@ func TestCommandPaletteArrowRevealsSelection(t *testing.T) {
 }
 
 func TestBackupChooseIndependentDistroAndStyledTabs(t *testing.T) {
-	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped}, {Name: "Debian", State: wsl.Running}}}
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped}, {Name: "Debian", State: wsl.Running}}, exportFile: true}
 	a, _ := newTestApp(t, fb)
 	a.Select("Ubuntu")
 	a.Page = "backup"
 	a.SidebarCollapsed = true
 	a.BackupTab = 1
-	a.ExportPath = `D:\Backups\out.tar`
+	a.ExportPath = filepath.Join(t.TempDir(), "out.tar")
 	tt := ui.NewTesterWith(a.View, 1100, 760, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()

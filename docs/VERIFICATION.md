@@ -325,3 +325,33 @@
 - 回归测试：`TestParseDiskUsage`、`TestDetailsReadsDiskUsageOnlyWhenRunning`、`TestManagementContracts/compact`、运行中 compact 拒绝、`TestDiskAnalysisAndCompactWorkflow`（分析信息、确认流、任务调用）。
 - 命令：`gofmt -l .` 无输出、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/wsl ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；导出并目检 `dist/previews/state-management.png`。
 - 仍未验证：真实 Windows 上 `wsl --manage <distro> --compact` 的 VHDX 回收效果、耗时与 3.0.1+ 能力、`df -B1 /` 真实数据（仅 fake runner/预览夹具验证）。
+
+## v0.3.6：托盘、通知、诊断、配置模板与备份清单
+
+### 自动化命令
+
+| 命令 | 结果 |
+| --- | --- |
+| `gofmt -l .` | 无输出 |
+| `go vet ./...` | 通过 |
+| `go test ./... -count=1` | 全部包通过（含 `internal/backups` 新包与 `internal/app` 新增 tray/通知/诊断/模板/备份历史 headless 测试） |
+| `go test -race ./internal/wsl ./internal/theme ./internal/update ./internal/backups ./internal/settings ./internal/config ./internal/actions ./internal/tasks ./internal/i18n -count=1` | 全部通过，无数据竞争 |
+| `go test -race ./internal/app -run 'TestTrayMenuReflects|TestNotificationsRespect|TestDiagnosticReport|TestWSLConfigTemplate|TestBackupHistoryAndArchive|TestWSLConfig|TestSettings|TestUpdate' -count=1` | 通过（51.9s），无数据竞争 |
+| `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl-0.3.6-amd64.exe .` | 通过，产物 23M |
+| `GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl-0.3.6-arm64.exe .` | 通过，产物 21M |
+
+### 新增覆盖与 Headless 预览
+
+- 托盘：`TestTrayMenuReflectsDistrosAndActions` 用假后端验证动态发行版子菜单（运行中显示停止、已停止显示启动）、默认终端、停止确认、空列表占位、刷新/退出/显示回调与运行数量 Tooltip。
+- 通知：`TestNotificationsRespectSettingAndDeduplicateUpdates` 验证任务成功/失败通知、缺少 UI Dispatch 不触发、更新通知按版本去重、关闭开关后静默；`internal/settings` 新增默认开启与显式关闭持久化测试。
+- 诊断：`TestDiagnosticReportAndCopy` 验证 WSL/内核/Windows 版本、发行版统计、配置校验、更新与失败任务原文汇总，点击「复制诊断报告」写入剪贴板。
+- 配置模板：`TestWSLConfigTemplatePreviewApplyAndSave` 验证预览不改草稿/不写盘、应用后保存保留 BOM/CRLF/注释/未知键并生成备份；`TestWSLConfigTemplateHeadlessUI` 通过 headless 点击模板与「应用模板到草稿」。
+- 备份：`internal/backups` 新增清单上限/去重/损坏与普通文件校验测试；`TestBackupHistoryAndArchiveVerification` 验证导出清单、历史页渲染、点击校验通过、篡改文件后报不匹配，以及带清单的篡改归档在导入前被拒绝且未调用后端。
+- `LITE_WSL_PREVIEW_DIR=/tmp/lw-ext-prev go test ./internal/app -run TestExtensionPreviews -count=1` 导出并目检 `diagnostics-light/dark.png`、`settings-templates-light/dark.png`、`backup-history-light/dark.png`：浅深主题、中文文案、差异行与备份历史按钮可见，模板按钮文字在修复 `ButtonBase` 可见子文本后正常显示。
+
+### 仍未验证
+
+- 真实 Windows 桌面托盘菜单交互（子菜单点击、Tooltip、系统通知权限与点击聚焦窗口）。
+- 真实 Windows 上导出 tar 后的清单记录与归档 SHA-256 校验（当前仅 fake backend 写入模拟归档测试）。
+- 真实用户 `.wslconfig` 上应用场景模板并保存（当前仅在临时目录测试文件验证保留格式、备份与写入）。
+- ARM64 实机运行与安装包静默升级重启交接（仅交叉编译与既有发布脚本验证）。

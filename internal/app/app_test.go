@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,13 +23,14 @@ import (
 type call struct{ op, target, detail string }
 
 type fakeBackend struct {
-	mu        sync.Mutex
-	distros   []wsl.Distro
-	online    []wsl.Online
-	calls     []call
-	importErr error
-	onInstall func(context.Context) error
-	resources map[string]wsl.Resources
+	mu         sync.Mutex
+	distros    []wsl.Distro
+	online     []wsl.Online
+	calls      []call
+	importErr  error
+	onInstall  func(context.Context) error
+	resources  map[string]wsl.Resources
+	exportFile bool
 }
 
 func (f *fakeBackend) List(context.Context) ([]wsl.Distro, error) {
@@ -78,6 +80,9 @@ func (f *fakeBackend) Import(ctx context.Context, name, dir, archive string) err
 }
 func (f *fakeBackend) Export(ctx context.Context, d wsl.Distro, path string) error {
 	f.record("export", d.Name, path)
+	if f.exportFile {
+		return os.WriteFile(path, []byte("fake-export-archive"), 0600)
+	}
 	return nil
 }
 func (f *fakeBackend) Clone(ctx context.Context, d wsl.Distro, name, dir string) error {

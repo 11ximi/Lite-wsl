@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"lite-wsl/internal/actions"
+	"lite-wsl/internal/backups"
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/i18n"
 	"lite-wsl/internal/settings"
@@ -28,11 +30,23 @@ func New(b Backend, store *settings.Store, acts *actions.Service, tm *tasks.Mana
 		}
 	}
 	a.applySettingsFields()
+	if store != nil {
+		a.BackupStore = backups.NewStore(filepath.Join(filepath.Dir(store.Path), "backups.json"))
+		a.LoadBackupHistory()
+	}
 	if tm != nil {
 		tm.OnChange = func() { a.invalidate() }
 		tm.OnComplete = func(task tasks.Task) {
-			if task.Kind == "manage" && task.State == tasks.Succeeded && a.Dispatch != nil {
-				a.Dispatch(func() { a.LoadDetails() })
+			if a.Dispatch != nil {
+				a.Dispatch(func() {
+					if task.Kind == "manage" && task.State == tasks.Succeeded {
+						a.LoadDetails()
+					}
+					if task.Kind == "export" && task.State == tasks.Succeeded {
+						a.LoadBackupHistory()
+					}
+					a.notifyTask(task)
+				})
 			}
 			if a.RequestRefresh != nil {
 				a.RequestRefresh()
@@ -291,8 +305,24 @@ func (a *App) DoImport() {
 		a.BackupErr = a.t("backup.needImport")
 		return
 	}
+	history := append([]backups.Entry(nil), a.BackupHistory...)
+	manifest, hasManifest := backups.FindByPath(history, archive)
+	stageImport := a.t("backup.importing")
+	stageVerify := a.t("backup.verifying")
+	verifyFailed := a.t("backup.verifyFailed")
+	mismatch := a.t("backup.verifyMismatch", formatBytesIEC(uint64(max(manifest.Size, 0))), shortHash(manifest.SHA256), "{size}", "{hash}")
 	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "import", a.t("backup.import")+" "+name, func(ctx context.Context, stage func(string)) error {
-		stage("校验并导入")
+		stage(stageImport)
+		if hasManifest {
+			stage(stageVerify)
+			sum, size, err := backups.HashFile(archive)
+			if err != nil {
+				return fmt.Errorf("%s: %w", verifyFailed, err)
+			}
+			if size != manifest.Size || !strings.EqualFold(sum, manifest.SHA256) {
+				return errors.New(strings.ReplaceAll(strings.ReplaceAll(mismatch, "{size}", formatBytesIEC(uint64(max(size, 0)))), "{hash}", shortHash(sum)))
+			}
+		}
 		return a.Backend.Import(ctx, name, dir, archive)
 	}); e != nil {
 		a.BackupErr = e.Error()
@@ -308,9 +338,27 @@ func (a *App) DoExport() {
 	}
 	path := strings.TrimSpace(a.ExportPath)
 	a.BackupMsg, a.BackupErr = "", ""
+	store := a.BackupStore
+	stageExport := a.t("backup.exportingTar")
+	stageHash := a.t("backup.hashing")
+	manifestFailed := a.t("backup.manifestFailed")
 	if _, e := a.Tasks.Submit(a.taskContext(), "export:"+d.Name, "export", a.t("backup.export")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
-		stage("导出到 tar")
-		return a.Backend.Export(ctx, d, path)
+		stage(stageExport)
+		if err := a.Backend.Export(ctx, d, path); err != nil {
+			return err
+		}
+		if store == nil {
+			return nil
+		}
+		stage(stageHash)
+		entry, err := backups.Describe(path, d.Name, d.ID)
+		if err != nil {
+			return fmt.Errorf("%s: %w", manifestFailed, err)
+		}
+		if err := store.Add(entry); err != nil {
+			return fmt.Errorf("%s: %w", manifestFailed, err)
+		}
+		return nil
 	}); e != nil {
 		a.BackupErr = e.Error()
 	}

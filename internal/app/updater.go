@@ -11,7 +11,7 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.5"
+const Version = "0.3.6"
 
 // 检查更新串行经过最新版跳转、SHA256SUMS 与安装包 HEAD；给慢速代理链路留足重试预算。
 const updateCheckTimeout = 90 * time.Second
@@ -209,6 +209,7 @@ func (u *AutoUpdater) check(auto bool) {
 			return
 		}
 		a.Update = UpdateInfo{Available: true, Checked: true, Release: rel, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
+		a.notifyUpdate(rel)
 		u.beginAutomatic()
 	})
 }

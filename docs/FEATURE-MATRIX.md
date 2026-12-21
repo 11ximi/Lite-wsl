@@ -37,7 +37,11 @@
 | 磁盘扩容 | 模拟验证 | 详情 → 管理 | `manage.go`、`manage_test.go` | 需能力支持；必须无运行中发行版；不自动 shutdown；整数单位 |
 | WSL 1/2 转换 | 模拟验证 | 详情 → 管理 | `manage.go`、`manage_test.go` | 能力探测；必须停止；执行后列表核对版本 |
 | 默认用户 | 模拟验证 | 详情 → 管理 / wsl.conf | `manage.go`、`fields.go` | 优先 `--set-default-user`（能力支持）；否则明确提示用 wsl.conf |
-| 托盘、关闭到托盘、主题、双语、设置持久化 | 模拟验证（桌面集成未验收） | 设置、窗口生命周期 | `main.go`、`tray.go`、`settings/store.go`、`app_test.go` | 托盘创建失败保留窗口入口；桌面托盘交互未人工验收 |
+| 托盘快捷操作与系统通知 | 模拟验证（真实桌面集成未验收） | 托盘菜单；设置 → 常规 | `tray.go`、`main.go`、`notifications.go`、`extensions_test.go` | 动态列出各发行版终端/Explorer/启动/停止子菜单（停止需确认）、默认终端、刷新、退出与运行数 Tooltip；任务完成/失败与新版本系统通知（版本去重，可关闭，默认开启）；真实 Windows 托盘交互与通知权限/点击未人工验收 |
+| 健康检查与诊断中心 | 模拟验证 | 设置 → 诊断 | `diagnostics.go`、`extensions_test.go` | 只读汇总版本、发行版统计、配置校验、更新、失败任务、VHDX/磁盘；复制报告到剪贴板；不写配置、不启动/停止发行版 |
+| `.wslconfig` 场景模板与差异预览 | 模拟验证 | 设置 → WSL 全局配置 | `wslconfig_templates.go`、`extensions_test.go` | 4 个场景模板仅修改共享草稿并先展示字段级差异；保留注释/未知键/BOM/换行，保存仍走备份、原子替换与冲突检测；未真实写入用户 `.wslconfig` |
+| 备份清单、历史与归档校验 | 模拟验证 | 导入/导出/克隆页 → 导出历史/导入校验 | `internal/backups/store.go`、`backup_history.go`、`view_backup.go`、`extensions_test.go` | 导出后记录真实大小与 SHA-256 到 `backups.json`（上限 200）；历史页与导入页校验匹配/篡改；不删除归档；真实 tar 导出与校验未在 Windows 执行 |
+| 托盘、关闭到托盘、主题、双语、设置持久化 | 模拟验证（桌面集成未验收） | 设置、窗口生命周期 | `main.go`、`tray.go`、`settings/store.go`、`app_test.go` | 托盘创建失败保留窗口入口；动态菜单/通知接线见上行；桌面托盘交互未人工验收 |
 | 主题 | 已实现（真实渲染测试 + Windows 截图） | 设置 → 外观 | `internal/theme/`、`internal/app/theme.go`、`view_settings.go` | 6 套经典主题 + system/light/dark；One Dark Pro 默认；无自定义编辑器 |
 | 远程桌面 xrdp、GPU 状态、磁盘挂载、VHD 压缩、重命名、OCI/LXC/URL 安装、注册表安装源 | 缺失 | 无入口 | - | 已在 README 列为后续；本轮未实现，避免占位按钮 |
 | 状态栏 WSL IP、挂载数量、健康状态详情 | 缺失 | 无入口 | - | 未把系统 IP 或挂载状态作为本轮功能 |
