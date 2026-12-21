@@ -270,7 +270,7 @@
 
 - 内置 Arc Dark / Arc Light 调整色阶：侧栏为冷调壳层（Dark `#0B151A`、Light `#E6EEF1`），工作区为中性底板（Dark `#1B1D26`、Light `#F8F9FB`），卡片抬升（Dark `#272B36`、Light `#FFFFFF`），并用回归测试断言侧栏与工作区亮度差和无材质回退。
 - 圆角层级调整为芯片 6 / 控件 8 / 内层 10 / 卡片 14 / 工作区 16 / 弹窗 18 DIP；工作区与侧栏留 8 DIP 间距，上下留出轻量壳层边距。
-- `mainWindowOptions` 启用 `Vibrancy: mygo.VibrancyAcrylic`；`shellChrome` / `workspacePaneBg` 在 `c.Vibrancy()` 为真时使用不同透明度与色相透出材质，无材质环境与 Opaque Glass 主题保持完全不透明。
+- `mainWindowOptions` 启用 `Vibrancy: mygo.VibrancyAcrylic`；`shellChrome` / `workspacePaneBg` 在 `c.Vibrancy()` 为真时使用不同透明度与色相透出材质；Opaque Glass 主题使用更实的透明度但仍透出材质，只有无材质环境保持完全不透明（v0.3.9 修复后补正）。
 - 验证命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译均通过。
 - 通过 `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestWorkbenchV2Previews|TestResourceInsightsPreviews' -count=1` 导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`state-settings-dirty-800x600.png`：侧栏与工作区/卡片层级清晰、圆角与间距协调。
 - 仍未验证：真实 Windows 11 22H2+ 窗口上的 Acrylic 透出观感（headless 只验证了半透明令牌与不透明回退，真实系统材质需实机确认）。
@@ -284,7 +284,7 @@
 
 ### 强调色玻璃侧栏与左下状态页脚
 
-- 根部在 `c.Vibrancy()` 且非 Opaque 主题时改为透明，由顶栏与主区域半透明壳层透出 Acrylic；`sidebarSurface` 将主题侧栏色与强调色混合（深色 24%、浅色 14%），`shellChrome` 深色 alpha 0.42 / 浅色 0.62，工作区保持中性并 alpha 0.82 / 0.90，形成明显蓝调侧栏与中性工作区色差。
+- 根部在 `c.Vibrancy()` 时为透明（`c.Root()` 与内容列都透明），由顶栏与主区域半透明壳层透出 Acrylic；`sidebarSurface` 将主题侧栏色与强调色混合（深色 24%、浅色 14%），`shellChrome` 深色 alpha 0.42 / 浅色 0.62，工作区保持中性并 alpha 0.82 / 0.90，形成明显蓝调侧栏与中性工作区色差。
 - 移除横跨全窗的底部状态栏：状态灯 + WSL 版本/状态 + 任务活动按钮移入左下侧栏页脚；有任务时在页脚内展开最近任务行与取消按钮，工作区底部只留 6 DIP 间距。
 - 回归测试更新 `TestArcThemesLayerGlassAndDistinctShells`、`TestOneDarkProIsDefaultAndSystemFollowsAppearance`，新增 `TestSidebarStatusFooterStaysInLowerLeft`。
 - 命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`workbench-1-zh-dark-800x600.png`。
@@ -379,3 +379,17 @@
 - 验证命令结果：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/wsl -count=1` 通过，`go test -race ./internal/app -run 'TestFetchSnapshot|TestResourceSampling|TestResourceNotice|TestResourceHistory|TestResourceInsights|TestPoller|TestBatch'` 通过，`go test -race ./internal/i18n ./internal/tasks ./internal/settings ./internal/config` 通过；Windows amd64/ARM64 交叉编译通过（临时产物已删除）。
 - 文档清理：删除过期的 `docs/TERN-DESIGN.md`、`docs/tern-themes.json`、`docs/MULTI-PI-PLAN.md`、`docs/REDESIGN-BRIEF.md`、`docs/UI-PRODUCT-REVIEW.md`、`docs/UI-REFRESH.md`；精简重写 `README.md`，更新 `TODO.md`、`AGENTS.md`、`docs/ARC-DESIGN-SYSTEM.md`、`docs/FEATURE-MATRIX.md` 与 `docs/PERFORMANCE.md` 中的过时描述。
 - 仍未验证：真实 Windows 上 CPU 满载时的采样耗时、超时提示与界面观感，50 个运行发行版的总采样耗时与超时行为；本轮只有 fake runner/backend、headless 测试与宿主机 Linux 只读查询。
+
+## v0.3.10：Arc 透明玻璃修复与全量排查
+
+- 现象：Windows 11 22H2（build 22621）上运行 v0.3.9，窗口扩展样式确认 `WS_EX_NOREDIRECTIONBITMAP` 已设置、`DwmGetWindowAttribute(38)` 返回 `backdrop=3`（Acrylic），但用彩色测试窗垫在应用窗口后方截屏，窗口内部完全不透明，看不到材质。
+- 根因：`internal/app/view.go` 只把 `ui.Column(c)` 内容列设为透明，而 MyGo 的隐式窗口根元素 `c.Root()` 仍按主题绘制不透明背景（页底色），把整层 Acrylic 材质盖住。按 MyGo v0.9.2 `ui.Context.Vibrancy` 文档，需要把 `c.Root().Background(ui.Transparent)` 设成透明。
+- 修复：`c.Vibrancy()` 为真且非 Opaque 特殊主题时把 `c.Root()` 与内容列都设为透明；`Opaque Glass` / `Opaque Glass Light` 特殊主题与无材质环境保持不透明主题色。
+- 回归测试：`TestArcGlassRendersTransparentRootWithVibrancy` 用 headless `Tester.SetVibrancy(true)` 检查壳层像素 alpha：无材质为 255，常规主题有材质时小于 255，`opaque-glass` 特殊主题在材质下仍为 255；`TestOpaqueGlassThemeStaysOpaqueWithVibrancy` 断言特殊主题所有表面保持完全不透明。
+- 全量排查（`TestAllPagesKeepGlassWithVibrancy`、`TestOpaqueGlassThemesStayOpaqueOnAllPages`、`TestEveryDialogUsesGlassMaterial`）发现并修复的同类阻断与最终口径：
+  - `internal/app/view.go`：主区域不再满铺 `shellChrome`（原来工作区卡片叠在壳层上半透明相乘，实际透明度只有 1%–10%）；壳层底色只画在标题栏与侧边栏，主区域圆角工作区使用 `workspacePaneBg`（混入少量强调色，Arc Dark alpha 0.74 / Light 0.84）作为单层玻璃，下面只有系统材质没有应用信息，保持清晰可见的透明效果；内容卡片保持实底保证可读。
+  - 设置页/设置模态属于叠层场景：打开设置页时工作区卡片切换为专用 `settingsGlassBg`（混入强调色，Dark alpha 0.88 / Light 0.93），设置模态同样使用 `settingsGlassBg` + `glass.Blur`，内层右栏透明避免重复叠层，左栏用 `tintedSurface` 半透明主题色，保证设置项不与下层页面信息叠在一起。
+  - 动作编辑弹窗盖在当前页面上属于叠层，定为 `glass.Blur` + `modalGlassBg`（Dark 0.90 / Light 0.94），下层页面保持模糊压暗且文字不透上来。
+  - `Opaque Glass` / `Opaque Glass Light` 按特殊主题处理：`shellChrome`、`workspacePaneBg`、`settingsGlassBg`、`modalGlassBg`、`modalSidebarBg` 均保持完全不透明，不显示材质。
+  - 回归防护：`TestAllPagesKeepGlassWithVibrancy` 遍历 6 个页面 × 4 个常规/经典主题，断言有材质时最小 alpha 在 170–254 之间（既有玻璃又不接近完全透明穿底）、关闭材质后整窗不透明；`TestOpaqueGlassThemesStayOpaqueOnAllPages` 断言特殊主题在材质下整窗 alpha == 255；`TestEveryDialogUsesGlassMaterial` 静态扫描所有 `ui.DialogBase` 回调必须包含 `glass.Blur` 与半透明玻璃底（`modalGlassBg` 或 `settingsGlassBg`）；`TestArcThemesLayerGlassAndDistinctShells` 校验主区域强调色色相与设置页更高不透明度。
+- 仍未在真实 Windows 窗口上复验修复后的 Acrylic 观感（本轮按用户要求不再前台弹窗；仅完成 headless 像素断言与代码/MyGo 文档核对）。

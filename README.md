@@ -4,7 +4,7 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.3.9，提供 x64 / ARM64 安装包与便携包，校验值见发行页 `SHA256SUMS.txt`）。
+- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.3.10，提供 x64 / ARM64 安装包与便携包，校验值见发行页 `SHA256SUMS.txt`）。
 - 默认安装到 `D:\LiteWsl`，向导中可修改；应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖安装不会丢失设置。
 - 设置中可手动检查更新，或开启「自动下载、安装并重启」：下载后校验大小与 SHA-256，再退出、静默安装并重启。
 - 程序使用本机 WSL；ARM64 仅做交叉编译与包结构检查，未经实机验证。

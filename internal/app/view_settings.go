@@ -56,7 +56,7 @@ func (a *App) viewSettingsModal(c *ui.Context) {
 		modalH := min(float32(600), max(float32(420), height-60))
 		p.Width(780).MaxWidthPercent(92).Height(modalH).MaxHeightPercent(88).
 			Radius(dialogRadius).Clip().
-			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(d)).
+			Material(glass.Blur{Radius: 24}).Background(settingsGlassBg(d)).
 			Border(1, d.Line2).Shadow(0, 20, 52, -8, ui.RGBA(0, 0, 0, 0.48)).
 			Transition(modalTransition())
 		if d.Dark {
@@ -112,8 +112,14 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 	leftBg := d.WellBg
 	rightBg := d.WorkspaceBg
 	if isModal {
-		leftBg = modalSidebarBg(d)
-		rightBg = modalGlassBg(d)
+		// 模态面板本身已经绘制 settingsGlassBg + glass.Blur；内层右栏必须透明，
+		// 否则两层半透明叠加成近乎不透明，设置窗里的磨砂玻璃会消失。
+		leftBg = tintedSurface(c, d, d.Shell, 0.35, 0.45)
+		rightBg = ui.Transparent
+	} else if c.Vibrancy() && !d.Opaque {
+		// 工作区卡片本身已切换为 settingsGlassBg；内层右栏透明避免再叠一层，只让左栏加轻微主题色。
+		leftBg = tintedSurface(c, d, d.WellBg, 0.42, 0.52)
+		rightBg = ui.Transparent
 	}
 
 	ui.Row(c).Fill().MinHeight(0).Background(rightBg).AlignItems(ui.Stretch).Children(func() {

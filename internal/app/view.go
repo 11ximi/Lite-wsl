@@ -106,20 +106,31 @@ func (a *App) View(c *ui.Context) {
 
 	root := ui.Column(c).Fill()
 	if c.Vibrancy() && !d.Opaque {
-		// 根部必须透明，Acrylic 材质才能透过标题栏、侧栏与工作区的半透明表面呈现。
+		// 必须把窗口的隐式根元素设为透明：只给内容列设透明盖不住根元素绘制的主题底色，
+		// Acrylic 材质会被整层不透明底色挡住。Opaque 特殊主题保持不透明。
+		c.Root().Background(ui.Transparent)
 		root.Background(ui.Transparent)
 	} else {
 		root.Background(shellChrome(c, d))
 	}
 	root.Children(func() {
 		a.viewApplicationTitleBar(c)
-		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Background(shellChrome(c, d)).Children(func() {
+		// 壳层底色只画在标题栏与侧边栏上；主区域不再铺一层壳层底色，
+		// 否则工作区卡片会叠在壳层之上，两层半透明叠加后几乎不透明，玻璃被间接盖住。
+		workspaceBg := workspacePaneBg(c, d)
+		if a.Page == "settings" && c.Vibrancy() && !d.Opaque {
+			// 打开设置页时把工作区玻璃调高透度（更实但仍半透明），避免设置项直接穿透、与下层信息混杂。
+			workspaceBg = settingsGlassBg(d)
+		}
+		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Background(ui.Transparent).Children(func() {
 			if showDockedSidebar {
-				a.viewDistroDirectory(c, false)
+				ui.Column(c).Width(sidebarWidth).Shrink(0).FillHeight().Background(shellChrome(c, d)).Children(func() {
+					a.viewDistroDirectory(c, false)
+				})
 			}
 			// Arc 风格右侧圆角内容卡片：切换发行版与页面时仅更新卡片内部，外层壳层保持静止。
 			ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 6, cardInsetLeft).Children(func() {
-				applyWorkspaceCard(ui.Column(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0), c, d).Children(func() {
+				applyWorkspaceCard(ui.Column(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0), c, d, workspaceBg).Children(func() {
 					switch a.Page {
 					case "distros":
 						a.viewDistros(c)

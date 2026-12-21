@@ -379,8 +379,8 @@ func sidebarSurface(d designTokens) ui.Color {
 	return mix(d.Shell, d.Accent, amount)
 }
 
-// shellChrome 返回外层壳层底色：Windows 11 Acrylic 可用时用强调色半透明壳层透出材质，
-// 否则回退到不透明的强调色壳层；Opaque 主题始终保持主题原色且完全不透明。
+// shellChrome 返回外层壳层底色：系统材质可用时用强调色半透明壳层透出材质，
+// 否则回退到不透明的强调色壳层。Opaque Glass 等特殊主题保持完全不透明。
 func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.Shell
@@ -395,22 +395,59 @@ func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	return base
 }
 
-// workspacePaneBg 返回主工作区圆角视口底色：玻璃模式下比壳层更实但保留微透，
-// 中性工作区与强调色侧栏拉开色差；无材质或 Opaque 主题使用不透明 WorkspaceBg。
+// workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时在主题工作区色中混入少量强调色
+// 并保留清晰可见的透明玻璃（Dark 0.74 / Light 0.84）。它只叠在系统材质上、下面没有应用信息，
+// 只要不是完全透明穿底即可；无材质环境或特殊 Opaque 主题使用不透明 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.WorkspaceBg
 	}
 	if c.Vibrancy() {
-		if d.Dark {
-			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.82)
+		amount := float32(0.06)
+		if !d.Dark {
+			amount = 0.04
 		}
-		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
+		base := mix(d.WorkspaceBg, d.Accent, amount)
+		if d.Dark {
+			return ui.RGBA(base.R, base.G, base.B, 0.74)
+		}
+		return ui.RGBA(base.R, base.G, base.B, 0.84)
 	}
 	return d.WorkspaceBg
 }
 
+// tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用且非 Opaque 主题时
+// 只叠加半透明底色，让下层玻璃透出来，无材质环境或特殊主题保持原色不透明。
+func tintedSurface(c *ui.Context, d designTokens, col ui.Color, darkAlpha, lightAlpha float32) ui.Color {
+	if !c.Vibrancy() || d.Opaque {
+		return col
+	}
+	alpha := darkAlpha
+	if !d.Dark {
+		alpha = lightAlpha
+	}
+	return ui.RGBA(col.R, col.G, col.B, alpha)
+}
+
+// settingsGlassBg 是设置页与设置模态专用的玻璃底色：设置内容层级多、容易与下层页面叠层，
+// 因此比普通工作区更实（Dark 0.88 / Light 0.93），保留透明玻璃但不直接穿透。
+func settingsGlassBg(d designTokens) ui.Color {
+	if d.Opaque {
+		return d.WorkspaceBg
+	}
+	base := d.WorkspaceBg
+	if !d.Dark {
+		base = d.Panel
+	}
+	base = mix(base, d.Accent, 0.04)
+	if d.Dark {
+		return ui.RGBA(base.R, base.G, base.B, 0.88)
+	}
+	return ui.RGBA(base.R, base.G, base.B, 0.93)
+}
+
 // modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
+// 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来；Opaque 主题保持完全不透明。
 func modalGlassBg(d designTokens) ui.Color {
 	if d.Opaque {
 		return d.Surface
@@ -421,7 +458,7 @@ func modalGlassBg(d designTokens) ui.Color {
 	return ui.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.94)
 }
 
-// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
+// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色；Opaque 主题保持不透明。
 func modalSidebarBg(d designTokens) ui.Color {
 	if d.Opaque {
 		return d.Shell
@@ -432,9 +469,10 @@ func modalSidebarBg(d designTokens) ui.Color {
 	return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.95)
 }
 
-// applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。
-func applyWorkspaceCard(e ui.Element, c *ui.Context, d designTokens) ui.Element {
-	e.Radius(workspaceRadius).Clip().Background(workspacePaneBg(c, d)).Border(1, d.CardBorder)
+// applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影；bg 由调用方按当前页面选择
+// （设置页使用透度更高的 settingsGlassBg，其余页面使用带强调色的 workspacePaneBg）。
+func applyWorkspaceCard(e ui.Element, c *ui.Context, d designTokens, bg ui.Color) ui.Element {
+	e.Radius(workspaceRadius).Clip().Background(bg).Border(1, d.CardBorder)
 	if d.Dark {
 		e.Shadow(0, 6, 24, -6, ui.RGBA(0, 0, 0, 0.42)).
 			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))

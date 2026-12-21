@@ -9,7 +9,8 @@ type Theme struct {
 	Page, Sidebar, Surface, Raise, Border string
 	Text, Muted, Accent, Selection        string
 	Success, Warning, Danger              string
-	// Opaque 标记该主题即使窗口支持背景材质也保持完全不透明。
+	// Opaque 标记该主题偏好更实的底色：系统材质可用时使用更高不透明度但依然透出材质，
+	// 只有无材质环境才与其他主题一样回退到完全不透明。
 	Opaque bool
 }
 

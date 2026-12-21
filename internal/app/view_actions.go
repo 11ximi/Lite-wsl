@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/actions"
 )
@@ -112,7 +113,8 @@ func (a *App) viewActionEditor(c *ui.Context) {
 		d := design(c)
 		_, height := c.Size()
 		backdrop.Background(d.ModalBackdrop).Transition(backdropTransition())
-		p.Width(580).MaxWidthPercent(92).MaxHeight(height-56).Padding(18, 20).Gap(14).Radius(dialogRadius).Background(d.Panel).
+		p.Width(580).MaxWidthPercent(92).MaxHeight(height-56).Padding(18, 20).Gap(14).Radius(dialogRadius).
+			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(d)).
 			Border(1, d.Line2).Shadow(0, 18, 48, -8, ui.RGBA(0, 0, 0, 0.38)).Transition(modalTransition())
 		if d.Dark {
 			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))

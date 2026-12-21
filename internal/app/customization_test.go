@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"image/png"
 	"math"
 	"os"
@@ -62,7 +63,7 @@ func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
 	a := previewApp(t)
 	a.Settings.Theme = "opaque-glass"
 	a.ThemeIdx = themeIndex("opaque-glass")
-	var shell, pane, modal, side ui.Color
+	var shell, pane, modal, side, settings ui.Color
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		a.configureDesign(c)
 		d := design(c)
@@ -70,12 +71,13 @@ func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
 		pane = workspacePaneBg(c, d)
 		modal = modalGlassBg(d)
 		side = modalSidebarBg(d)
+		settings = settingsGlassBg(d)
 	}, 100, 60, ui.TesterOptions{})
 	tt.SetVibrancy(true)
 	tt.Frame()
 	th, _ := theme.Lookup("opaque-glass")
-	if shell != ui.Hex(th.Sidebar) || pane != ui.Hex(th.Page) || modal.A != 255 || side.A != 255 || shell.A != 255 {
-		t.Fatalf("opaque glass allowed translucency: shell=%+v pane=%+v modal=%+v side=%+v", shell, pane, modal, side)
+	if shell != ui.Hex(th.Sidebar) || pane != ui.Hex(th.Page) || settings.A != 255 || modal.A != 255 || side.A != 255 || shell.A != 255 {
+		t.Fatalf("opaque 特殊主题应保持完全不透明: shell=%+v pane=%+v settings=%+v modal=%+v side=%+v", shell, pane, settings, modal, side)
 	}
 }
 
@@ -114,6 +116,51 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		if shell.R == pane.R && shell.G == pane.G && shell.B == pane.B {
 			t.Fatalf("%s 玻璃下侧栏与工作区颜色应不同: shell=%+v pane=%+v", name, shell, pane)
 		}
+		if modalGlassBg(d).A == 255 || modalSidebarBg(d).A == 255 {
+			t.Fatalf("%s 模态玻璃底色不应完全不透明: modal=%+v side=%+v", name, modalGlassBg(d), modalSidebarBg(d))
+		}
+		// 主区域需带强调色色相与透明玻璃，不能只是原样工作区色。
+		if pane.R == d.WorkspaceBg.R && pane.G == d.WorkspaceBg.G && pane.B == d.WorkspaceBg.B {
+			t.Fatalf("%s 主区域缺少强调色玻璃色相: pane=%+v base=%+v accent=%+v", name, pane, d.WorkspaceBg, d.Accent)
+		}
+		// 单层工作区只需不是完全透明穿底；叠层场景（设置页/模态）才需要更高不透明度。
+		if float32(pane.A)/255 < 0.65 {
+			t.Fatalf("%s 主工作区接近完全透明穿底: pane=%+v", name, pane)
+		}
+		sg := settingsGlassBg(d)
+		if sg.A >= 255 || sg.A <= pane.A {
+			t.Fatalf("%s 设置页作为叠层应比普通工作区更实且仍非完全透明: settings=%+v pane=%+v", name, sg, pane)
+		}
+		if float32(modalGlassBg(d).A)/255 < 0.85 || float32(modalSidebarBg(d).A)/255 < 0.85 {
+			t.Fatalf("%s 模态盖在页面上时过透，下层页面文字会透上来: modal=%+v side=%+v", name, modalGlassBg(d), modalSidebarBg(d))
+		}
+	}
+}
+
+// 系统材质开启时，真正的窗口根元素必须透明，否则主题底色会把 Acrylic 整层盖住。
+func TestArcGlassRendersTransparentRootWithVibrancy(t *testing.T) {
+	alphaAt := func(img *image.RGBA, x, y int) uint32 {
+		_, _, _, a := img.At(x, y).RGBA()
+		return a >> 8
+	}
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped}}}
+	a, _ := newTestApp(t, fb)
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	if got := alphaAt(tt.Image(), 8, 500); got != 255 {
+		t.Fatalf("无材质时窗口应不透明，alpha=%d", got)
+	}
+	tt.SetVibrancy(true)
+	tt.Frame()
+	if got := alphaAt(tt.Image(), 8, 500); got >= 255 {
+		t.Fatalf("有材质时根元素仍被不透明底色覆盖，壳层 alpha=%d", got)
+	}
+	// Opaque Glass 是特殊主题：即使系统材质可用也保持完全不透明。
+	a.SetThemeID("opaque-glass")
+	tt.Frame()
+	if got := alphaAt(tt.Image(), 8, 500); got != 255 {
+		t.Fatalf("Opaque Glass 特殊主题应保持不透明，alpha=%d", got)
 	}
 }
 
