@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild and publish (for example v0.3.1)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify version matches tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifest = Get-Content mygo.json -Raw | ConvertFrom-Json
+          $expected = "$env:TAG".TrimStart("v")
+          if ($manifest.version -ne $expected) {
+            throw "mygo.json version $($manifest.version) does not match tag $env:TAG"
+          }
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./... -count=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          if (-not (Test-Path $makensis)) {
+            throw "makensis.exe not found after installing NSIS"
+          }
+
+      - name: Build release assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifest = Get-Content mygo.json -Raw | ConvertFrom-Json
+          ./scripts/build-release-windows.ps1 -Version $manifest.version -OutputDir dist/release
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:TAG
+          $repo = $env:GITHUB_REPOSITORY
+          $files = Get-ChildItem dist/release -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object { $_.FullName }
+          $sums = (Resolve-Path "dist/release/SHA256SUMS.txt").Path
+          $notes = "docs/releases/$tag.md"
+          & gh release view $tag --repo $repo *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          if ($exists) {
+            & gh release upload $tag $files --clobber --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "failed to upload release assets" }
+            & gh release upload $tag $sums --clobber --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "failed to upload checksums" }
+            & gh release edit $tag --title "Lite WSL $tag" --notes-file $notes --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "failed to update release notes" }
+          } else {
+            & gh release create $tag $files $sums --title "Lite WSL $tag" --notes-file $notes --verify-tag --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "failed to create release" }
+          }
+
+      - name: Verify published assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:TAG
+          $repo = $env:GITHUB_REPOSITORY
+          $assets = & gh release view $tag --repo $repo --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0) { throw "failed to query release assets" }
+          $required = @(
+            "LiteWSL-Setup-$($tag.TrimStart('v')).exe",
+            "LiteWSL-Setup-$($tag.TrimStart('v'))-arm64.exe",
+            "LiteWSL-$($tag.TrimStart('v'))-windows-x64.zip",
+            "LiteWSL-$($tag.TrimStart('v'))-windows-arm64.zip",
+            "LiteWSL-$($tag.TrimStart('v'))-source.zip",
+            "SHA256SUMS.txt"
+          )
+          foreach ($name in $required) {
+            if ($assets -notcontains $name) {
+              throw "release $tag is missing asset $name"
+            }
+          }

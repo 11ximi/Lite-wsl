@@ -1,4 +1,4 @@
-; Lite WSL NSIS 安装脚本（本地安装与静默升级）。
+﻿; Lite WSL NSIS 安装脚本（本地安装与静默升级）。
 ; 由 scripts/build-installer-nsis.sh 传入版本、输出目录、暂存目录（Windows 路径）。
 ; 本文件包含中文，必须以 UTF-8 BOM 保存，构建脚本会自动补 BOM。
 Unicode true
@@ -19,6 +19,9 @@ ${StrStr}
 !ifndef INSTDIR_ROOT
   !define INSTDIR_ROOT "D:\LiteWsl"
 !endif
+!ifndef APP_ARCH_SUFFIX
+  !define APP_ARCH_SUFFIX ""
+!endif
 
 !define APP_NAME "Lite WSL"
 !define APP_EXE "lite-wsl.exe"
@@ -26,7 +29,7 @@ ${StrStr}
 
 Name "${APP_NAME}"
 BrandingText "${APP_NAME} ${APP_VERSION}"
-OutFile "${OUTDIR}\LiteWSL-Setup-${APP_VERSION}.exe"
+OutFile "${OUTDIR}\LiteWSL-Setup-${APP_VERSION}${APP_ARCH_SUFFIX}.exe"
 InstallDir "${INSTDIR_ROOT}"
 InstallDirRegKey HKCU "Software\LiteWSL" "InstallDir"
 RequestExecutionLevel user
