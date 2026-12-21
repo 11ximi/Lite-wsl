@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -14,16 +16,18 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  release:
-    runs-on: windows-latest
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+  verify:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
           fetch-depth: 0
 
       - name: Set up Go
@@ -33,23 +37,85 @@ jobs:
           cache: true
 
       - name: Verify version matches tag
-        shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          $manifest = Get-Content mygo.json -Raw | ConvertFrom-Json
-          $expected = "$env:TAG".TrimStart("v")
-          if ($manifest.version -ne $expected) {
-            throw "mygo.json version $($manifest.version) does not match tag $env:TAG"
-          }
+          set -euo pipefail
+          version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match mygo.json version $version"; exit 1; }
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            test "${{ inputs.tag }}" = "v$version" || { echo "requested tag does not match mygo.json version $version"; exit 1; }
+          fi
 
-      - name: Test
-        shell: pwsh
+      - name: Vet and test
         run: |
-          $ErrorActionPreference = "Stop"
+          set -euo pipefail
           go vet ./...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test ./... -count=1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  prepare:
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      release: ${{ steps.resolve.outputs.release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
+          tag="v$version"
+          release="true"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "Tag $tag already exists; version was not bumped, skipping release."
+              release="false"
+            else
+              git tag "$tag"
+              git push origin "refs/tags/$tag"
+              echo "Created and pushed tag $tag"
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            test "$REF_NAME" = "$tag" || { echo "tag $REF_NAME does not match mygo.json version $version"; exit 1; }
+          else
+            test "$INPUT_TAG" = "$tag" || { echo "requested tag $INPUT_TAG does not match mygo.json version $version"; exit 1; }
+            if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              git tag "$tag"
+              git push origin "refs/tags/$tag"
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
 
       - name: Install NSIS
         shell: pwsh
@@ -103,14 +169,15 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = $env:TAG
           $repo = $env:GITHUB_REPOSITORY
+          $version = $tag.TrimStart("v")
           $assets = & gh release view $tag --repo $repo --json assets --jq '.assets[].name'
           if ($LASTEXITCODE -ne 0) { throw "failed to query release assets" }
           $required = @(
-            "LiteWSL-Setup-$($tag.TrimStart('v')).exe",
-            "LiteWSL-Setup-$($tag.TrimStart('v'))-arm64.exe",
-            "LiteWSL-$($tag.TrimStart('v'))-windows-x64.zip",
-            "LiteWSL-$($tag.TrimStart('v'))-windows-arm64.zip",
-            "LiteWSL-$($tag.TrimStart('v'))-source.zip",
+            "LiteWSL-Setup-$version.exe",
+            "LiteWSL-Setup-$version-arm64.exe",
+            "LiteWSL-$version-windows-x64.zip",
+            "LiteWSL-$version-windows-arm64.zip",
+            "LiteWSL-$version-source.zip",
             "SHA256SUMS.txt"
           )
           foreach ($name in $required) {
