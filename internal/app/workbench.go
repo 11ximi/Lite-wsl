@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/wsl"
 )
 
@@ -229,15 +228,8 @@ func (a *App) viewDistroDirectory(c *ui.Context, narrow bool) {
 				}
 				btn.OnClick(func() { a.Page = item.page; a.DetailOpen = false; a.SettingsOpen = false; a.SidebarHoverOpen = false })
 			}
-			if a.Tasks != nil {
-				for _, task := range a.Tasks.Snapshot() {
-					if task.State == tasks.Running {
-						ui.Text(c, a.t("task.running")).FontSize(captionSize).TextColor(d.Accent).Padding(0, 10)
-						break
-					}
-				}
-			}
 		})
+		a.viewTasks(c)
 	})
 }
 

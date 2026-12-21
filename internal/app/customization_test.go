@@ -96,9 +96,12 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 			pane = workspacePaneBg(c, d)
 		}, 100, 60, ui.TesterOptions{Dark: dark})
 		tt.Frame()
-		// 没有系统材质时壳层与工作区都必须保持不透明，避免不可读。
-		if shell != d.Shell || pane != d.WorkspaceBg || shell.A != 255 || pane.A != 255 {
+		// 没有系统材质时壳层与工作区都必须保持不透明，避免不可读；壳层为强调色混合。
+		if shell != sidebarSurface(d) || pane != d.WorkspaceBg || shell.A != 255 || pane.A != 255 {
 			t.Fatalf("%s 无材质回退错误: shell=%+v pane=%+v", name, shell, pane)
+		}
+		if shell == d.Shell {
+			t.Fatalf("%s 侧栏壳层应混合主题强调色: shell=%+v accent=%+v", name, shell, d.Accent)
 		}
 		if math.Abs(luminance(d.Shell)-luminance(d.WorkspaceBg)) < 0.004 {
 			t.Fatalf("%s 侧栏与工作区色差不足: shell=%+v workspace=%+v", name, d.Shell, d.WorkspaceBg)
@@ -111,6 +114,23 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		if shell.R == pane.R && shell.G == pane.G && shell.B == pane.B {
 			t.Fatalf("%s 玻璃下侧栏与工作区颜色应不同: shell=%+v pane=%+v", name, shell, pane)
 		}
+	}
+}
+
+func TestSidebarStatusFooterStaysInLowerLeft(t *testing.T) {
+	a := previewApp(t)
+	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	node, ok := tt.AccessByRole(ui.RoleButton, a.t("nav.activity"))
+	if !ok {
+		t.Fatal("找不到任务活动页脚按钮")
+	}
+	if node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > sidebarWidth {
+		t.Fatalf("任务活动应位于左下侧栏内: %+v", node.Bounds)
+	}
+	if node.Bounds.Y+node.Bounds.H > 840 || node.Bounds.Y < 760 {
+		t.Fatalf("任务活动应贴近窗口左下角: %+v", node.Bounds)
 	}
 }
 

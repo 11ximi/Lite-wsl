@@ -186,7 +186,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 	}
 	a.Update.Kind = "ready"
 	tt.Frame()
-	click(t, tt, "退出并安装")
+	click(t, tt, "重启并更新")
 	if updates.installed != 1 || updates.installAutomatic {
 		t.Fatal("manual install request was wrong")
 	}
@@ -242,7 +242,7 @@ func TestWaitingAutomaticUpdateOffersImmediateSilentInstall(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	click(t, tt, "立即退出并安装")
+	click(t, tt, "立即重启并更新")
 	if updates.installed != 1 || !updates.installAutomatic {
 		t.Fatalf("立即安装未请求自动静默安装: %+v", updates)
 	}

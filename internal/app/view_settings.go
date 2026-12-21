@@ -400,11 +400,10 @@ func (a *App) viewUpdates(c *ui.Context) {
 						actionButton(c, a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
 						actionButton(c, a.t("update.download"), "download", primary).OnClick(func() { a.Updates.Download(); a.invalidate() })
 					case "ready":
-						if a.Update.Auto {
-							actionButton(c, a.t("update.installRestart"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
-						} else {
-							actionButton(c, a.t("update.install"), "check", primary).OnClick(func() { a.Updates.Install(false); a.invalidate() })
-						}
+						actionButton(c, a.t("update.installRestart"), "check", primary).OnClick(func() {
+							a.Updates.Install(a.Update.Auto)
+							a.invalidate()
+						})
 					case "waiting":
 						actionButton(c, a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
 					case "installFailed":

@@ -274,3 +274,18 @@
 - 验证命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译均通过。
 - 通过 `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestWorkbenchV2Previews|TestResourceInsightsPreviews' -count=1` 导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`state-settings-dirty-800x600.png`：侧栏与工作区/卡片层级清晰、圆角与间距协调。
 - 仍未验证：真实 Windows 11 22H2+ 窗口上的 Acrylic 透出观感（headless 只验证了半透明令牌与不透明回退，真实系统材质需实机确认）。
+
+### 手动更新统一为静默安装并重启
+
+- 根因：手动更新脚本原本特意不带 `/S` 启动 NSIS，保留交互向导；只有开启「自动下载、安装并重启」才走静默安装与重启。
+- 修复：`internal/update/install.go` 移除交互分支，手动「重启并更新」和自动链统一使用 `Setup /S /D=<当前安装目录>` 静默安装、校验 `lite-wsl.exe` 存在后重启并清理安装包。
+- 回归测试覆盖手动与自动两条路径都使用 `/S` 与 `Start-Process $updated`，且更新按钮文案为「重启并更新」/「立即重启并更新」。
+- 仍未验证：真实 Windows 上 NSIS 静默升级、进程退出等待与重启交接（仅 headless/脚本断言与交叉编译验证）。
+
+### 强调色玻璃侧栏与左下状态页脚
+
+- 根部在 `c.Vibrancy()` 且非 Opaque 主题时改为透明，由顶栏与主区域半透明壳层透出 Acrylic；`sidebarSurface` 将主题侧栏色与强调色混合（深色 24%、浅色 14%），`shellChrome` 深色 alpha 0.42 / 浅色 0.62，工作区保持中性并 alpha 0.82 / 0.90，形成明显蓝调侧栏与中性工作区色差。
+- 移除横跨全窗的底部状态栏：状态灯 + WSL 版本/状态 + 任务活动按钮移入左下侧栏页脚；有任务时在页脚内展开最近任务行与取消按钮，工作区底部只留 6 DIP 间距。
+- 回归测试更新 `TestArcThemesLayerGlassAndDistinctShells`、`TestOneDarkProIsDefaultAndSystemFollowsAppearance`，新增 `TestSidebarStatusFooterStaysInLowerLeft`。
+- 命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`workbench-1-zh-dark-800x600.png`。
+- 仍未验证：真实 Windows 11 上的 Acrylic 透出观感（headless 验证半透明令牌与强调色混合，系统材质需实机确认）。

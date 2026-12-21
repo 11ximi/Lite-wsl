@@ -102,10 +102,16 @@ func (a *App) View(c *ui.Context) {
 	showDockedSidebar := width >= workbenchBreakpoint && !a.SidebarCollapsed
 	cardInsetLeft := float32(8)
 
-	root := ui.Column(c).Fill().Background(shellChrome(c, d))
+	root := ui.Column(c).Fill()
+	if c.Vibrancy() && !d.Opaque {
+		// 根部必须透明，Acrylic 材质才能透过标题栏、侧栏与工作区的半透明表面呈现。
+		root.Background(ui.Transparent)
+	} else {
+		root.Background(shellChrome(c, d))
+	}
 	root.Children(func() {
 		a.viewApplicationTitleBar(c)
-		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Background(shellChrome(c, d)).Children(func() {
 			if showDockedSidebar {
 				a.viewDistroDirectory(c, false)
 			}
@@ -137,7 +143,6 @@ func (a *App) View(c *ui.Context) {
 				})
 			})
 		})
-		a.viewTasks(c)
 	})
 
 	// 侧边栏折叠后，指针悬停窗口左缘可平滑滑出悬浮侧边栏；按 Esc 收起后需移出左缘再移入才会重新滑出。
@@ -146,13 +151,13 @@ func (a *App) View(c *ui.Context) {
 			a.SidebarHoverDismissed = false
 		}
 		edge := ui.Box(c.Key("sidebar-hover-edge")).Absolute().
-			Top(tbLayout.Height).Bottom(statusBarHeight).Left(0).Width(8)
+			Top(tbLayout.Height).Bottom(6).Left(0).Width(8)
 		if edge.Hovered() && !a.SidebarHoverDismissed {
 			a.SidebarHoverOpen = true
 		}
 		if a.SidebarHoverOpen {
 			flyout := ui.Column(c.Key("sidebar-hover-flyout")).Absolute().
-				Top(tbLayout.Height+4).Bottom(statusBarHeight+6).Left(6).Width(sidebarWidth+4).
+				Top(tbLayout.Height+4).Bottom(6).Left(6).Width(sidebarWidth+4).
 				Radius(workspaceRadius).Clip().
 				Material(glass.Blur{Radius: 22}).Background(modalSidebarBg(d)).
 				Border(1, d.Line2).Shadow(0, 14, 38, -6, ui.RGBA(0, 0, 0, 0.36)).
@@ -303,8 +308,8 @@ func firstActiveTask(list []tasks.Task) (tasks.Task, bool) {
 	return tasks.Task{}, false
 }
 
-// viewTasks 对标 WSL UI 底部 28px 总览状态栏：
-// 左侧状态灯 + WSL 版本 + 实例/活动计数 + 默认发行版；右侧任务进度与运行态提示。
+// viewTasks 在左下侧栏页脚展示状态灯、WSL 版本/状态与任务活动入口，
+// 不再占用横跨全窗的底部状态条；活动详情在任务活动页查看。
 func (a *App) viewTasks(c *ui.Context) {
 	if a.Tasks == nil {
 		return
@@ -312,6 +317,7 @@ func (a *App) viewTasks(c *ui.Context) {
 	d := design(c)
 	list := a.Tasks.Snapshot()
 	active, failed := 0, 0
+	lastValue := ""
 	for _, t := range list {
 		if t.State == tasks.Running || t.State == tasks.Pending {
 			active++
@@ -319,84 +325,91 @@ func (a *App) viewTasks(c *ui.Context) {
 		if t.State == tasks.Failed {
 			failed++
 		}
+		lastValue = t.Title + " · " + a.stateText(t.State)
+		if t.Stage != "" {
+			lastValue += " · " + t.Stage
+		}
+		if t.Err != "" {
+			lastValue += " · " + t.Err
+		}
 	}
 	wslVer, _, _ := parseWSLVersionSummary(a.DetailInfo.WSLVersion)
 
-	ui.Row(c).Height(statusBarHeight).Shrink(0).Padding(0, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-		dotColor := d.Success
-		statusTxt := a.t("status.ready")
-		if a.Loading {
-			dotColor = d.Accent
-			statusTxt = a.t("status.loading")
-		}
-		if a.Demo {
-			dotColor = d.Accent
-			statusTxt = a.t("status.demo")
-		}
-		if a.ListErr != "" {
-			dotColor = d.Danger
-			statusTxt = a.t("status.wslMissing")
-		}
-		ui.Box(c).Size(6, 6).Radius(3).Background(dotColor).Shrink(0)
-		if wslVer != "" && !a.Demo {
-			ui.Text(c, "WSL "+wslVer).Font(monoFont).FontSize(captionSize).TextColor(d.Text3).SingleLine().Shrink(0)
-		} else {
-			ui.Text(c, statusTxt).FontSize(captionSize).TextColor(d.Text3).SingleLine().Shrink(0)
-		}
-
-		if len(list) > 0 {
-			ui.Box(c).Size(1, 11).Background(d.Line2).Shrink(0)
-			last := list[len(list)-1]
-			value := last.Title + " · " + a.stateText(last.State)
-			if last.Stage != "" {
-				value += " · " + last.Stage
+	ui.Column(c).Shrink(0).FillWidth().Children(func() {
+		ui.Row(c).Height(statusBarHeight).Shrink(0).FillWidth().Padding(0, 10, 0, 10).Gap(6).AlignItems(ui.Center).Children(func() {
+			dotColor := d.Success
+			statusTxt := a.t("status.ready")
+			if a.Loading {
+				dotColor = d.Accent
+				statusTxt = a.t("status.loading")
 			}
-			if last.Err != "" {
-				value += " · " + last.Err
+			if a.Demo {
+				dotColor = d.Accent
+				statusTxt = a.t("status.demo")
 			}
-			ui.Text(c, value).FontSize(metaSize).TextColor(d.Text3).Grow(1).MinWidth(0).SingleLine().Tooltip(value)
-			if active > 0 {
-				cancelTarget, ok := firstActiveTask(list)
-				if !ok {
-					cancelTarget = last
-				}
-				cancelBtn := ui.ButtonBase(c).Label(a.t("task.cancel")+" "+cancelTarget.Title).Tooltip(a.t("task.cancel")+" "+cancelTarget.Title).
-					Size(20, 20).Center().Radius(4)
-				cbg, cfg := ui.Transparent, d.Text3
-				if cancelBtn.Hovered() {
-					cbg, cfg = d.DangerSoft, d.Danger
-				}
-				cancelBtn.Background(hoverColor(cancelBtn, "tc-bg", cbg, cancelBtn.Hovered())).
-					TextColor(hoverColor(cancelBtn, "tc-fg", cfg, cancelBtn.Hovered()))
-				cancelBtn.Children(func() { ui.Icon(c, icons["close"]).FontSize(iconXs) }).OnClick(func() {
-					a.Confirm = &Confirm{Kind: "taskcancel", Input: cancelTarget.ID}
-				})
+			if a.ListErr != "" {
+				dotColor = d.Danger
+				statusTxt = a.t("status.wslMissing")
 			}
-		} else {
+			ui.Box(c).Size(6, 6).Radius(3).Background(dotColor).Shrink(0)
+			statusLabel := statusTxt
+			if wslVer != "" && !a.Demo {
+				statusLabel = "WSL " + wslVer
+			}
+			ui.Text(c, statusLabel).Font(monoFont).FontSize(captionSize).TextColor(d.Text2).SingleLine().Shrink(0).Tooltip(statusTxt)
 			ui.Spacer(c)
-		}
 
-		taskLabel := a.t("nav.activity")
-		if active > 0 || failed > 0 {
-			taskLabel = fmt.Sprintf("%s %d / %d", a.t("nav.activity"), active, failed)
+			taskLabel := a.t("nav.activity")
+			if active > 0 || failed > 0 {
+				taskLabel = fmt.Sprintf("%s %d / %d", a.t("nav.activity"), active, failed)
+			}
+			taskBtn := ui.ButtonBase(c).Label(taskLabel).Tooltip(taskLabel+"\n"+lastValue).
+				Height(20).Padding(0, 6).Gap(4).Radius(4).FontSize(captionSize)
+			tbg, tfg := ui.Transparent, d.Text2
+			if failed > 0 {
+				tfg = d.Danger
+			} else if active > 0 {
+				tfg = d.Accent
+			}
+			if taskBtn.Hovered() {
+				tbg, tfg = d.HoverSidebar, d.Text
+			}
+			taskBtn.Background(hoverColor(taskBtn, "tb-bg", tbg, taskBtn.Hovered())).
+				TextColor(hoverColor(taskBtn, "tb-fg", tfg, taskBtn.Hovered()))
+			taskBtn.Children(func() {
+				ui.Icon(c, icons["load"]).FontSize(iconXs)
+				ui.Text(c, taskLabel).SingleLine().FontFeatures("tnum")
+			}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity" })
+		})
+		if len(list) > 0 {
+			last := list[len(list)-1]
+			valueColor := d.Text3
+			if last.State == tasks.Failed {
+				valueColor = d.Danger
+			} else if active > 0 {
+				valueColor = d.Text2
+			}
+			ui.Row(c).Shrink(0).FillWidth().Padding(0, 10, 4, 10).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, lastValue).FontSize(captionSize).TextColor(valueColor).Grow(1).MinWidth(0).SingleLine().Tooltip(lastValue)
+				if active > 0 {
+					cancelTarget, ok := firstActiveTask(list)
+					if !ok {
+						cancelTarget = last
+					}
+					cancelBtn := ui.ButtonBase(c).Label(a.t("task.cancel")+" "+cancelTarget.Title).Tooltip(a.t("task.cancel")+" "+cancelTarget.Title).
+						Size(20, 20).Center().Radius(4).Shrink(0)
+					cbg, cfg := ui.Transparent, d.Text3
+					if cancelBtn.Hovered() {
+						cbg, cfg = d.DangerSoft, d.Danger
+					}
+					cancelBtn.Background(hoverColor(cancelBtn, "tc-bg", cbg, cancelBtn.Hovered())).
+						TextColor(hoverColor(cancelBtn, "tc-fg", cfg, cancelBtn.Hovered()))
+					cancelBtn.Children(func() { ui.Icon(c, icons["close"]).FontSize(iconXs) }).OnClick(func() {
+						a.Confirm = &Confirm{Kind: "taskcancel", Input: cancelTarget.ID}
+					})
+				}
+			})
 		}
-		taskBtn := ui.ButtonBase(c).Label(taskLabel).
-			Height(20).Padding(0, 6).Gap(5).Radius(4).FontSize(captionSize)
-		tbg, tfg := ui.Transparent, d.Text3
-		if failed > 0 {
-			tfg = d.Danger
-		} else if active > 0 {
-			tfg = d.Accent
-		}
-		if taskBtn.Hovered() {
-			tbg, tfg = d.HoverSidebar, d.Text
-		}
-		taskBtn.Background(hoverColor(taskBtn, "tb-bg", tbg, taskBtn.Hovered())).
-			TextColor(hoverColor(taskBtn, "tb-fg", tfg, taskBtn.Hovered()))
-		taskBtn.Children(func() {
-			ui.Icon(c, icons["load"]).FontSize(iconXs)
-			ui.Text(c, taskLabel).SingleLine().FontFeatures("tnum")
-		}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity" })
 	})
 }
 

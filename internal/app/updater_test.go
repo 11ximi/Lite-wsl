@@ -85,6 +85,9 @@ func TestAutoUpdaterCheckDownloadVerifyAndHandoff(t *testing.T) {
 	if !quit || len(runner.reqs) != 1 || !runner.reqs[0].Detached {
 		t.Fatalf("quit=%v reqs=%+v err=%s", quit, runner.reqs, a.Update.Error)
 	}
+	if script := decodedInstallScript(t, runner.reqs[0]); !strings.Contains(script, "@('/S', ('/D=' + $target))") || !strings.Contains(script, "Start-Process -FilePath $updated") {
+		t.Fatalf("manual update should silently install and restart: %s", script)
+	}
 	// A second click while active already finished should not re-run; a new installation also refuses non-ready.
 	u.automatic = false
 	u.CheckAuto()

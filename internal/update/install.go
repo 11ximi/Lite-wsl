@@ -15,20 +15,16 @@ import (
 
 func psLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// installScript waits for this app to exit without terminating any process. Manual updates keep
-// the NSIS wizard; automatic updates run its standard silent switch and relaunch the new program.
-func installScript(pkg Package, executable string, pid int, automatic bool) string {
-	installAction := `  $result = Start-Process -FilePath $installer -ArgumentList ('/D=' + $target) -PassThru -Wait
-  if ($result.ExitCode -ne 0) { throw ('Installer exited with code ' + $result.ExitCode) }
-  Remove-Item -LiteralPath $installer -Force`
-	if automatic {
-		installAction = `  $result = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D=' + $target)) -PassThru -Wait
+// installScript waits for this app to exit without terminating any process, then runs the
+// NSIS installer silently into the existing directory and relaunches the updated program.
+// Both manual and automatic update flows use this one-click handoff; no wizard pages.
+func installScript(pkg Package, executable string, pid int) string {
+	installAction := `  $result = Start-Process -FilePath $installer -ArgumentList @('/S', ('/D=' + $target)) -PassThru -Wait
   if ($result.ExitCode -ne 0) { throw ('Installer exited with code ' + $result.ExitCode) }
   $updated = Join-Path $target 'lite-wsl.exe'
   if (-not (Test-Path -LiteralPath $updated -PathType Leaf)) { throw 'Updated Lite WSL executable is missing.' }
   Start-Process -FilePath $updated -WorkingDirectory $target
   Remove-Item -LiteralPath $installer -Force`
-	}
 	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
 $installer = %s
 $app = %s
@@ -62,7 +58,7 @@ func encodedCommand(s string) string {
 
 // Install starts only the waiting helper. The caller quits through its existing lifecycle
 // after this succeeds; a launch failure leaves the current application running.
-func Install(ctx context.Context, runner platform.Runner, pkg Package, automatic bool) error {
+func Install(ctx context.Context, runner platform.Runner, pkg Package) error {
 	if err := pkg.Verify(); err != nil {
 		return err
 	}
@@ -76,7 +72,7 @@ func Install(ctx context.Context, runner platform.Runner, pkg Package, automatic
 	}
 	_, err = runner.Run(ctx, platform.Request{
 		Program:  filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
-		Args:     []string{"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encodedCommand(installScript(pkg, executable, os.Getpid(), automatic))},
+		Args:     []string{"-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encodedCommand(installScript(pkg, executable, os.Getpid()))},
 		Detached: true,
 	})
 	return err

@@ -22,28 +22,32 @@ func TestOneDarkProIsDefaultAndSystemFollowsAppearance(t *testing.T) {
 	if a.Settings.Theme != theme.Default || theme.Default != "dark" {
 		t.Fatalf("首次启动默认主题错误: %q", a.Settings.Theme)
 	}
+	darkShell := sidebarSurface(tokensFor(theme.Dark, true))
+	lightShell := sidebarSurface(tokensFor(theme.Light, false))
 	// 固定主题不受系统浅色影响。
 	light := ui.NewTester(a.View, 1200, 840)
-	if got := pixel(t, light, 5, 5); got != ui.Hex(theme.Dark.Sidebar) {
-		t.Fatalf("Tern Dark 侧栏颜色错误: %#v", got)
+	if got := pixel(t, light, 5, 5); got != darkShell {
+		t.Fatalf("Tern Dark 侧栏颜色错误: %#v want=%#v", got, darkShell)
 	}
 	// system 跟随 tester 的深浅外观。
 	a.Settings.Theme = "system"
 	a.ThemeIdx = themeIndex("system")
 	lightSys := ui.NewTester(a.View, 1200, 840)
-	if got := pixel(t, lightSys, 5, 5); got != ui.Hex(theme.Light.Sidebar) {
-		t.Fatalf("system 浅色侧栏错误: %#v", got)
+	if got := pixel(t, lightSys, 5, 5); got != lightShell {
+		t.Fatalf("system 浅色侧栏错误: %#v want=%#v", got, lightShell)
 	}
 	darkSys := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
-	if got := pixel(t, darkSys, 5, 5); got != ui.Hex(theme.Dark.Sidebar) {
-		t.Fatalf("system 深色侧栏错误: %#v", got)
+	if got := pixel(t, darkSys, 5, 5); got != darkShell {
+		t.Fatalf("system 深色侧栏错误: %#v want=%#v", got, darkShell)
 	}
 	// 切回固定主题后仍按主题，而不是按 tester 的深色标记。
 	a.Settings.Theme = "nord"
 	a.ThemeIdx = themeIndex("nord")
+	nordTh, _ := theme.Lookup("nord")
+	nordShell := sidebarSurface(tokensFor(nordTh, true))
 	nord := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
-	if got := pixel(t, nord, 5, 5); got != ui.Hex(theme.Themes[2].Sidebar) {
-		t.Fatalf("nord 侧栏错误: %#v", got)
+	if got := pixel(t, nord, 5, 5); got != nordShell {
+		t.Fatalf("nord 侧栏错误: %#v want=%#v", got, nordShell)
 	}
 }
 

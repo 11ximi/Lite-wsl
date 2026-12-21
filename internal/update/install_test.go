@@ -22,7 +22,7 @@ func (f *fakeRunner) Run(_ context.Context, req platform.Request) (platform.Resu
 	return platform.Result{}, nil
 }
 
-func TestInstallHandsOffToInteractiveInstallerViaWaitingHelper(t *testing.T) {
+func TestInstallHandsOffToSilentInstallerViaWaitingHelper(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "LiteWSL-Setup-0.2.3.exe")
 	payload := []byte("verified-installer")
@@ -32,7 +32,7 @@ func TestInstallHandsOffToInteractiveInstallerViaWaitingHelper(t *testing.T) {
 	h := sha256.Sum256(payload)
 	pkg := Package{Path: path, SHA256: hex.EncodeToString(h[:]), Size: int64(len(payload))}
 	r := &fakeRunner{}
-	if err := Install(context.Background(), r, pkg, false); err != nil {
+	if err := Install(context.Background(), r, pkg); err != nil {
 		t.Fatal(err)
 	}
 	if !r.req.Detached || !strings.HasSuffix(strings.ToLower(r.req.Program), "powershell.exe") {
@@ -49,13 +49,10 @@ func TestInstallHandsOffToInteractiveInstallerViaWaitingHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := strings.TrimSuffix(string(decodeUTF16(raw)), "\x00")
-	for _, want := range []string{"Start-Process", "/D=", "WaitForExit", "Get-FileHash", path, pkg.SHA256, "Remove-Item"} {
+	for _, want := range []string{"Start-Process", "@('/S', ('/D=' + $target))", "WaitForExit", "Get-FileHash", path, pkg.SHA256, "Start-Process -FilePath $updated", "Remove-Item"} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("helper missing %q: %s", want, script)
 		}
-	}
-	if strings.Contains(script, "@('/S'") || strings.Contains(script, "Updated Lite WSL executable") {
-		t.Fatalf("manual install unexpectedly runs silent/restart branch: %s", script)
 	}
 	if strings.Contains(script, "taskkill") || strings.Contains(script, "Stop-Process") {
 		t.Fatal("updater must not terminate applications")
@@ -65,7 +62,7 @@ func TestInstallHandsOffToInteractiveInstallerViaWaitingHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := &fakeRunner{}
-	if err := Install(context.Background(), other, pkg, false); err == nil || other.req.Program != "" {
+	if err := Install(context.Background(), other, pkg); err == nil || other.req.Program != "" {
 		t.Fatal("tampered installer was handed to OS")
 	}
 }
@@ -88,7 +85,7 @@ func decodeScript(t *testing.T, req platform.Request) string {
 	return strings.TrimSuffix(string(decodeUTF16(raw)), "\x00")
 }
 
-func TestInstallAutomaticRunsSilentAndRelaunches(t *testing.T) {
+func TestInstallRunsSilentAndRelaunches(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "LiteWSL-Setup-0.2.3.exe")
 	payload := []byte("verified-installer")
@@ -98,7 +95,7 @@ func TestInstallAutomaticRunsSilentAndRelaunches(t *testing.T) {
 	h := sha256.Sum256(payload)
 	pkg := Package{Path: path, SHA256: hex.EncodeToString(h[:]), Size: int64(len(payload))}
 	r := &fakeRunner{}
-	if err := Install(context.Background(), r, pkg, true); err != nil {
+	if err := Install(context.Background(), r, pkg); err != nil {
 		t.Fatal(err)
 	}
 	if !r.req.Detached {

@@ -55,6 +55,7 @@ func (a *App) viewApplicationTitleBar(c *ui.Context) {
 	docked := width >= workbenchBreakpoint && !a.SidebarCollapsed
 
 	ui.Row(c.Key("application-titlebar")).Height(layout.Height).Shrink(0).FillWidth().
+		Background(shellChrome(c, d)).
 		Padding(0, layout.RightPadding+8, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 		if docked {
 			// 与下方 228 DIP 侧边栏等宽对齐：左为品牌图标与名称，右为侧栏折叠开关。

@@ -369,32 +369,43 @@ func pagePadFor(width float32) float32 {
 	return pagePadding
 }
 
-// shellChrome 返回外层壳层底色：Windows 11 Acrylic 可用时用半透冷调壳层透出材质，
-// 否则回退到主题 Shell（Sidebar）实色；Opaque 主题始终保持完全不透明。
+// sidebarSurface 返回侧栏的强调色基底：在主题壳层色上混合强调色，
+// 让左侧导航与中性工作区形成明确的色相差；深浅主题使用不同混合强度保证可读性。
+func sidebarSurface(d designTokens) ui.Color {
+	amount := float32(0.24)
+	if !d.Dark {
+		amount = 0.14
+	}
+	return mix(d.Shell, d.Accent, amount)
+}
+
+// shellChrome 返回外层壳层底色：Windows 11 Acrylic 可用时用强调色半透明壳层透出材质，
+// 否则回退到不透明的强调色壳层；Opaque 主题始终保持主题原色且完全不透明。
 func shellChrome(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.Shell
 	}
+	base := sidebarSurface(d)
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.62)
+			return ui.RGBA(base.R, base.G, base.B, 0.42)
 		}
-		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.76)
+		return ui.RGBA(base.R, base.G, base.B, 0.62)
 	}
-	return d.Shell
+	return base
 }
 
-// workspacePaneBg 返回主工作区圆角视口底色：玻璃模式下比壳层更实但仍透出材质，
-// 与侧栏形成清晰色差；无材质或 Opaque 主题使用不透明 WorkspaceBg。
+// workspacePaneBg 返回主工作区圆角视口底色：玻璃模式下比壳层更实但保留微透，
+// 中性工作区与强调色侧栏拉开色差；无材质或 Opaque 主题使用不透明 WorkspaceBg。
 func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
 	if d.Opaque {
 		return d.WorkspaceBg
 	}
 	if c.Vibrancy() {
 		if d.Dark {
-			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.86)
+			return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.82)
 		}
-		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.92)
+		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
 	}
 	return d.WorkspaceBg
 }

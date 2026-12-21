@@ -11,7 +11,7 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.2"
+const Version = "0.3.3"
 
 const updateCheckTimeout = 30 * time.Second
 
@@ -266,8 +266,8 @@ func (u *AutoUpdater) Download() {
 	})
 }
 
-// Install starts the detached helper. Automatic installation runs NSIS silently and
-// relaunches the updated program; manual installation opens the normal wizard.
+// Install starts the detached helper that runs NSIS silently and relaunches the updated
+// program. Manual and automatic flows share the same one-click handoff without wizard pages.
 func (u *AutoUpdater) Install(automatic bool) {
 	if !u.start("install") {
 		return
@@ -283,12 +283,8 @@ func (u *AutoUpdater) Install(automatic bool) {
 	}
 	a.Update.Auto = automatic
 	a.Update.Kind = "ready"
-	if automatic {
-		a.Update.Stage = a.t("update.installing")
-	} else {
-		a.Update.Stage = a.t("update.ready")
-	}
-	async(a, func(ctx context.Context) (bool, error) { return true, update.Install(ctx, u.runner, pkg, automatic) },
+	a.Update.Stage = a.t("update.installing")
+	async(a, func(ctx context.Context) (bool, error) { return true, update.Install(ctx, u.runner, pkg) },
 		func(_ bool, err error) {
 			u.finish(gen)
 			if err != nil {

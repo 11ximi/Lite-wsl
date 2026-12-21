@@ -85,7 +85,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 - **保留模式**：`a.View(c *ui.Context)` 每帧重建元素树；可变显示状态放在 `App` 字段中，在事件回调里更新并 `Invalidate()`。窗口内容通过 `Content: ui.View(...)` 提供，禁止使用 `URL` / `Page`。
 - **线程**：View 与回调只在 UI 主线程；后台结果通过 `a.Dispatch(func(){...})`（真实应用为 `win.Update`）回到主线程，并检查窗口存活标志。`App.async` 在测试中同步执行——测试依赖这一行为保持断言同步。
 - **生命周期**：`Poller.Stop` 只取消上下文并让代际失效，**绝不等待** Fetch/Apply 返回，不阻塞事件循环；已取消代际的结果不得提交。窗口隐藏/失焦时轮询降频（后台最少 30 秒），回到前台立即抓取一次。任务完成的回调只通知 `RequestRefresh`，不从任务 goroutine 直接读取界面状态。
-- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。默认/经典主题在 `c.Vibrancy()` 为真时壳层半透明透出材质、工作区更实但保留微透；Opaque 主题与无材质环境（Windows 10 / Linux）必须回退不透明主题色。顶栏必须通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。
+- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。默认/经典主题在 `c.Vibrancy()` 为真时根部保持透明、由顶栏与主区域半透明壳层透出材质；侧栏壳层为强调色混合（`sidebarSurface`）并与中性工作区形成色差，工作区更实但保留微透。Opaque 主题与无材质环境（Windows 10 / Linux）必须回退不透明主题色。顶栏必须通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。
 - **任务与确认**：`tasks.Manager` 回调在锁外触发，可安全重入；同一互斥键同时只允许一个任务；历史有数量上限（默认 100）；完成后清空 `Cancel`。关闭窗口/退出遇长任务必须拦截并确认。
 - **时间与测试**：轮询等定时器通过注入的 `Timer` 在测试中用假时钟推进，**测试不 sleep、不依赖墙钟时序**。需要超时的测试用 `context.WithTimeout` 或通道，不等待真实秒数。
 - **新交互用 MyGo 原生控件/能力**：按钮、列表、下拉、弹窗、快捷键、焦点环优先复用 `ui` 与现有 `design.go` helper；不要自造一套近似控件。所有可交互元素提供可访问标签（`Role`、`Label`）与键盘操作，窗口真实 UIA 树已暴露按钮 `InvokePattern`、列表项 `ScrollItemPattern` 与输入框 `ValuePattern`。
@@ -100,6 +100,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
   - 窗口外壳采用隐藏标题栏（`mainWindowOptions`：`TitleBarHidden`、高 36、最小 `960×640`），保留原生边缘、阴影与三键；顶栏通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`。
   - 左侧竖向侧边栏承载发行版与功能入口（搜索、分组、选中态、折叠），视觉上直接融入壳层，不堆叠厚重面板；收起后可用指针悬停/快捷键滑出。
   - 右侧是圆角内容卡片（表面、留白、发丝线或轻阴影区分层级），与侧栏之间保留 8 DIP 间距；分层圆角为芯片 6 / 控件 8 / 内层 10 / 卡片 14 / 工作区 16 / 弹窗 18 DIP。卡片内是当前发行版/页面的工作区；切换条目时壳层不动，只更新工作区，避免整页跳动。
+  - WSL 版本/状态与「任务活动」位于左下侧栏页脚，不再使用横跨全窗的底部状态栏；工作区延伸到底部仅留小间距。
   - 设置、确认与文件编辑使用居中悬浮模态或弹出面板，`Esc` 逐层关闭（先弹层 → 再模态 → 再清空搜索）。命令栏（`Ctrl+K`）作为全局入口，常用操作都能从命令栏触达。
 - **安静克制**：少边框、少分隔线，层级靠留白、透明度和细微表面明暗差表达；强调色只出现在主按钮、开启态开关、焦点环、当前激活项与状态圆点。不使用厚重渐变、大面积高饱和色块或装饰性元素。
 - **组件与图标统一**：按钮、输入框、菜单、弹窗、分段控件等复用 `design.go` 的统一 helper，不另写近似样式；未选中的组件状态与选中态在同一处定义。图标统一线形 SVG（`icons.go`），不用 emoji 充当图标。
