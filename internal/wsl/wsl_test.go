@@ -434,7 +434,7 @@ func TestUpdateWSLCallsLongRunningUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := f.last()
-	if req.Program != "wsl.exe" || len(req.Args) != 1 || req.Args[0] != "--update" {
+	if req.Program != "wsl.exe" || len(req.Args) != 2 || req.Args[0] != "--update" || req.Args[1] != "--web-download" {
 		t.Fatalf("unexpected update request: %+v", req)
 	}
 }

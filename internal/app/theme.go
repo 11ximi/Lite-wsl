@@ -1,6 +1,7 @@
 package app
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -106,6 +107,51 @@ func (a *App) SetAccentColor(value string) {
 	if a.SettingsErr == "" {
 		a.ApplyTheme()
 	}
+}
+
+// fontChoices 缓存并返回本机已安装字体列表（以及当前设置值），供设置页直接选择。
+func (a *App) fontChoices() []string {
+	if a.FontChoicesLoaded {
+		return a.FontChoices
+	}
+	var raw []string
+	if a.ListFonts != nil {
+		raw = a.ListFonts()
+	} else {
+		for _, f := range ui.FontFamilies() {
+			raw = append(raw, f.Name)
+		}
+	}
+	seen := map[string]bool{}
+	choices := make([]string, 0, len(raw)+1)
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || !settings.ValidFontFamily(name) {
+			return
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		choices = append(choices, name)
+	}
+	if current := strings.TrimSpace(a.Settings.FontFamily); current != "" {
+		add(current)
+	}
+	for _, name := range raw {
+		add(name)
+	}
+	sort.SliceStable(choices, func(i, j int) bool {
+		li, lj := strings.ToLower(choices[i]), strings.ToLower(choices[j])
+		if li == lj {
+			return choices[i] < choices[j]
+		}
+		return li < lj
+	})
+	a.FontChoices = choices
+	a.FontChoicesLoaded = true
+	return choices
 }
 
 // SetFontFamily 校验并立即应用自定义界面字体；空字符串恢复内置字体栈。

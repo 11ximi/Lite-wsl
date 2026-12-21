@@ -150,4 +150,8 @@ type App struct {
 	SettingsBaselineAutoInstall bool
 	AccentDraft                 string
 	FontDraft                   string
+	FontChoices                 []string
+	FontChoicesLoaded           bool
+	// ListFonts 仅供测试注入已安装字体；nil 时读取 MyGo/ui.FontFamilies()。
+	ListFonts func() []string
 }

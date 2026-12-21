@@ -326,6 +326,7 @@ func TestTaskFailureShownAndImportValidation(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "导入 tar")
 	waitTask(t, a, tasks.Failed)
+	a.Page = "activity"
 	tt.Frame()
 	if !strings.Contains(texts(tt), "磁盘已满") {
 		t.Fatalf("任务错误未展示: %s", texts(tt))

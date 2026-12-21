@@ -459,13 +459,16 @@ func (a *App) viewAccentSetting(c *ui.Context) {
 
 func (a *App) viewFontSetting(c *ui.Context) {
 	settingRow(c, a.t("settings.font"), a.t("settings.fontHint"), func() {
-		compactInput(c, "font-family", a.t("settings.font"), &a.FontDraft, 150)
-		actionButton(c.Key("font-apply"), a.t("settings.apply"), "check", secondary).OnClick(func() {
+		ui.Combobox(c.Key("font-family"), &a.FontDraft, a.fontChoices()).
+			Label(a.t("settings.font")).Placeholder(a.t("settings.fontDefault")).Width(190).Height(controlHeight)
+		actionButton(c.Key("font-apply"), a.t("settings.apply"), "check", secondary).
+			Label(a.t("settings.apply") + " " + a.t("settings.font")).OnClick(func() {
 			a.SetFontFamily(a.FontDraft)
 			a.invalidate()
 		})
 		if a.Settings.FontFamily != "" {
-			actionButton(c.Key("font-reset"), a.t("settings.restoreDefault"), "refresh", ghost).OnClick(func() {
+			actionButton(c.Key("font-reset"), a.t("settings.restoreDefault"), "refresh", ghost).
+				Label(a.t("settings.restoreDefault") + " " + a.t("settings.font")).OnClick(func() {
 				a.SetFontFamily("")
 				a.invalidate()
 			})

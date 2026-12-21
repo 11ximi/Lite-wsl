@@ -318,6 +318,7 @@ func (a *App) viewTasks(c *ui.Context) {
 	list := a.Tasks.Snapshot()
 	active, failed := 0, 0
 	lastValue := ""
+	lastError := ""
 	for _, t := range list {
 		if t.State == tasks.Running || t.State == tasks.Pending {
 			active++
@@ -326,11 +327,9 @@ func (a *App) viewTasks(c *ui.Context) {
 			failed++
 		}
 		lastValue = t.Title + " · " + a.stateText(t.State)
-		if t.Stage != "" {
+		lastError = t.Err
+		if t.State != tasks.Failed && t.Stage != "" && t.Stage != a.stateText(t.State) {
 			lastValue += " · " + t.Stage
-		}
-		if t.Err != "" {
-			lastValue += " · " + t.Err
 		}
 	}
 	wslVer, _, _ := parseWSLVersionSummary(a.DetailInfo.WSLVersion)
@@ -363,7 +362,7 @@ func (a *App) viewTasks(c *ui.Context) {
 			if active > 0 || failed > 0 {
 				taskLabel = fmt.Sprintf("%s %d / %d", a.t("nav.activity"), active, failed)
 			}
-			taskBtn := ui.ButtonBase(c).Label(taskLabel).Tooltip(taskLabel+"\n"+lastValue).
+			taskBtn := ui.ButtonBase(c).Label(taskLabel).Tooltip(taskLabel+"\n"+lastValue+"\n"+lastError).
 				Height(20).Padding(0, 6).Gap(4).Radius(4).FontSize(captionSize)
 			tbg, tfg := ui.Transparent, d.Text2
 			if failed > 0 {
@@ -390,7 +389,7 @@ func (a *App) viewTasks(c *ui.Context) {
 				valueColor = d.Text2
 			}
 			ui.Row(c).Shrink(0).FillWidth().Padding(0, 10, 4, 10).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, lastValue).FontSize(captionSize).TextColor(valueColor).Grow(1).MinWidth(0).SingleLine().Tooltip(lastValue)
+				ui.Text(c, lastValue).FontSize(captionSize).TextColor(valueColor).Grow(1).MinWidth(0).SingleLine().Tooltip(lastValue + "\n" + lastError)
 				if active > 0 {
 					cancelTarget, ok := firstActiveTask(list)
 					if !ok {

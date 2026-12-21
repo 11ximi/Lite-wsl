@@ -289,3 +289,18 @@
 - 回归测试更新 `TestArcThemesLayerGlassAndDistinctShells`、`TestOneDarkProIsDefaultAndSystemFollowsAppearance`，新增 `TestSidebarStatusFooterStaysInLowerLeft`。
 - 命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme -count=1`、Windows amd64/arm64 交叉编译通过；导出并目检 `workbench-1-zh-dark-1200x840.png`、`workbench-1-zh-light-1200x840.png`、`workbench-1-zh-dark-800x600.png`。
 - 仍未验证：真实 Windows 11 上的 Acrylic 透出观感（headless 验证半透明令牌与强调色混合，系统材质需实机确认）。
+
+### 本机字体直接选择
+
+- 根因：设置页原本只使用文本输入 + 名称字符串校验，未调用 MyGo 提供的本机字体枚举接口 `ui.FontFamilies()`。
+- 修复：设置 → 外观 → 界面字体改为原生 `ui.Combobox`，首次打开时缓存 `ui.FontFamilies()` 返回的本机已安装字体（过滤非法名称、去重并忽略大小写排序），支持输入筛选，空值显示「内置字体栈」占位，保留应用/恢复默认与旧自定义值兼容。
+- 回归测试 `TestFontPickerListsInstalledFontsAndApplies` 注入模拟字体列表，覆盖过滤去重排序、下拉选择更新草稿、点击应用持久化。
+- 命令：`gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/app ./internal/theme ./internal/update -count=1`、Windows amd64/arm64 交叉编译通过；已导出并目检 `appearance-v03-dark.png`、`appearance-v03-light.png`。
+- 仍未验证：真实 Windows 11 上 DirectWrite 字体列表的实际数量/排序与实际渲染切换（headless 通过注入字体列表验证交互流程）。
+
+### WSL 更新 403 与任务页脚重复文案
+
+- 截图中的根因是默认 `wsl --update` 更新源返回 `Wsl/UpdatePackage/HTTP_E_STATUS_FORBIDDEN`（HTTP 403），不是发行版状态或资源监视故障。
+- `internal/wsl/install.go` 已改为调用 `wsl --update --web-download`，绕过 Microsoft Store 更新源限制，直接使用 Web 下载；设置说明与 README 已同步。
+- 左下任务页脚不再把标题、状态、阶段和完整错误全部拼接：失败摘要显示为“任务标题 · 失败”，完整错误保留在任务活动页和 Tooltip；回归测试改为在任务活动页断言原始错误可见。
+- 已验证：`gofmt -l .` 无输出、`go vet ./...`、`go test ./... -count=1`、`go test ./internal/wsl ./internal/app -count=1` 通过。未执行真实 `wsl --update --web-download`，因为开发环境为 Linux/WSL，真实 Windows 更新源与权限仍需实机验证。

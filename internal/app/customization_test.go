@@ -117,6 +117,46 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 	}
 }
 
+func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
+	a, _ := newTestApp(t, &fakeBackend{})
+	a.ListFonts = func() []string {
+		return []string{"Segoe UI", "Microsoft YaHei UI", "Consolas", "Bad,Font", "consolas"}
+	}
+	a.Page = "settings"
+	a.SettingsTab = 2
+	tt := ui.NewTesterWith(a.View, 1400, 1200, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	got := a.fontChoices()
+	want := []string{"Consolas", "Microsoft YaHei UI", "Segoe UI"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("installed font choices=%v want=%v", got, want)
+	}
+	combo, ok := tt.AccessByRole(ui.RoleComboBox, a.t("settings.font"))
+	if !ok {
+		t.Fatal("找不到字体下拉选择框")
+	}
+	tt.ClickAt(combo.Bounds.X+combo.Bounds.W/2, combo.Bounds.Y+combo.Bounds.H/2)
+	tt.Frame()
+	if !tt.HasText("Microsoft YaHei UI") {
+		t.Fatalf("字体下拉未列出本机字体: %v", tt.Texts())
+	}
+	opt, ok := tt.AccessByRole(ui.RoleListItem, "Microsoft YaHei UI")
+	if !ok {
+		t.Fatal("找不到 Microsoft YaHei UI 选项")
+	}
+	tt.ClickAt(opt.Bounds.X+opt.Bounds.W/2, opt.Bounds.Y+opt.Bounds.H/2)
+	tt.Frame()
+	if a.FontDraft != "Microsoft YaHei UI" {
+		t.Fatalf("选择字体未更新草稿: %q", a.FontDraft)
+	}
+	click(t, tt, a.t("settings.apply")+" "+a.t("settings.font"))
+	tt.Frame()
+	if a.Settings.FontFamily != "Microsoft YaHei UI" {
+		t.Fatalf("应用字体失败: %q err=%q", a.Settings.FontFamily, a.SettingsErr)
+	}
+}
+
 func TestSidebarStatusFooterStaysInLowerLeft(t *testing.T) {
 	a := previewApp(t)
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
