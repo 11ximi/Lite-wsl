@@ -2,9 +2,9 @@
 
 Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI 的 Windows WSL 管理器，不使用 WebView2 页面，也没有前端构建链。界面与业务全部在 Go 内完成，窗口内容为 `mygo.WindowOptions.Content = ui.View(...)`。核心能力：发行版列表与生命周期、WSL 官方目录在线安装、tar 导入/导出/克隆、`.wslconfig` 与 `/etc/wsl.conf` 保留式编辑（`.wslconfig` 提供图形化设置与直接编辑文件两种方式）、自定义动作、资源轮询、托盘、Arc 风格主题与中英实时切换。
 
-本文件是所有 AI 编码代理与贡献者的共同约定；`CLAUDE.md` 只引用本文件，规则只在这里维护。界面风格目标为 **Arc 风格**（参照 Arc / Zen 浏览器：竖向侧边栏、Space 分组、命令栏、内容卡片、安静克制），不再以 Tern 风格或 `docs/TERN-DESIGN-SYSTEM.md` 的视觉参数为准；验证证据与边界记录在 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+本文件是所有 AI 编码代理与贡献者的共同约定；`CLAUDE.md` 只引用本文件，规则只在这里维护。界面风格目标为 **Arc 风格**（参照 Arc / Zen 浏览器：竖向侧边栏、Space 分组、命令栏、内容卡片、安静克制），不再以旧 Tern 风格参数为准，设计规范见 [docs/ARC-DESIGN-SYSTEM.md](docs/ARC-DESIGN-SYSTEM.md)；验证证据与边界记录在 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-> **当前迁移方向**：项目正在移除镜像源功能、将 UI 从 Tern 风格迁移到 Arc 风格，并补全 `.wslconfig` 的两种编辑方式。代码中仍可能残留旧的 Tern / 镜像实现，修改时按本文件的约定推进，不要继续扩展或新增旧风格与新要求无关的内容。
+> **当前阶段**：镜像源移除、Arc 风格迁移与 `.wslconfig` 两种编辑方式已完成（旧 Tern 与镜像实现已清理）。后续重点是真机验收、采样/轮询优化与证据补齐，详见 [TODO.md](TODO.md)。
 
 ## 技术栈
 
@@ -34,13 +34,13 @@ internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构�
 internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
 internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
 internal/i18n           中英词条目录（catalog / visual / workbench）
-internal/theme          内置浅深主题与 6 套经典主题数据（themes_gen.go 由 gen 生成）
+internal/theme          内置 Arc Light/Dark、6 套经典主题（themes_gen.go 由 gen 生成）与 10 套额外主题
 internal/app            状态、页面、主题与设计 token、动效、确认流、轮询、托盘、演示后端
 scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
 installer/              lite-wsl.nsi / lite-wsl.iss 安装器脚本
 assets/                 应用图标
-docs/                   VERIFICATION、FEATURE-MATRIX、PERFORMANCE、TROUBLESHOOTING、
-                        MIGRATION、UI-PRODUCT-REVIEW 等（TERN-DESIGN-SYSTEM 为旧 Tern 规范，待 Arc 迁移后清理）
+docs/                   ARC-DESIGN-SYSTEM、VERIFICATION、FEATURE-MATRIX、PERFORMANCE、
+                        TROUBLESHOOTING、MIGRATION、classic-themes.json 与 releases/
 ```
 
 **依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n, backups}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
@@ -93,10 +93,10 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 ## 设计语言（Arc）
 
-界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。旧 Tern 风格的视觉参数（`docs/TERN-DESIGN-SYSTEM.md`）不再是约束；迁移期间保留 `design.go` 的令牌架构与 `motion.go` 的动效收口方式，但视觉与布局按 Arc 风格重做。实现入口是 `internal/app/design.go`、`theme.go`、`motion.go`、`icons.go`。
+界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。设计规范见 `docs/ARC-DESIGN-SYSTEM.md`，实现入口是 `internal/app/design.go`、`theme.go`、`motion.go`、`icons.go`。
 
 - **颜色只来自主题令牌**：页面代码通过 `d := design(c)` 获取 `designTokens`，不要写死色值。`tokensFor` 从 `internal/theme` 的主题数据派生表面层级、发丝线、文本层级与克制语义色（`Accent/AccentFill/AccentSoft`、`Success/Warning/Danger`）。深色主题必须保持表面层级可辨，卡片不能与底板融为一体。对比度底线：主文字 ≥ 7:1，次文字与语义文字 ≥ 4.5:1，主按钮文字按底色亮度取白/黑，必要时压暗 `AccentFill` 而不改色相。
-- **主题来源**：内置 `system` / `light` / `dark` 与经典主题仍由 `internal/theme` 提供，默认 `theme.Default`；未知主题一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。经典主题色值以 `internal/theme/themes_gen.go` / `docs/classic-themes.json` 为准，不要手改生成文件。Arc 风格的浅色/深色外观都使用同一套语义令牌，页面不直接判断主题名取色。
+- **主题来源**：内置 `system` / `light` / `dark`、6 套经典主题与 10 套额外主题由 `internal/theme` 提供，默认 `theme.Default`（Arc Dark）；未知主题一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。经典主题色值以 `internal/theme/themes_gen.go` / `docs/classic-themes.json` 为准，不要手改生成文件。Arc 风格的浅色/深色外观都使用同一套语义令牌，页面不直接判断主题名取色。
 - **Arc 布局**：
   - 窗口外壳采用隐藏标题栏（`mainWindowOptions`：`TitleBarHidden`、高 36、最小 `960×640`），保留原生边缘、阴影与三键；顶栏通过 `c.TitleBar().Right` 让出系统按钮并加 `DragWindow()`。
   - 左侧竖向侧边栏承载发行版与功能入口（搜索、分组、选中态、折叠），视觉上直接融入壳层，不堆叠厚重面板；收起后可用指针悬停/快捷键滑出。
@@ -190,8 +190,8 @@ go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
 
 ## 文档与路线图
 
-- 维护约定：Arc 风格的设计令牌、布局、动效或组件规范发生变化时先更新本文件的「设计语言（Arc）」与相关 UI 文档，旧的 [docs/TERN-DESIGN-SYSTEM.md](docs/TERN-DESIGN-SYSTEM.md) 随迁移完成清理；新增验证证据写入 [docs/VERIFICATION.md](docs/VERIFICATION.md)；功能与限制对照 [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md)；性能数据与命令记录在 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)；用户排错见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
-- **路线图以 [TODO.md](TODO.md) 为准**，不另建重复清单。当前重点：移除镜像源功能、将 UI 迁移到 Arc 风格、实现 `.wslconfig` 的图形化设置与直接编辑文件两种方式，以及多 DPI/跨显示器真机验收、毛玻璃与逐帧 GPU 量化。首版不提供入口的后续范围（OCI/Docker/Podman、LXC、VHD 挂载、重命名、GPU/RDP、注册表安装源管理）不得出现占位按钮或假功能。
+- 维护约定：Arc 风格的设计令牌、布局、动效或组件规范发生变化时先更新 [docs/ARC-DESIGN-SYSTEM.md](docs/ARC-DESIGN-SYSTEM.md) 与本文件的「设计语言（Arc）」；新增验证证据写入 [docs/VERIFICATION.md](docs/VERIFICATION.md)；功能与限制对照 [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md)；性能数据与命令记录在 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)；用户排错见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+- **路线图以 [TODO.md](TODO.md) 为准**，不另建重复清单。当前重点：真实 Windows 真机验收（托盘/通知/多 DPI/毛玻璃/长任务）、性能与采样证据补齐、文档与中间产物保持精简。首版不提供入口的后续范围（OCI/Docker/Podman、LXC、VHD 挂载、重命名、GPU/RDP、注册表安装源管理）不得出现占位按钮或假功能。
 
 ## AI 代理工作约定
 

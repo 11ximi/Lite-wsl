@@ -189,6 +189,7 @@ func init() {
 		"wslconf.reclaim.gradual":    {"渐进回收（推荐）：空闲约 5 分钟后缓慢释放缓存内存，兼顾性能与占用。", "Gradual (recommended): slowly releases cached memory after ~5 min idle."},
 		"wslconf.reclaim.dropcache":  {"立即回收：空闲时立刻释放全部缓存内存，最省内存但再次访问可能变慢。", "Drop cache: immediately frees cached memory when idle; lowest RAM usage, slower warm-up."},
 		"mon.sampling":               {"采样中…", "Sampling…"},
+		"mon.sampleTimeout":          {"采样超时（系统繁忙）", "Sampling timed out (system busy)"},
 		"mon.cores":                  {"%d 逻辑核心 · 负载 %s", "%d logical cores · load %s"},
 		"mon.vmMemSub":               {"虚拟机总占用 %s", "VM total used %s"},
 		"mon.diskFree":               {"根文件系统（df，非 VHDX 文件大小）", "Root filesystem (df, not VHDX file size)"},

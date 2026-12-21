@@ -19,7 +19,7 @@
 | tar 导入、导出、克隆 | 模拟验证 + Native 选择器接线 | 导入/导出/克隆标签页 | `backup.go`、`backup_test.go` | 导出禁止覆盖；克隆清理自有临时目录；真实文件选择未在 Windows 点击验收 |
 | 导入/导出/克隆页内选择发行版 | 模拟验证 + headless UI | 导入 / 导出 / 克隆 | `view_backup.go`、`updates_backup_test.go` | 目标绑定身份；失效时禁用；未真实导出/导入 |
 | 自动更新检查、下载与安装交接 | 模拟验证 + 真实公网检查/下载（v0.2.3 / v0.2.5 发布后） | 设置 → 常规 → 软件更新；标题栏与命令栏入口 | `internal/update/`、`updater.go`、`updater_test.go`、`update/*_test.go` | 稳定版通过普通 Releases 跳转与 `SHA256SUMS.txt` 获取（不依赖 GitHub API 配额）、架构匹配、大小/SHA-256、失败清理、收紧重定向、真实字节进度、网络中断最多 3 次重试（校验错误不重试）、响应头/无数据停滞超时与 PowerShell 等待脚本；自动安装（默认关闭）校验后退出、静默安装并重启，运行中任务完成后再继续；真实 Windows 静默安装/重启交接未实机验收；是发布摘要/校验和完整性校验，不是独立签名 |
-| 资源监视与进程详情 | 模拟验证 + 真实只读 /proc 采样 | 资源监视页、CPU/内存详情弹窗 | `wsl/resources.go`、`resource_monitor.go`、`resource_modal.go`、`resource_insights_test.go`、`resources_test.go` | 默认 2 秒；逐核心 ticks、进程 CPU/RSS、uptime、负载、真实字节磁盘/网络；停止态横幅与弱化卡片，不自动启动；真实 /proc 查询 31 ms（41 进程）；v0.3.7 起 `/proc/[0-9]*/stat` 短命进程缺失/不可读不再导致整段采样失败，错误提示限单行摘要 |
+| 资源监视与进程详情 | 模拟验证 + 真实只读 /proc 采样 | 资源监视页、CPU/内存详情弹窗 | `wsl/resources.go`、`resource_monitor.go`、`resource_modal.go`、`resource_insights_test.go`、`resources_test.go` | 默认 2 秒；逐核心 ticks、进程 CPU/RSS、uptime、负载、真实字节磁盘/网络；停止态横幅与弱化卡片，不自动启动；只在资源监视标签/详情弹窗按需采样，其他页面只刷新列表；`BatchResources` 复用 `List` 的运行状态（每轮 3 次 `wsl.exe`）；采样脚本合并为单次 `awk` 读取 `/proc`（宿主机实测中位约 20 ms，旧脚本约 61 ms）；25 秒预算到期降级为提示并保留部分结果；v0.3.7 起 `/proc/[0-9]*/stat` 短命进程缺失/不可读不再导致整段采样失败，错误提示限单行摘要 |
 | 安装路径、GUID、VHD 文件名大小 | 模拟验证 + 真实只读 | 详情概览 | `manage.go`、`wsl-readonly.json`、`registry-readonly.txt` | 详情分别显示 VHD 文件字节数与 VHDX 元数据虚拟容量 |
 | Linux 系统信息 | 模拟验证 | 详情概览 | `manage.go::SystemInfo` | 停止态拒绝查询且不自动启动；真实读取未执行 |
 | `.wslconfig` 编辑 | 模拟验证 | 设置 → WSL 全局配置 / 命令栏 | `wslconfig.go`、`ini.go`、`view_wslconfig_editor.go`、`arc_wslconfig_test.go` | 图形化设置与直接编辑文件（悬浮编辑层）共享同一份 `config.Document` 与草稿；混合换行、BOM、注释与未知键保留；外部修改冲突检测；未保存切换/重载提示；清空需确认 |
@@ -43,7 +43,7 @@
 | 备份清单、历史与归档校验 | 模拟验证 | 导入/导出/克隆页 → 导出历史/导入校验 | `internal/backups/store.go`、`backup_history.go`、`view_backup.go`、`extensions_test.go` | 导出后记录真实大小与 SHA-256 到 `backups.json`（上限 200）；历史页与导入页校验匹配/篡改；不删除归档；真实 tar 导出与校验未在 Windows 执行 |
 | 托盘、关闭到托盘、主题、双语、设置持久化 | 模拟验证（桌面集成未验收） | 设置、窗口生命周期 | `main.go`、`tray.go`、`settings/store.go`、`app_test.go` | 托盘创建失败保留窗口入口；动态菜单/通知接线见上行；桌面托盘交互未人工验收 |
 | 主题 | 已实现（真实渲染测试 + Windows 截图） | 设置 → 外观 | `internal/theme/`、`internal/app/theme.go`、`view_settings.go` | 6 套经典主题 + system/light/dark；One Dark Pro 默认；无自定义编辑器 |
-| 远程桌面 xrdp、GPU 状态、磁盘挂载、VHD 压缩、重命名、OCI/LXC/URL 安装、注册表安装源 | 缺失 | 无入口 | - | 已在 README 列为后续；本轮未实现，避免占位按钮 |
+| 远程桌面 xrdp、GPU 状态、物理盘/VHD 挂载、重命名、OCI/LXC/URL 安装、注册表安装源 | 缺失 | 无入口 | - | 已在 README 列为后续；未实现时不放占位按钮（VHDX 压缩已实现，见上方「磁盘空间分析与 VHDX 压缩」） |
 | 状态栏 WSL IP、挂载数量、健康状态详情 | 缺失 | 无入口 | - | 未把系统 IP 或挂载状态作为本轮功能 |
 | 多语言（15 种）、RTL、自动检测 | 缺失（仅中文/英文） | 设置 | `i18n` | 中英完整，其他语言不做占位 |
 

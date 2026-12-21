@@ -25,7 +25,7 @@ go test ./internal/app -run '^$' -bench 'Workbench|ResourceSnapshot' -benchmem
 | 200 行 `--list --verbose` 解析（`BenchmarkParseVerbose`） | 66,344（55,610..86,228） | 73,113 B / 613 |
 | 200 行 `--list --quiet` 名称解析（`BenchmarkNames`） | 6,954（6,635..7,432） | 12,736 B / 8 |
 | 200 段 UTF-16LE 中文解码（`BenchmarkDecodeUTF16`） | 48,458（46,634..53,102） | 63,616 B / 10 |
-| 资源快照：200 个发行版、100 个运行中，1 次运行列表 + 100 次串行采样（`BenchmarkBatchResources`，假 Runner） | 237,939（188,621..262,639） | 126,665 B / 1,242 |
+| 资源快照：200 个发行版、100 个运行中，100 次串行采样（`BenchmarkBatchResources`，假 Runner；运行状态复用 List） | 237,939（188,621..262,639） | 126,665 B / 1,242 |
 | 实际 View：10 行（`BenchmarkWorkbench/10`，headless 帧重建） | 295,669（285,695..321,065） | 4,712 B / 105 |
 | 实际 View：50 行 | 308,505（301,834..369,921） | 5,956 B / 119 |
 | 实际 View：200 行 | 356,119（331,336..484,039） | 9,018 B / 121 |
@@ -37,6 +37,8 @@ go test ./internal/app -run '^$' -bench 'Workbench|ResourceSnapshot' -benchmem
 
 - `BatchResources` 的 0.2ms 是**进程内**开销（解码、切分、解析）。真实代价在 `wsl.exe` 进程启动
   （每次采样一次 shell，串行）；这里无法用 Linux benchmark 度量，别把 0.24ms 当成真实轮询耗时。
+  真实 Linux 侧采样脚本本身在宿主机实测（10–15 次运行，`sh -c resourceQuery`）：旧脚本中位 61 ms，
+  合并后的单 `awk` 脚本中位 20 ms（同一台机器、同一次测量；输出从 4487 B 降到 3066 B）。
 - 无变化快照应用与行数无关（≈230ns）：`ApplySnapshot` 在等值判断处直接返回 false，不重建资源标签、
   不要求重绘，这就是 5 秒轮询的稳态路径。
 - 200 行 View 只比 10 行多 0.1ms 左右、分配只多 4.3KB：`ui.List` 只构建可见行，
@@ -141,10 +143,22 @@ sha256sum dist/perf/lite-wsl.exe   # dc6de0a7c4ea63c54341814247eba86d76da793c2d7
 10. 单发行版 `Resources` 的「是否运行」判断改用同一份运行列表（不再两套循环），
     仍保持“停止态一次命令都不发”。
 
-未改（有意）：
+采集架构收紧（已完成）：
 
-- `BatchResources` 在 `List` 之后仍再查一次 `--list --running`：这是刻意的新鲜度校验，
-  没有 profile 证据表明多这一次 `wsl.exe` 比“状态过期”的风险更值得省，未做合并。
+- `BatchResources` 直接复用 `List` 每轮已经用 `--list --running --quiet` 校正过的状态，不再重复启动一次
+  `wsl.exe`（每轮从 4 次降到 3 次）；信任同一轮 `List` 的状态仍保证不为已停止发行版执行命令。
+- 25 秒预算只影响采样：到期时保留 `List` 与已采到的部分资源，把采样超时降级为资源提示
+  （`mon.sampleTimeout`，按当前语言显示）；`List` 失败仍作为列表错误单独报告。
+- 只有发行版工作台的资源监视标签（或资源详情弹窗）才为运行中发行版做 Linux 采样；设置、安装、备份、
+  动作、任务活动与配置/管理标签只刷新列表，从其他页面切回资源页立即请求一次刷新。
+- `resourceQuery` 从十几个工具/管道合并为单次 `awk`：一次遍历 `/proc/stat` 与 `/proc/[0-9]*/stat`，
+  不再重复读取 `/proc/[0-9]*/stat` 与 `/proc/[0-9]*/status`；进程与发行版 RSS 统一取 stat 的 rss 页数 × 页大小，
+  保证总计与逐进程明细同源。
+
+仍未改（有意）：
+
+- `List` 仍执行 3 次 `wsl.exe`（`--quiet` 取名称、`--verbose` 取版本/状态、`--running --quiet` 校正状态）：
+  本地化输出的状态列可能含空格，`--quiet` 是名称可靠来源，暂不为省一次调用牺牲解析鲁棒性。
 - 资源结果没有进程内缓存：缓存会让“已停止/刚启动”状态滞后，当前由 `ApplySnapshot` 的等值判断
   抑制重绘，成本约 230ns，不值得再加一层缓存失效逻辑。
 - `main.go` 把 `OnBlur` 也当成后台（30 秒起）：这是产品取舍，不是缺陷；若要求“窗口可见但未聚焦仍保持前台频率”，

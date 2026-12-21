@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"sync/atomic"
+
 	"github.com/egoist/mygo/ui"
 
 	"lite-wsl/internal/actions"
@@ -111,11 +113,15 @@ type App struct {
 	Query, Selected        string
 	ListErr, Status, Toast string
 
+	// samplingResources 只由 UI 主线程写入，轮询 goroutine 通过 NeedsResourceSample 原子读取。
+	samplingResources atomic.Bool
+
 	Online    []wsl.Online
 	OnlineErr string
 
-	Resources    map[string]wsl.Resources
-	ResourceNote string
+	Resources       map[string]wsl.Resources
+	ResourceNote    string
+	ResourceTimeout bool
 
 	ImportName, ImportDir, ImportArchive string
 	ExportPath, CloneName, CloneDir      string

@@ -24,11 +24,9 @@ func newResourceClient(replies ...platform.Result) (*Client, *fakeRunner) {
 }
 
 // 只为运行中的发行版执行 Linux 命令；停止态一次都不启动。
+// 运行状态复用 List 已校正过的结果，BatchResources 不再重复启动 wsl.exe 查询运行列表。
 func TestBatchResourcesOnlyQueriesRunning(t *testing.T) {
-	c, f := newResourceClient(
-		ok("Ubuntu\r\n"),
-		ok(validResourcePayload),
-	)
+	c, f := newResourceClient(ok(validResourcePayload))
 	ds := []Distro{
 		{Name: "Ubuntu", State: Running},
 		{Name: "Debian", State: Stopped},
@@ -43,11 +41,15 @@ func TestBatchResourcesOnlyQueriesRunning(t *testing.T) {
 	if _, ok := res["Debian"]; ok {
 		t.Fatal("为停止态发行版返回了资源")
 	}
-	if len(f.calls) != 2 {
-		t.Fatalf("调用次数=%d，期望 1 次运行列表 + 1 次采样", len(f.calls))
+	if len(f.calls) != 1 {
+		t.Fatalf("调用次数=%d，期望只有 1 次采样且不重复查运行列表", len(f.calls))
 	}
-	for _, call := range f.calls[1:] {
-		if strings.Contains(strings.Join(call.Args, " "), "Debian") {
+	for _, call := range f.calls {
+		args := strings.Join(call.Args, " ")
+		if strings.Contains(args, "--running") {
+			t.Fatalf("BatchResources 不应重复查询运行列表: %s", args)
+		}
+		if strings.Contains(args, "Debian") {
 			t.Fatalf("对停止态发行版发起了命令: %v", call.Args)
 		}
 	}
@@ -56,7 +58,6 @@ func TestBatchResourcesOnlyQueriesRunning(t *testing.T) {
 // 单个发行版失败只影响自己，其他发行版仍返回结果。
 func TestBatchResourcesIsolatesPerDistroErrors(t *testing.T) {
 	c, _ := newResourceClient(
-		ok("Ubuntu\r\nDebian\r\n"),
 		ok("这不是资源输出"),
 		ok(validResourcePayload),
 	)
@@ -78,17 +79,18 @@ func TestBatchResourcesIsolatesPerDistroErrors(t *testing.T) {
 
 // 同一批里重复的发行版名只采样一次。
 func TestBatchResourcesDedupesNames(t *testing.T) {
-	c, f := newResourceClient(ok("Ubuntu\r\n"), ok(validResourcePayload), ok(validResourcePayload))
+	c, f := newResourceClient(ok(validResourcePayload), ok(validResourcePayload))
 	ds := []Distro{{Name: "Ubuntu", State: Running}, {Name: "Ubuntu", State: Running}}
 	if _, note := c.BatchResources(context.Background(), ds); note != "" {
 		t.Fatal(note)
 	}
-	if len(f.calls) != 2 {
+	if len(f.calls) != 1 {
 		t.Fatalf("对同一发行版重复采样: %d 次调用", len(f.calls))
 	}
 }
 
-// 取消不是发行版故障：不再继续采样，也不把 context canceled 写进资源提示。
+// 取消不是发行版故障：停止继续采样并把已取得的资源保留下来，
+// 也不把 context canceled 写进资源提示。
 type cancelingRunner struct {
 	cancel context.CancelFunc
 	calls  atomic.Int32
@@ -96,9 +98,10 @@ type cancelingRunner struct {
 
 func (r *cancelingRunner) Run(ctx context.Context, _ platform.Request) (platform.Result, error) {
 	if r.calls.Add(1) == 1 {
-		return platform.Result{Stdout: []byte("Ubuntu\r\nDebian\r\n")}, nil
+		// 第一个发行版成功返回，同时取消上下文，模拟中途停止。
+		r.cancel()
+		return platform.Result{Stdout: []byte(validResourcePayload)}, nil
 	}
-	r.cancel()
 	return platform.Result{ExitCode: -1}, ctx.Err()
 }
 
@@ -112,10 +115,13 @@ func TestBatchResourcesStopsOnCancelWithoutNoise(t *testing.T) {
 	if note != "" {
 		t.Fatalf("取消被当成发行版错误: %q", note)
 	}
-	if len(res) != 0 {
-		t.Fatalf("取消后仍返回资源: %+v", res)
+	if _, ok := res["Ubuntu"]; !ok {
+		t.Fatalf("取消后丢弃了已取得的资源: %+v", res)
 	}
-	if got := r.calls.Load(); got != 2 {
+	if _, ok := res["Debian"]; ok {
+		t.Fatalf("取消后仍返回后续发行版资源: %+v", res)
+	}
+	if got := r.calls.Load(); got != 1 {
 		t.Fatalf("取消后仍继续采样: %d 次调用", got)
 	}
 }
@@ -201,10 +207,9 @@ func TestParseResourcesExtendedCoreUptimeAndProcesses(t *testing.T) {
 func TestBatchResourcesTrimsHugeCommandFailure(t *testing.T) {
 	huge := "MemTotal:       12249868 kB\nMemAvailable:   8509808 kB\n" + strings.Repeat("MemFree: 4244884 kB\n", 200)
 	c, f := newResourceClient(
-		ok("Ubuntu\r\n"),
 		platform.Result{ExitCode: 2, Stdout: []byte(huge)},
 	)
-	f.errs = []error{nil, errors.New("exit status 2")}
+	f.errs = []error{errors.New("exit status 2")}
 	res, note := c.BatchResources(context.Background(), []Distro{{Name: "Ubuntu", State: Running}})
 	if len(res) != 0 {
 		t.Fatalf("失败采样不应返回资源: %+v", res)
@@ -239,5 +244,11 @@ func TestResourceQueryReadsLinuxProc(t *testing.T) {
 	}
 	if res.Processes[0].PID <= 0 || strings.TrimSpace(res.Processes[0].Name) == "" {
 		t.Fatalf("process parse failed: %+v", res.Processes[0])
+	}
+	if res.CPUCores <= 0 || res.VMCPUTicks == 0 || len(res.CPUCoreTicks) != res.CPUCores {
+		t.Fatalf("cpu parse failed: cores=%d vmticks=%d corelen=%d", res.CPUCores, res.VMCPUTicks, len(res.CPUCoreTicks))
+	}
+	if res.DistroCPUTicks == 0 || res.DistroRSSBytes == 0 || !res.HasNet || res.UptimeSeconds == 0 {
+		t.Fatalf("extended sections incomplete: ticks=%d rss=%d net=%v uptime=%d", res.DistroCPUTicks, res.DistroRSSBytes, res.HasNet, res.UptimeSeconds)
 	}
 }

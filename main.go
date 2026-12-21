@@ -229,9 +229,10 @@ func main() {
 		var pending app.Snapshot
 		var snapshotErr error
 		poller = app.NewPoller(time.Duration(a.Settings.PollSeconds)*time.Second, func(ctx context.Context) (map[string]wsl.Resources, string) {
-			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			// 25 秒预算只约束这一轮等待：到期时采样结果降级为提示，不清空已拿到的列表与部分资源。
+			ctx, cancel := context.WithTimeout(ctx, app.SnapshotTimeout)
 			defer cancel()
-			pending, snapshotErr = app.FetchSnapshot(ctx, backend)
+			pending, snapshotErr = app.FetchSnapshot(ctx, backend, a.NeedsResourceSample())
 			return pending.Resources, pending.Note
 		}, func(_ map[string]wsl.Resources, _ string) {
 			snap, fetchErr := pending, snapshotErr

@@ -59,7 +59,7 @@ func (r benchRunner) Run(_ context.Context, req platform.Request) (platform.Resu
 }
 
 // BenchmarkBatchResources 度量一次完整资源快照的解析/调用开销：
-// 1 次运行列表 + 每个运行中发行版 1 次采样（200 个发行版中 100 个运行）。
+// 每个运行中发行版 1 次采样（200 个发行版中 100 个运行），运行状态复用 List 结果。
 func BenchmarkBatchResources(b *testing.B) {
 	var list strings.Builder
 	for i := 0; i < 100; i++ {

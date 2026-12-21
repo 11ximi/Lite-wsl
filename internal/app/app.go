@@ -21,6 +21,8 @@ import (
 
 func New(b Backend, store *settings.Store, acts *actions.Service, tm *tasks.Manager) *App {
 	a := &App{Backend: b, Store: store, Actions: acts, Tasks: tm, Page: "distros", ListIndex: -1, Resources: map[string]wsl.Resources{}, DistroConf: map[string]string{}}
+	// 默认停在发行版工作台的资源页，第一轮轮询就需要资源采样。
+	a.samplingResources.Store(true)
 	a.Settings = settings.Defaults()
 	if store != nil {
 		v, e := store.Load()
@@ -846,13 +848,14 @@ func (a *App) SetLanguage(idx int) {
 
 // ApplyResources 只更新已运行发行版；无变化时返回 false，避免无谓重绘。
 func (a *App) ApplyResources(res map[string]wsl.Resources, note string) bool {
-	if reflect.DeepEqual(a.Resources, res) && a.ResourceNote == note {
+	if reflect.DeepEqual(a.Resources, res) && a.ResourceNote == note && !a.ResourceTimeout {
 		return false
 	}
 	a.Resources = res
 	a.recordResourceHistory()
 	a.RebuildResourceLabels()
 	a.ResourceNote = note
+	a.ResourceTimeout = false
 	return true
 }
 

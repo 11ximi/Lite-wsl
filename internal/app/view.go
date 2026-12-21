@@ -29,6 +29,8 @@ func (a *App) View(c *ui.Context) {
 	d := design(c)
 	width, _ := c.Size()
 
+	a.syncResourceSampling()
+
 	// 全局快捷键。
 	if c.Shortcut(0, ui.KeyF5) || c.Shortcut(ui.Cmd, ui.KeyR) {
 		a.Refresh()

@@ -208,7 +208,7 @@ func (a *App) viewDistroDirectory(c *ui.Context, narrow bool) {
 		}
 		if narrow {
 			notice(c, a.ListErr, true)
-			notice(c, a.ResourceNote, true)
+			notice(c, a.resourceNotice(), true)
 			notice(c, a.Toast, false)
 		}
 		ui.Column(c).Padding(8).Gap(2).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
@@ -312,7 +312,7 @@ func (a *App) viewDistroWorkspace(c *ui.Context, x wsl.Distro, narrow bool) {
 		ui.Scroll(c.Key("workspace-body")).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Padding(18, 20).Gap(16).Children(func() {
 				notice(c, a.ListErr, true)
-				notice(c, a.ResourceNote, true)
+				notice(c, a.resourceNotice(), true)
 				notice(c, a.Toast, false)
 				switch a.DetailTab {
 				case 0:

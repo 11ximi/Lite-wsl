@@ -12,15 +12,54 @@ import (
 
 // resourceQuery 一次 shell 调用取回内存、磁盘、负载及可选的按发行版隔离的 CPU/RSS 与共享网卡计数。
 // 只读 /proc 与 df，不写文件、不启动服务，也不改变发行版状态。
-const resourceQuery = `cat /proc/meminfo; printf '\n__DISK__\n'; df -h /; printf '\n__LOAD__\n'; cat /proc/loadavg; ` +
-	`printf '\n__CPU__\n'; head -n 1 /proc/stat; grep -c '^cpu[0-9]' /proc/stat 2>/dev/null || echo 0; ` +
-	`{ cat /proc/[0-9]*/stat 2>/dev/null || true; } | awk 'BEGIN{s=0} {n=split($0,a,")"); if(n>=2){split(a[n],b," "); s+=b[12]+b[13]}} END{print s}'; ` +
-	`printf '\n__RSS__\n'; { cat /proc/[0-9]*/status 2>/dev/null || true; } | awk '/^VmRSS:/{s+=$2} END{print s+0}'; ` +
-	`printf '\n__NET__\n'; cat /proc/net/dev 2>/dev/null; ` +
-	`printf '\n__UPTIME__\n'; cat /proc/uptime 2>/dev/null; ` +
-	`printf '\n__CORES__\n'; grep '^cpu[0-9]' /proc/stat 2>/dev/null; ` +
-	`printf '\n__PAGESIZE__\n'; getconf PAGESIZE 2>/dev/null || echo 4096; ` +
-	`printf '\n__PROCS__\n'; { cat /proc/[0-9]*/stat 2>/dev/null || true; } | awk '{ line=$0; p=index(line,"("); q=0; for(i=length(line); i>p; i--) if(substr(line,i,1)==")"){q=i; break} if(p<2 || q<=p) next; pid=substr(line,1,p-1); gsub(/[ \t\r\n]/,"",pid); if(pid !~ /^[0-9]+$/) next; comm=substr(line,p+1,q-p-1); rest=substr(line,q+2); n=split(rest,f," "); if(n<22) next; ticks=f[12]+f[13]+0; rss=f[22]+0; gsub(/[\t\r\n]/," ",comm); if(ticks>0 || rss>0) print pid "\t" ticks "\t" rss "\t" comm; }'`
+//
+// 性能：整段采集只启动 awk 一次（外加 df 与 getconf 两个外部工具），由 awk 单遍读取
+// /proc/meminfo、/proc/stat、/proc/[0-9]*/stat 等文件并按协议顺序输出，避免此前十几个
+// 管道/工具进程重复读取 /proc/[0-9]*/stat。RSS 统一取 /proc/<pid>/stat 的 rss 页数 × 页大小，
+// 保证进程合计与逐进程明细来自同一份内核计数。
+const resourceQuery = `DISK=$(df -h / 2>/dev/null); PAGE=$(getconf PAGESIZE 2>/dev/null || echo 4096); export DISK PAGE
+{ cat /proc/[0-9]*/stat 2>/dev/null || true; } | awk 'BEGIN{
+  disk = ENVIRON["DISK"]; page = ENVIRON["PAGE"] + 0;
+  while ((getline l < "/proc/meminfo") > 0) if (l ~ /^MemTotal:|^MemAvailable:/) print l;
+  close("/proc/meminfo");
+  printf "\n__DISK__\n%s", disk;
+  printf "\n__LOAD__\n";
+  if ((getline l < "/proc/loadavg") > 0) print l;
+  close("/proc/loadavg");
+  cpu = ""; ncores = 0; cores = "";
+  while ((getline l < "/proc/stat") > 0) {
+    if (l ~ /^cpu / && cpu == "") cpu = l;
+    else if (l ~ /^cpu[0-9]/) { ncores++; cores = cores l "\n"; }
+  }
+  close("/proc/stat");
+  ticks = 0; rssp = 0; procs = "";
+  while ((getline l) > 0) {
+    p = index(l, "("); q = 0;
+    for (i = length(l); i > p; i--) if (substr(l, i, 1) == ")") { q = i; break }
+    if (p < 2 || q <= p) continue;
+    pid = substr(l, 1, p-1); gsub(/[ \t\r\n]/, "", pid);
+    if (pid !~ /^[0-9]+$/) continue;
+    comm = substr(l, p+1, q-p-1);
+    n = split(substr(l, q+2), f, " ");
+    if (n < 22) continue;
+    t = f[12] + f[13] + 0; r = f[22] + 0;
+    ticks += t; rssp += r;
+    gsub(/[\t\r\n]/, " ", comm);
+    if (t > 0 || r > 0) procs = procs pid "\t" t "\t" r "\t" comm "\n";
+  }
+  printf "\n__CPU__\n%s\n%d\n%.0f\n", cpu, ncores, ticks;
+  printf "\n__RSS__\n%.0f\n", rssp * page / 1024;
+  printf "\n__NET__\n";
+  while ((getline l < "/proc/net/dev") > 0) print l;
+  close("/proc/net/dev");
+  printf "\n__UPTIME__\n";
+  if ((getline l < "/proc/uptime") > 0) print l;
+  close("/proc/uptime");
+  printf "\n__CORES__\n%s", cores;
+  printf "\n__PAGESIZE__\n%.0f\n", page;
+  printf "\n__PROCS__\n%s", procs;
+  exit;
+}'`
 
 // Resources 取单个发行版的资源。先只读查一次运行列表，绝不为已停止的发行版执行 Linux 命令
 // （Exec 在 WSL2 上会隐式启动发行版）。
@@ -279,29 +318,28 @@ func runningNames(list string) map[string]bool {
 	return names
 }
 
-// BatchResources 每次快照只校正一次运行列表，之后的 Linux 采样串行执行（并发上限 1），
-// 单个发行版失败只记录该发行版的错误，不影响其他发行版。
+// BatchResources 串行采样运行中的发行版（并发上限 1）；单个发行版失败只记录该发行版的错误，
+// 不影响其他发行版，已取得的结果在超时/取消时也会保留。
+//
+// 是否运行直接复用 List 的结果：List 每轮已经用权威的 `--list --running --quiet` 校正过状态，
+// 这里不再重复启动一次 wsl.exe。信任 List 的状态仍能保证不为已停止的发行版执行命令。
 func (c *Client) BatchResources(ctx context.Context, ds []Distro) (map[string]Resources, string) {
 	result := map[string]Resources{}
-	running, e := c.call(ctx, false, nil, "--list", "--running", "--quiet")
-	if e != nil {
-		return result, e.Error()
-	}
-	names := runningNames(running)
 	var notes []string
 	done := map[string]bool{}
 	for _, d := range ds {
 		if ctx.Err() != nil {
 			break
 		}
-		if d.State != Running || !names[d.Name] || done[d.Name] {
+		if d.State != Running || done[d.Name] {
 			continue
 		}
 		done[d.Name] = true
 		r, e := c.resourcesRunning(ctx, d)
 		if e != nil {
 			if ctx.Err() != nil {
-				// 取消不是发行版故障，不要把 "context canceled" 混进资源提示。
+				// 超时/取消不是发行版故障，不要把 "context canceled" 混进资源提示；
+				// 上层会保留已采到的结果并给出降级提示。
 				break
 			}
 			notes = append(notes, d.Name+": "+e.Error())

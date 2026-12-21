@@ -95,7 +95,7 @@
 - 主题：6 套固定主题与 system/light/dark 解析、One Dark Pro 默认、非法 ID 回退、切换后立即持久化、system 跟随 tester 深浅、6 套文字/状态/主按钮对比度、设置页 6 张卡片与窄窗横向边界。
 - 标题栏：`applicationTitleBarLayout` 覆盖原生按钮预留、更高的标题栏、Linux/headless 零占用和负值；`ui.Tester.SetTitleBar` 注入 `Right:138`，断言拖动区不进入原生按钮区、品牌只出现一次。
 - 截图：`TestExportPreviews`/`TestExportPreviewsV3` 从真实 View 导出 34 张到 `dist/previews`，覆盖 6 套主题主页、浅色设置、全局配置下拉、800×600 窄窗、空态、危险确认与备份/安装/动作页面；`TestExportThemePreviews`/`TestWorkbenchV2Previews` 另导出各主题与窄窗组合。
-- 托盘、系统主题通知、IDE 等桌面集成仍需 Windows 验证；视觉返工已增加主题实际渲染切换与中英即时切换的 headless 测试，见 [UI-REFRESH.md](UI-REFRESH.md)。
+- 托盘、系统主题通知、IDE 等桌面集成仍需 Windows 验证；历史视觉返工记录已随旧文档清理，相关 headless 测试仍在 `internal/app` 中。
 
 ## WebView2 排除证据
 
@@ -369,3 +369,13 @@
 - `view_install.go` 的在线目录安装按钮改为固定「+ 安装」，通过 `Label` / `Tooltip` 保留「安装 <发行版名>」完整名称。
 - 回归测试 `TestOnlineInstallWiring` 验证可访问标签存在且按钮宽度小于 90 DIP；`gofmt -l .`、`go vet ./...`、`go test ./... -count=1` 通过；已导出并目检 `install-dark.png`（按钮统一为「+ 安装」，列表整齐）。
 - 仍未验证：真实 Windows 高 DPI/窄窗下按钮视觉与点击观感。
+
+## v0.3.9：轮询与采样优化与文档清理
+
+- `internal/wsl/resources.go`：`resourceQuery` 由十几个工具/管道合并为单次 `awk`，一次读取 `/proc/meminfo`、`/proc/stat`、`/proc/[0-9]*/stat`、`/proc/net/dev`、`/proc/uptime`；不再重复扫描 `/proc/[0-9]*/stat` 与 `/proc/[0-9]*/status`，发行版与进程 RSS 统一取 stat 的 rss 页数 × 页大小；`BatchResources` 直接复用 `List` 已校正过的运行状态，每轮省掉重复的 `wsl.exe` 运行列表查询，超时/取消时保留已采到的结果。
+- `internal/app/snapshot.go`：`FetchSnapshot(ctx, b, sampleResources)` 在采样阶段耗尽 25 秒预算时保留列表与部分资源，通过 `SamplingTimeout` 标记由展示层按当前语言渲染（`mon.sampleTimeout`）；`List` 失败仍单独作为错误返回。`Page`/`DetailTab`/`ResourceModal` 决定是否采样资源详情（`NeedsResourceSample` 原子标志，仅 UI 主线程写入），其他页面只刷新列表；切回资源页立即 `RequestRefresh`。
+- 新增/更新测试：`TestFetchSnapshotSamplingTimeoutKeepsPartialSnapshot`、`TestFetchSnapshotListFailureStaysError`、`TestFetchSnapshotSamplingFailureKeepsSnapshot`、`TestFetchSnapshotSkipsSamplingWhenNotNeeded`、`TestResourceSamplingScopeFollowsVisiblePage`、`TestResourceNoticeLocalizesTimeout`、`TestBatchResourcesOnlyQueriesRunning`（断言不再重复查运行列表）、`TestBatchResourcesIsolatesPerDistroErrors`、`TestBatchResourcesStopsOnCancelWithoutNoise`（取消后保留已有结果），并扩展 `TestResourceQueryReadsLinuxProc` 校验真实 `/proc` 的 CPU 核心、ticks、RSS、网络与 uptime。
+- 真实 Linux 只读测量（宿主机，同一机器同一次测量，`sh -c resourceQuery` 10–15 次）：旧脚本中位 61.0 ms（输出 4487 B），新脚本中位 20.1 ms（输出 3066 B）。
+- 验证命令结果：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/wsl -count=1` 通过，`go test -race ./internal/app -run 'TestFetchSnapshot|TestResourceSampling|TestResourceNotice|TestResourceHistory|TestResourceInsights|TestPoller|TestBatch'` 通过，`go test -race ./internal/i18n ./internal/tasks ./internal/settings ./internal/config` 通过；Windows amd64/ARM64 交叉编译通过（临时产物已删除）。
+- 文档清理：删除过期的 `docs/TERN-DESIGN.md`、`docs/tern-themes.json`、`docs/MULTI-PI-PLAN.md`、`docs/REDESIGN-BRIEF.md`、`docs/UI-PRODUCT-REVIEW.md`、`docs/UI-REFRESH.md`；精简重写 `README.md`，更新 `TODO.md`、`AGENTS.md`、`docs/ARC-DESIGN-SYSTEM.md`、`docs/FEATURE-MATRIX.md` 与 `docs/PERFORMANCE.md` 中的过时描述。
+- 仍未验证：真实 Windows 上 CPU 满载时的采样耗时、超时提示与界面观感，50 个运行发行版的总采样耗时与超时行为；本轮只有 fake runner/backend、headless 测试与宿主机 Linux 只读查询。

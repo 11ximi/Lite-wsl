@@ -36,7 +36,8 @@ type Resources struct {
 	// VMCPUTicks 为 /proc/stat 首行总 jiffies（共享 WSL 虚拟机）；CPUCores 为逻辑核心数。
 	DistroCPUTicks, VMCPUTicks uint64
 	CPUCores                   int
-	// DistroRSSBytes 为当前发行版 PID 命名空间内进程 VmRSS 之和（字节，可按发行版隔离；不含内核页缓存）。
+	// DistroRSSBytes 为当前发行版 PID 命名空间内进程 RSS 之和（字节，取自 /proc/<pid>/stat 的
+	// rss 页数 × 页大小，可按发行版隔离；不含内核页缓存；与逐进程明细同源）。
 	DistroRSSBytes uint64
 	// NetRxBytes / NetTxBytes 为非回环网卡累计收发字节（/proc/net/dev，WSL 2 所有发行版共享网络命名空间）。
 	NetRxBytes, NetTxBytes uint64
