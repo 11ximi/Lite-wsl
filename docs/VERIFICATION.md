@@ -250,3 +250,11 @@
 - 真实 Windows 11 原生窗口下的 Vibrancy / 毛玻璃观感、逐帧 GPU 呈现时间与真实 DirectWrite 渲染。
 - 物理 125%/150% 显示缩放切换与跨显示器拖拽。
 - 真实 Windows 桌面集成（托盘交互、系统快捷键、文件选择对话框）与真实 WSL 安装/导入/写 `.wslconfig` 端到端写入。
+
+## 逻辑核心占用率颜色修正
+
+- 根因：`internal/wsl/resources.go` 的 `parseCoreSection` 将 `/proc/stat` cpuN 行的全部字段（含 idle/iowait）相加，导致每核增量恒等于墙上时间、占用率总显示 100%，CPU 详情里逻辑核心方块一直为红色满格。现只累计忙碌字段（排除 idle/iowait 与已计入 user/nice 的 guest/guest_nice）。
+- 颜色改为按占用比例在主题中性色 → 警告黄 → 危险红之间插值（`usageColor`，`internal/app/design.go`），不再使用固定三档蓝/黄/红。
+- 验证命令：`gofmt -l .`（无输出）、`go vet ./...`、`go test ./... -count=1`、`go test -race ./internal/wsl ./internal/app -count=1`、`GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .` 均通过。
+- 通过 `LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run TestResourceInsightsPreviews -count=1` 导出并目检 `resource-cpu-light.png` / `resource-cpu-dark.png`：核心方块随占用率呈现中性/黄/红及填充高度变化。
+- 仍未验证：真实 Windows 上 WSL2 采样后的实际颜色分布（仅在当前 WSL2 Linux 环境只读核对过 `/proc/stat` 字段语义与 headless 预览）。

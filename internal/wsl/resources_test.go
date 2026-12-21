@@ -176,7 +176,8 @@ func TestParseResourcesExtendedCoreUptimeAndProcesses(t *testing.T) {
 	if res.UptimeSeconds != 5400 {
 		t.Fatalf("uptime=%d", res.UptimeSeconds)
 	}
-	if len(res.CPUCoreTicks) != 2 || res.CPUCoreTicks[0] != 1000 || res.CPUCoreTicks[1] != 1100 {
+	// 只累计忙碌 jiffies：cpu0=100+50，cpu1=200+60，idle/iowait 不计入。
+	if len(res.CPUCoreTicks) != 2 || res.CPUCoreTicks[0] != 150 || res.CPUCoreTicks[1] != 260 {
 		t.Fatalf("cores=%v", res.CPUCoreTicks)
 	}
 	if !res.HasProcesses || len(res.Processes) != 2 {

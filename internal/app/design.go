@@ -290,6 +290,22 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	}
 }
 
+// usageColor 按占用比例返回核心/负载条的颜色：低占用用主题中性色，
+// 50% 过渡到警告黄，100% 到危险红；全部取自已校验对比度的主题令牌。
+func usageColor(d designTokens, ratio float32) ui.Color {
+	if ratio < 0 {
+		ratio = 0
+	}
+	if ratio > 1 {
+		ratio = 1
+	}
+	neutral := mix(d.WellBg, d.Text, 0.30)
+	if ratio <= 0.5 {
+		return mix(neutral, d.Warning, ratio/0.5)
+	}
+	return mix(d.Warning, d.Danger, (ratio-0.5)/0.5)
+}
+
 // mix 在 sRGB 空间按 t 混合 b 到 a。
 func mix(a, b ui.Color, t float32) ui.Color {
 	if t < 0 {

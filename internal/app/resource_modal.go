@@ -91,12 +91,7 @@ func (a *App) resourceCoresSection(c *ui.Context, sample resourceSample) {
 				if ratio > 0 {
 					fillH = max(3, 28*ratio)
 				}
-				color := d.Accent
-				if pct > 85 {
-					color = d.Danger
-				} else if pct > 65 {
-					color = d.Warning
-				}
+				color := usageColor(d, ratio)
 				label := fmt.Sprintf(a.t("mon.coreLabel"), i, pct)
 				ui.Column(c.Key(fmt.Sprintf("core-%d", i))).FillWidth().Height(28).Radius(4).
 					Background(d.WellBg).Border(1, d.Line1).Clip().Justify(ui.End).Label(label).Tooltip(label).

@@ -129,8 +129,15 @@ func parseCoreSection(section string, res *Resources) {
 		if len(f) < 2 || !strings.HasPrefix(f[0], "cpu") || f[0] == "cpu" {
 			continue
 		}
+		// /proc/stat 的 cpuN 字段顺序为 user nice system idle iowait irq softirq steal guest guest_nice。
+		// 只累计忙碌时间：idle/iowait 不占用 CPU，guest/guest_nice 已分别计入 user/nice，
+		// 若全部相加则每核增量恒等于墙上时间，占用率会永远显示 100%。
 		var total uint64
-		for _, raw := range f[1:] {
+		for idx, raw := range f[1:] {
+			switch idx {
+			case 3, 4, 8, 9: // idle, iowait, guest, guest_nice
+				continue
+			}
 			if v, err := strconv.ParseUint(raw, 10, 64); err == nil {
 				total += v
 			}

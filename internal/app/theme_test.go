@@ -84,6 +84,26 @@ func TestInvalidThemeFallsBackToDefault(t *testing.T) {
 	}
 }
 
+func TestCoreUsageColorFollowsPercentage(t *testing.T) {
+	for _, th := range append(append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...), theme.Extra...) {
+		d := tokensFor(th, th.Appearance == "dark")
+		steps := []float32{0, 0.25, 0.5, 0.75, 1}
+		colors := make([]ui.Color, len(steps))
+		for i, ratio := range steps {
+			colors[i] = usageColor(d, ratio)
+			if i > 0 && colors[i] == colors[i-1] {
+				t.Fatalf("%s 占用 %.2f 的颜色未随百分比变化: %+v", th.ID, ratio, colors)
+			}
+		}
+		if colors[2] != d.Warning {
+			t.Fatalf("%s 50%% 应为警告黄: got=%+v want=%+v", th.ID, colors[2], d.Warning)
+		}
+		if colors[4] != d.Danger {
+			t.Fatalf("%s 100%% 应为危险红: got=%+v want=%+v", th.ID, colors[4], d.Danger)
+		}
+	}
+}
+
 func TestClassicThemeContrast(t *testing.T) {
 	for _, th := range append(append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...), theme.Extra...) {
 		d := tokensFor(th, th.Appearance == "dark")
