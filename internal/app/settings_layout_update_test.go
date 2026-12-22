@@ -7,9 +7,8 @@ import (
 	"lite-wsl/internal/wsl"
 )
 
-// TestSettingsSwitchesAlignRightWithoutDuplicateLabels 守护设置页控件列：
-// 开关不再重复渲染与左侧标题相同的可见文字，所有开关与按钮贴右对齐；
-// 升级 WSL 归入「运行偏好」卡片，位于「软件更新」之前。
+// TestSettingsSwitchesAlignRightWithoutDuplicateLabels 守护设置页布局与控件列：
+// 开关不重复渲染可见标签文字，开关与按钮贴右对齐；常规页所有设置项平铺在同一卡片。
 func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
@@ -42,6 +41,11 @@ func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 			t.Fatalf("设置页右侧控件未右对齐: %v", rights)
 		}
 	}
+	// 常规页所有设置项平铺在同一个卡片内：不再渲染「运行偏好 / 软件更新」分组标题，
+	// 语言、偏好、升级 WSL 与软件更新按顺序排列。
+	if tt.HasText(a.t("settings.behavior")) || tt.HasText(a.t("update.title")) {
+		t.Fatalf("常规页不应再拆出分组标题: %s", texts(tt))
+	}
 	all := texts(tt)
 	pos := func(s string) int {
 		for i := 0; i+len(s) <= len(all); i++ {
@@ -51,9 +55,14 @@ func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 		}
 		return -1
 	}
-	behavior, wsl, updates := pos(a.t("settings.behavior")), pos(a.t("wslUpdate.title")), pos(a.t("update.title"))
-	if behavior < 0 || wsl <= behavior || updates <= wsl {
-		t.Fatalf("升级 WSL 应归入运行偏好与软件更新之间: behavior=%d wsl=%d updates=%d", behavior, wsl, updates)
+	order := []string{a.t("common.language"), a.t("settings.closeToTray"), a.t("wslUpdate.title"), a.t("update.autoTitle"), a.t("update.check")}
+	last := -1
+	for _, label := range order {
+		p := pos(label)
+		if p < 0 || p <= last {
+			t.Fatalf("常规页设置项顺序或存在性异常: %q pos=%d prev=%d in %s", label, p, last, all)
+		}
+		last = p
 	}
 }
 
