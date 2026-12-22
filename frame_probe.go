@@ -28,30 +28,34 @@ type frameProbe struct {
 	reduce    bool
 }
 
-func (p *frameProbe) view(a *app.App) func(*ui.Context) {
-	return func(c *ui.Context) {
-		if p.done {
-			return
-		}
+func (p *frameProbe) view(a *app.App) func() {
+	return func() {
+		c := ui.Current()
+		size := c.Size().Peek()
+		p.width, p.height = size.Width, size.Height
+		p.vibrancy = c.Vibrancy().Peek()
+		p.reduce = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
 		start := time.Now()
-		if !p.last.IsZero() {
-			p.intervals = append(p.intervals, start.Sub(p.last))
-		}
-		p.last = start
-		if p.width == 0 {
-			p.width, p.height = c.Size()
-			p.vibrancy = c.Vibrancy()
-			p.reduce = c.Preferences().ReduceMotion
-		}
-		a.View(c)
+		a.View()
 		p.costs = append(p.costs, time.Since(start))
-		p.frames++
-		if p.frames < p.limit {
-			c.Invalidate()
-			return
-		}
-		p.done = true
-		p.write()
+		// The retained view mounts once. OnFrame asks the display for frames
+		// and records their cadence without rebuilding the element tree.
+		ui.OnFrame(func(f ui.Frame) bool {
+			if p.done {
+				return false
+			}
+			if !p.last.IsZero() {
+				p.intervals = append(p.intervals, f.Now.Sub(p.last))
+			}
+			p.last = f.Now
+			p.frames++
+			if p.frames < p.limit {
+				return true
+			}
+			p.done = true
+			p.write()
+			return false
+		})
 	}
 }
 
@@ -104,6 +108,6 @@ func (p *frameProbe) write() {
 	_ = os.WriteFile(p.path, append(encoded, '\n'), 0o600)
 }
 
-func frameProbeContent(a *app.App, path string, frames int) func(*ui.Context) {
+func frameProbeContent(a *app.App, path string, frames int) func() {
 	return (&frameProbe{limit: frames, path: path}).view(a)
 }

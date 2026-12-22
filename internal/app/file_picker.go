@@ -1,13 +1,53 @@
 package app
 
 import (
-	"github.com/egoist/mygo/ui"
 	"path/filepath"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
+// pageSignal connects a native widget to the authoritative business draft.
+// A mounted widget keeps its focus while typing; structural changes rebuild
+// the view from the business fields through the app revision signal.
+func beginPageSignals(*App) {}
+
+func pageSignal[T comparable](a *App, value *T) *ui.Signal[T] {
+	signal := ui.NewSignal(*value)
+	ui.Watch(signal.Get, func(next, _ T) {
+		if *value != next {
+			*value = next
+		}
+	})
+	ui.Watch(a.revisionSignal().Get, func(_, _ uint64) {
+		if next := *value; signal.Peek() != next {
+			signal.Set(next)
+		}
+	})
+	return signal
+}
+
+// pageWatch ignores Watch's first apply, which compares against T's zero value.
+// Initialization must not look like a user edit and trigger a render loop.
+func pageWatch[T comparable](sig *ui.Signal[T], apply func(next, prev T)) {
+	ready := false
+	ui.Watch(sig.Get, func(next, prev T) {
+		if !ready {
+			ready = true
+			return
+		}
+		apply(next, prev)
+	})
+}
+
+func pageChoiceSignal[T comparable](a *App, value *T) *ui.Signal[T] {
+	signal := pageSignal(a, value)
+	pageWatch(signal, func(next, _ T) { a.invalidate() })
+	return signal
+}
+
 // ChoosePath 由原生入口注入；测试使用返回临时目录的模拟选择器。
-func (a *App) pathPicker(c *ui.Context, key string, value *string, kind string) {
+func (a *App) pathPicker(key string, value *string, kind string) {
 	label := a.t("file.selectFile")
 	if kind == "open-config" {
 		label = a.t("file.selectConfig")
@@ -18,7 +58,7 @@ func (a *App) pathPicker(c *ui.Context, key string, value *string, kind string) 
 	if strings.HasPrefix(kind, "save") {
 		label = a.t("file.selectOutput")
 	}
-	actionButton(c.Key(key), label, "folder", secondary).Disabled(a.ChoosePath == nil).OnClick(func() {
+	actionButton(label, "folder", secondary).Key(key).Disabled(a.ChoosePath == nil).OnClick(func() {
 		if a.ChoosePath == nil {
 			return
 		}

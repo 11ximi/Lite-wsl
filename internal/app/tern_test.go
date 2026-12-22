@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
@@ -43,7 +44,7 @@ func TestTernSettingsModalShortcutsSearchAndSwitch(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到 Tern 胶囊开关")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if a.Settings.CloseToTray == before {
 		t.Fatal("Tern 胶囊开关未切换 CloseToTray")
@@ -122,7 +123,7 @@ func TestExportTernPreviews(t *testing.T) {
 			if sc.modal {
 				a.OpenSettings()
 			}
-			tt := ui.NewTesterWith(a.View, sc.width, sc.height, ui.TesterOptions{Dark: theme.IsDark(sc.themeID, false)})
+			tt := ui.NewTesterWith(a.View, float32(sc.width), float32(sc.height), ui.TesterOptions{Dark: theme.IsDark(sc.themeID, false)})
 			tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 			f, err := os.Create(filepath.Join(dir, sc.name+".png"))
 			if err != nil {
@@ -143,17 +144,17 @@ func TestPopoverMenuHoverIsLegible(t *testing.T) {
 	a.ConfigSubTab = 0
 	tt := ui.NewTesterWith(a.View, 1200, 1000, ui.TesterOptions{Dark: true})
 	click(t, tt, "nat")
-	item, ok := tt.Access("mirrored")
+	item, ok := tt.AccessNamed("mirrored")
 	if !ok {
 		t.Fatal("未找到网络模式菜单中的“mirrored”项")
 	}
-	tt.Move(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
 	tt.Frame()
 	img := tt.Image()
 	sx := int(item.Bounds.X + item.Bounds.W - 8)
 	sy := int(item.Bounds.Y + item.Bounds.H/2)
 	r, g, b, _ := img.At(sx, sy).RGBA()
-	got := ui.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	got := s.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 	tok := tokensFor(theme.Dark, true)
 	if contrast(tok.OnAccent, got) < 4.5 {
 		t.Fatalf("悬停菜单项背景与前景对比度不足: bg=%+v fg=%+v contrast=%.2f", got, tok.OnAccent, contrast(tok.OnAccent, got))

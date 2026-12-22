@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,194 +24,148 @@ var (
 	animKnobHold = ui.Animation{Duration: 200 * time.Millisecond, Ease: easeOut}
 )
 
-// hoverColor 实现 Tern 核心的非对称悬停手感：移入 0ms 零延迟，移出 150ms 柔和渐隐。
-func hoverColor(e ui.Element, key any, target ui.Color, instant bool) ui.Color {
-	// Jump anchors the displayed color in the same frame. A near-zero AnimateColor
-	// can retain its old displayed value when the pointer leaves before another frame.
-	// Premultiplied channels keep fades to transparency from darkening the color.
-	alpha := float32(target.A) / 255
-	values := [4]float32{float32(target.R) * alpha, float32(target.G) * alpha, float32(target.B) * alpha, alpha}
-	for i, value := range values {
-		channel := struct {
-			Key     any
-			Channel int
-		}{key, i}
-		if instant {
-			values[i] = e.Jump(channel, value)
+// applyHoverStyle 为按钮声明主题色的悬停与按压状态；外观由 MyGo 原生状态样式合成，
+// 不在 view 体内轮询或重写字段。150ms 离场仍保留 NonMotion 的颜色渐隐。
+func applyHoverStyle(e ui.Element, bg, fg, hoverBg, hoverFg s.Color) ui.Element {
+	bgAnim := ui.NewAnimatedColor(bg, animHoverOut)
+	fgAnim := ui.NewAnimatedColor(fg, animHoverOut)
+	e.OnHover(func(in bool) {
+		if in {
+			bgAnim.Jump(hoverBg)
+			fgAnim.Jump(hoverFg)
 		} else {
-			values[i] = e.AnimateTo(channel, value, animHoverOut)
+			bgAnim.Animate(bg, animHoverOut)
+			fgAnim.Animate(fg, animHoverOut)
 		}
-	}
-	if values[3] <= 0 {
-		return ui.Transparent
-	}
-	component := func(value float32) uint8 { return uint8(min(max(value/values[3], 0), 255) + 0.5) }
-	return ui.RGBA(component(values[0]), component(values[1]), component(values[2]), min(max(values[3], 0), 1))
+	})
+	return e.Style(
+		s.Background(func() s.Color { return bgAnim.Get() }),
+		s.TextColor(func() s.Color { return fgAnim.Get() }),
+	)
 }
 
-// applyPressScale 为可点击控件提供 Tern 同款 0.97 微缩按压反馈（100ms 压下、300ms 弹回）。
-func applyPressScale(c *ui.Context, e ui.Element) {
-	if c.Preferences().ReduceMotion {
-		e.Scale(1, 1)
-		return
+// applyPressScale 为可点击控件提供 0.97 微缩按压反馈（100ms 压下、300ms 弹回）。
+// 减弱动效时保留颜色反馈但不改变尺寸。
+func applyPressScale(e ui.Element) {
+	reduce := ui.Untrack(func() bool { return ui.Current().Preferences().ReduceMotion })
+	attrs := []s.Attr{ui.Animate(&ui.Transition{Animation: animPressIn, Pose: true})}
+	if !reduce {
+		attrs = append([]s.Attr{s.Pressed(s.Scale(0.97))}, attrs...)
 	}
-	target := float32(1)
-	anim := animPressOut
-	if e.Pressed() {
-		target = 0.97
-		anim = animPressIn
+	e.Style(attrs...)
+}
+
+func transitionAttrs(a ui.Animation, exit time.Duration, enter, exitStyle []s.Attr) []s.Attr {
+	tr := &ui.Transition{
+		Animation: a, ExitDuration: exit, ExitEase: easeStandard,
+		Colors: true, Shadow: true, Radius: true, Opacity: true, Pose: true,
+		Position: true, Size: true,
 	}
-	s := e.AnimateTo("press-scale", target, anim)
-	if s > 0 && s != 1 {
-		e.Scale(s, s)
+	attrs := []s.Attr{ui.Animate(tr)}
+	if len(enter) > 0 {
+		attrs = append(attrs, s.Enter(enter...))
 	}
+	if len(exitStyle) > 0 {
+		attrs = append(attrs, s.Exit(exitStyle...))
+	}
+	return attrs
 }
 
 // modalTransition 返回居中模态弹窗的进出场动画（260ms 上浮淡入，130ms 快离场加轻模糊）。
-func modalTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     260 * time.Millisecond,
-		Ease:         easeOut,
-		ExitDuration: 130 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Y: 10, Scale: 0.98, Opacity: 0},
-		Exit:         &ui.Motion{Opacity: 0, Blur: 2},
-	}
+func modalTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 260 * time.Millisecond, Ease: easeOut}, 130*time.Millisecond,
+		[]s.Attr{s.Y(10), s.Scale(0.98), s.Opacity(0)},
+		[]s.Attr{s.Opacity(0), s.Blur(2)},
+	)...)
 }
 
 // paletteTransition 返回命令栏（Ctrl+K）的轻快进退场动画。
-func paletteTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     200 * time.Millisecond,
-		Ease:         easeOut,
-		ExitDuration: 110 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Y: -8, Scale: 0.98, Opacity: 0},
-		Exit:         &ui.Motion{Y: -4, Opacity: 0},
-	}
+func paletteTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 200 * time.Millisecond, Ease: easeOut}, 110*time.Millisecond,
+		[]s.Attr{s.Y(-8), s.Scale(0.98), s.Opacity(0)},
+		[]s.Attr{s.Y(-4), s.Opacity(0)},
+	)...)
 }
 
 // drawerTransition 返回 .wslconfig 直接文件编辑面板的平滑进退场动画。
-func drawerTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     260 * time.Millisecond,
-		Ease:         easeOut,
-		ExitDuration: 140 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Y: 18, Scale: 0.985, Opacity: 0},
-		Exit:         &ui.Motion{Y: 10, Opacity: 0},
-	}
+func drawerTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 260 * time.Millisecond, Ease: easeOut}, 140*time.Millisecond,
+		[]s.Attr{s.Y(18), s.Scale(0.985), s.Opacity(0)},
+		[]s.Attr{s.Y(10), s.Opacity(0)},
+	)...)
 }
 
 // sidebarHoverTransition 返回折叠后悬停滑出侧边栏的过渡动画。
-func sidebarHoverTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     200 * time.Millisecond,
-		Ease:         easeOut,
-		ExitDuration: 130 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{X: -16, Opacity: 0},
-		Exit:         &ui.Motion{X: -10, Opacity: 0},
-	}
+func sidebarHoverTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 200 * time.Millisecond, Ease: easeOut}, 130*time.Millisecond,
+		[]s.Attr{s.X(-16), s.Opacity(0)},
+		[]s.Attr{s.X(-10), s.Opacity(0)},
+	)...)
 }
 
 // backdropTransition 返回模态遮罩的淡入淡出过渡（180ms 进，140ms 出）。
-func backdropTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     180 * time.Millisecond,
-		Ease:         easeStandard,
-		ExitDuration: 140 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Opacity: 0},
-		Exit:         &ui.Motion{Opacity: 0},
-	}
+func backdropTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 180 * time.Millisecond, Ease: easeStandard}, 140*time.Millisecond,
+		[]s.Attr{s.Opacity(0)}, []s.Attr{s.Opacity(0)},
+	)...)
 }
 
 // errorBannerTransition 返回错误横幅轻下滑入动画（300ms easeOut）。
-func errorBannerTransition() ui.ElementTransition {
-	return ui.ElementTransition{
-		Duration:     300 * time.Millisecond,
-		Ease:         easeOut,
-		ExitDuration: 120 * time.Millisecond,
-		ExitEase:     easeStandard,
-		Enter:        &ui.Motion{Y: -4, Opacity: 0},
-		Exit:         &ui.Motion{Opacity: 0},
-	}
+func errorBannerTransition() s.Attr {
+	return s.Of(transitionAttrs(
+		ui.Animation{Duration: 300 * time.Millisecond, Ease: easeOut}, 120*time.Millisecond,
+		[]s.Attr{s.Y(-4), s.Opacity(0)}, []s.Attr{s.Opacity(0)},
+	)...)
 }
 
-// ternSwitch 复刻 Tern 物理阻尼胶囊开关（36×22 轨道、18px 滑块、按住拉伸至 22px、350ms 弹簧滑动）。
-func ternSwitch(c *ui.Context, key, label string, on *bool, changed ...func(bool)) ui.Element {
-	d := design(c)
-	const (
-		trackW   float32 = 36
-		trackH   float32 = 22
-		knobBase float32 = 18
-		knobHeld float32 = 22
-		inset    float32 = 2
-	)
-	btn := ui.ButtonBase(c.Key(key)).Role(ui.RoleSwitch).Label(label).Checked(*on).
-		Size(trackW, trackH).Radius(pillRadius).Shrink(0).Justify(ui.Start).AlignItems(ui.Center)
-
-	// 关闭态需要可见的凹槽：深色用微亮填充，浅色用对比更清晰的 Line2，
-	// 否则白滑块会消失在浅色底板上。
-	trackTarget := ui.RGBA(255, 255, 255, 0.13)
-	borderTarget := d.Line1
-	if !d.Dark {
-		trackTarget = d.Line2
-		borderTarget = d.Line3
-	}
-	if *on {
-		trackTarget = d.AccentFill
-		borderTarget = ui.RGBA(0, 0, 0, 0.04)
-	} else if btn.Hovered() {
-		borderTarget = d.Line3
-	}
-	trackBg := btn.AnimateColor("sw-track", trackTarget, animColorOut)
-	borderColor := hoverColor(btn, "sw-border", borderTarget, btn.Hovered())
-	btn.Background(trackBg).Border(1, borderColor)
-
-	knobWTarget := knobBase
-	if btn.Pressed() && !c.Preferences().ReduceMotion {
-		knobWTarget = knobHeld
-	}
-	knobW := btn.AnimateTo("sw-w", knobWTarget, animKnobHold)
-	if knobW < knobBase {
-		knobW = knobBase
-	}
-	leftTarget := inset
-	if *on {
-		leftTarget = trackW - knobW - inset
-	}
-	left := btn.AnimateTo("sw-x", leftTarget, springSwitch)
-
-	btn.Children(func() {
-		ui.Box(c).Size(knobW, knobBase).Radius(pillRadius).Background(ui.RGB(255, 255, 255)).
-			Translate(left, 0).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25))
-	}).OnClick(func() {
-		*on = !*on
+// ternSwitch 使用原生 Switch 的可访问行为并保留调用方将布尔值写回业务模型。
+func ternSwitch(key, label string, on *bool, changed ...func(bool)) ui.Element {
+	model := bindBoolModel(on)
+	btn := ui.Switch(model, label).Key(key)
+	btn.OnChange(func() {
+		v := model.Peek()
+		*on = v
+		modelChanged()
 		for _, change := range changed {
-			change(*on)
+			change(v)
 		}
 	})
 	return btn
 }
 
-// ternMeter 复刻 Tern 4px 圆角微进度条，填充变化采用 500ms 无过冲弹簧过渡。
-func ternMeter(c *ui.Context, key string, ratio float32, barColor ui.Color) {
-	d := design(c)
-	if ratio < 0 {
-		ratio = 0
+// ternMeter 以真实比例呈现进度条；旧值由 Transition 尺寸过渡平滑追到测量值。
+func ternMeter(key string, ratio float32, barColor s.Color) {
+	ternMeterOf(key, func() float32 { return ratio }, barColor)
+}
+
+// ternMeterOf 让调用方把进度绑定到 Signal，测量值变化时弹簧追至新比例。
+func ternMeterOf(key string, ratio func() float32, barColor s.Color) {
+	d := design()
+	normalized := func() float32 {
+		r := ratio()
+		if r < 0 {
+			r = 0
+		}
+		if r > 1 {
+			r = 1
+		}
+		pct := r * 100
+		if pct > 0 && pct < 4 {
+			pct = 4
+		}
+		return pct
 	}
-	if ratio > 1 {
-		ratio = 1
-	}
-	pct := ratio * 100
-	if pct > 0 && pct < 4 {
-		pct = 4
-	}
-	track := ui.Box(c.Key(key)).FillWidth().Height(4).Radius(pillRadius).Background(d.Line2).Clip()
-	fillPct := track.AnimateTo("meter-pct", pct, springSmooth)
+	track := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(4), s.Radius(pillRadius), s.Background(d.Line2), s.Overflow(s.Clip))
+	fillPct := ui.AnimateTo(normalized, springSmooth)
 	track.Children(func() {
-		ui.Box(c).Height(4).WidthPercent(fillPct).Radius(pillRadius).Background(barColor)
+		ui.Box().Style(
+			s.Height(4), s.Width(func() s.Length { return s.Percent(fillPct.Get()) }),
+			s.Radius(pillRadius), s.Background(barColor),
+		)
 	})
 }

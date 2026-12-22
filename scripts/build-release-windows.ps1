@@ -69,7 +69,7 @@ foreach ($target in $targets) {
     $buildDir = Join-Path $out "build-$arch"
     New-Item -ItemType Directory -Path $buildDir | Out-Null
     # 官方 CLI 注入生产元数据，并核对私钥与内置公钥后生成签名更新资产。
-    & go run github.com/egoist/mygo/cmd/mygo@v0.9.2 build -platform "windows/$arch" -skip-installer -o $buildDir
+    & go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 build -platform "windows/$arch" -skip-installer -o $buildDir
     if ($LASTEXITCODE -ne 0) {
         throw "mygo build failed for $arch"
     }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -19,21 +20,24 @@ func applicationTitleBarLayout(width float32, bar ui.TitleBar) titleBarLayout {
 	}
 }
 
-func (a *App) viewBrandButton(c *ui.Context) {
-	d := design(c)
-	ui.ButtonBase(c.Key("titlebar-brand")).Label(a.t("nav.distros")).Gap(7).Padding(0, 4).Shrink(0).
-		AlignItems(ui.Center).Children(func() {
+func (a *App) viewBrandButton() {
+	d := design()
+	ui.ButtonBase().Key("titlebar-brand").Label(a.t("nav.distros")).Style(s.Gap(7), s.Padding(0, 4), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 		if src := brandIcon(); src != nil {
-			ui.Image(c, src).Size(18, 18).Radius(4).Clip().Shrink(0)
+			ui.Image(func() ui.ImageSource { return src }).Style(s.Width(18), s.Height(18), s.Radius(4), s.Overflow(s.Clip), s.NoShrink(true))
 		} else {
-			ui.Icon(c, icons["terminal"]).FontSize(iconSm).TextColor(d.Accent)
+			ui.Icon(icons["terminal"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
 		}
-		ui.Text(c, "Lite WSL").FontSize(metaSize).FontWeight(600).TextColor(d.Text).SingleLine()
-	}).OnClick(func() { a.Page = "distros"; a.DetailOpen = false })
+		ui.Text("Lite WSL").Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
+	}).OnClick(func() {
+		a.Page = "distros"
+		a.DetailOpen = false
+		a.invalidate()
+	})
 }
 
-func (a *App) viewSidebarToggleButton(c *ui.Context, width float32) {
-	iconButton(c.Key("titlebar-sidebar"), a.t("sidebar.toggle"), "sidebar").
+func (a *App) viewSidebarToggleButton(width float32) {
+	iconButton(a.t("sidebar.toggle"), "sidebar").
 		Tooltip(a.t("sidebar.toggle") + " (Ctrl+B)").OnClick(func() {
 		if width < workbenchBreakpoint {
 			a.Page = "distros"
@@ -42,87 +46,98 @@ func (a *App) viewSidebarToggleButton(c *ui.Context, width float32) {
 			a.SidebarCollapsed = !a.SidebarCollapsed
 			a.SidebarHoverOpen = false
 		}
+		a.invalidate()
 	})
 }
 
 // viewApplicationTitleBar 采用 Arc 风格无缝顶栏：
 // 遵循 Windows 习惯把真实应用图标与名称放在最左上角；侧栏展开时，折叠按钮对齐侧栏右缘（类似 Arc / Linear）；
 // 宽度 ≥ 900 时居中展示 Ctrl+K 命令栏胶囊，窄窗回退为搜索图标按钮。
-func (a *App) viewApplicationTitleBar(c *ui.Context) {
-	d := design(c)
-	width, _ := c.Size()
-	layout := applicationTitleBarLayout(width, c.TitleBar())
-	docked := width >= workbenchBreakpoint && !a.SidebarCollapsed
+func (a *App) viewApplicationTitleBar() {
+	c := ui.Current()
+	d := design()
+	size := c.Size()
+	bar := c.TitleBar()
+	rev := a.revisionSignal()
+	width := func() float32 { return size.Get().Width }
+	layout := func() titleBarLayout { return applicationTitleBarLayout(width(), bar.Get()) }
 
-	ui.Row(c.Key("application-titlebar")).Height(layout.Height).Shrink(0).FillWidth().
-		Background(shellChrome(c, d)).
-		Padding(0, layout.RightPadding+8, 0, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-		if docked {
+	ui.Row().Key("application-titlebar").Style(s.NoShrink(true), s.Width(s.Fill), s.Background(shellChrome(d)), s.Gap(8), s.Align(s.Center),
+		s.Height(func() s.Length { return s.Px(layout().Height) }),
+		s.Padding(func() s.Edges {
+			l := layout()
+			return s.Pad(0, l.RightPadding+8, 0, 10)
+		})).Children(func() {
+		ui.Show(func() bool {
+			rev.Get()
+			return width() >= workbenchBreakpoint && !a.SidebarCollapsed
+		}, func() {
 			// 与下方 228 DIP 侧边栏等宽对齐：左为品牌图标与名称，右为侧栏折叠开关。
-			ui.Row(c).Width(sidebarWidth - 18).Shrink(0).AlignItems(ui.Center).Children(func() {
-				a.viewBrandButton(c)
-				ui.Spacer(c)
-				a.viewSidebarToggleButton(c, width)
+			ui.Row().Style(s.Width(sidebarWidth-18), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+				a.viewBrandButton()
+				ui.Spacer()
+				a.viewSidebarToggleButton(width())
 			})
-			ui.Text(c, a.t("page."+a.Page)).FontSize(metaSize).TextColor(d.Text3).SingleLine().MinWidth(0)
-		} else {
-			a.viewBrandButton(c)
-			a.viewSidebarToggleButton(c, width)
-			ui.Text(c, "/").FontSize(metaSize).TextColor(d.Text4)
-			ui.Text(c, a.t("page."+a.Page)).FontSize(metaSize).TextColor(d.Text3).SingleLine().MinWidth(0)
-		}
+			ui.Text(func() string {
+				rev.Get()
+				return a.t("page." + a.Page)
+			}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.MinWidth(0))
+		}, func() {
+			a.viewBrandButton()
+			a.viewSidebarToggleButton(width())
+			ui.Text("/").Style(s.FontSize(metaSize), s.TextColor(d.Text4))
+			ui.Text(func() string {
+				rev.Get()
+				return a.t("page." + a.Page)
+			}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.MinWidth(0))
+		})
 
-		ui.Box(c.Key("titlebar-drag")).Grow(1).FillHeight().Role(ui.RoleGroup).Label(a.t("titlebar.drag")).DragWindow()
+		ui.Box().Key("titlebar-drag").Style(s.Grow(1), s.Height(s.Fill)).Role(ui.RoleGroup).Label(a.t("titlebar.drag")).DragWindow()
 
-		if width >= 900 {
-			pillW := min(float32(280), max(float32(180), width*0.24))
-			btn := ui.ButtonBase(c.Key("titlebar-command")).Label(a.t("cmd.trigger")).
+		ui.Show(func() bool { return width() >= 900 }, func() {
+			btn := ui.ButtonBase().Key("titlebar-command").Label(a.t("cmd.trigger")).
 				Tooltip(a.t("cmd.trigger")+" (Ctrl+K)").
-				Width(pillW).Height(26).Padding(0, 10).Gap(7).Radius(pillRadius).Shrink(0).
-				AlignItems(ui.Center)
-			bg, bd := d.FieldBg, d.Line2
-			if btn.Hovered() {
-				bg, bd = d.HoverSurface, d.Line3
-			}
-			if btn.Pressed() {
-				bg, bd = d.PressedSurface, d.Line3
-			}
-			instant := btn.Hovered() || btn.Pressed()
-			btn.Background(hoverColor(btn, "cmd-pill-bg", bg, instant)).
-				Border(1, hoverColor(btn, "cmd-pill-bd", bd, instant))
-			applyPressScale(c, btn)
+				Style(s.Height(26), s.Padding(0, 10), s.Gap(7), s.Radius(pillRadius), s.NoShrink(true), s.Align(s.Center),
+					s.Width(func() s.Length { return s.Px(min(float32(280), max(float32(180), width()*0.24))) }),
+					s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2),
+					s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)),
+					s.Pressed(s.Background(d.PressedSurface), s.BorderColor(d.Line3)))
+			applyPressScale(btn)
 			btn.Children(func() {
-				ui.Icon(c, icons["search"]).FontSize(iconSm).TextColor(d.Text3).Shrink(0)
-				ui.Text(c, a.t("cmd.placeholder")).FontSize(metaSize).TextColor(d.Text3).SingleLine().Grow(1).MinWidth(0)
-				ui.Text(c, "Ctrl+K").Font(monoFont).FontSize(captionSize).TextColor(d.Text4).SingleLine().Shrink(0)
+				ui.Icon(icons["search"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
+				ui.Text(a.t("cmd.placeholder")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+				ui.Text("Ctrl+K").Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true), s.NoShrink(true))
 			}).OnClick(func() {
 				a.OpenCommandPalette()
 				a.invalidate()
 			})
-			ui.Box(c.Key("titlebar-drag-right")).Grow(1).FillHeight().DragWindow()
-		} else {
-			iconButton(c.Key("titlebar-command"), a.t("cmd.trigger"), "search").Tooltip(a.t("cmd.trigger") + " (Ctrl+K)").OnClick(func() {
+			ui.Box().Key("titlebar-drag-right").Style(s.Grow(1), s.Height(s.Fill)).DragWindow()
+		}, func() {
+			iconButton(a.t("cmd.trigger"), "search").Tooltip(a.t("cmd.trigger") + " (Ctrl+K)").OnClick(func() {
 				a.OpenCommandPalette()
 				a.invalidate()
 			})
-		}
+		})
 
-		if a.Update.Available {
-			iconButton(c.Key("titlebar-update"), a.t("update.available")+" "+a.Update.Version, "download").
+		ui.Show(func() bool { rev.Get(); return a.Update.Available }, func() {
+			iconButton(a.t("update.available")+" "+a.Update.Version, "download").
 				Tooltip(a.t("update.available") + " " + a.Update.Version).OnClick(func() {
 				a.OpenSettings()
 				a.SettingsTab = 0
 				a.SettingsQuery = a.t("update.title")
 				a.invalidate()
 			})
-		}
-		iconButton(c.Key("titlebar-refresh"), a.t("common.refresh"), "refresh").OnClick(func() { a.Refresh() })
-		if width < workbenchBreakpoint || a.SidebarCollapsed {
-			iconButton(c.Key("titlebar-install"), a.t("header.install"), "plus").OnClick(func() { a.Page = "install" })
-			iconButton(c.Key("titlebar-backup"), a.t("header.import"), "backup").OnClick(func() { a.Page = "backup"; a.BackupTab = 0 })
-			iconButton(c.Key("titlebar-actions"), a.t("nav.actions"), "actions").OnClick(func() { a.Page = "actions" })
-		}
-		iconButton(c.Key("titlebar-shutdown"), a.t("distro.shutdown"), "power").OnClick(func() { a.AskLifecycle("shutdown", wsl.Distro{}) })
-		iconButton(c.Key("titlebar-settings"), a.t("nav.settings"), "settings").OnClick(func() { a.OpenSettings() })
+		}, nil)
+		iconButton(a.t("common.refresh"), "refresh").OnClick(func() { a.Refresh(); a.invalidate() })
+		ui.Show(func() bool {
+			rev.Get()
+			return width() < workbenchBreakpoint || a.SidebarCollapsed
+		}, func() {
+			iconButton(a.t("header.install"), "plus").OnClick(func() { a.Page = "install"; a.invalidate() })
+			iconButton(a.t("header.import"), "backup").OnClick(func() { a.Page = "backup"; a.BackupTab = 0; a.invalidate() })
+			iconButton(a.t("nav.actions"), "actions").OnClick(func() { a.Page = "actions"; a.invalidate() })
+		}, nil)
+		iconButton(a.t("distro.shutdown"), "power").OnClick(func() { a.AskLifecycle("shutdown", wsl.Distro{}); a.invalidate() })
+		iconButton(a.t("nav.settings"), "settings").OnClick(func() { a.OpenSettings(); a.invalidate() })
 	})
 }

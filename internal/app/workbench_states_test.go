@@ -35,12 +35,12 @@ func TestWorkbenchGroupsAndConfigSelection(t *testing.T) {
 	if !a.ConfLoaded {
 		t.Fatal("运行中发行版配置未自动读取")
 	}
-	save, ok := tt.Access("保存 wsl.conf")
+	save, ok := tt.AccessNamed("保存 wsl.conf")
 	if !ok || save.Disabled {
 		t.Fatal("读取成功后配置保存仍被禁用")
 	}
 	click(t, tt, "Debian")
-	save, ok = tt.Access("保存 wsl.conf")
+	save, ok = tt.AccessNamed("保存 wsl.conf")
 	if !ok || !save.Disabled || a.ConfLoaded || a.Selected != "Debian" {
 		t.Fatal("切换目标后不应允许保存旧发行版的配置")
 	}
@@ -52,7 +52,7 @@ func TestWorkbenchLongNameKeepsStatusBarInBounds(t *testing.T) {
 			a := previewApp(t)
 			a.Lang = "en"
 			a.Distros[0].Name = strings.Repeat("Development-Workspace-", 5)
-			tt := ui.NewTester(a.View, width, 600)
+			tt := ui.NewTester(a.View, float32(width), 600)
 			for _, node := range tt.AccessAll() {
 				if node.Bounds.Y >= 572 && node.Bounds.W > 0 && node.Bounds.X+node.Bounds.W > float32(width) {
 					t.Fatalf("长名称挤出状态栏: %s %+v", node.Name, node.Bounds)
@@ -124,15 +124,15 @@ func TestExportWorkbenchStates(t *testing.T) {
 				if width == 800 {
 					height = 600
 				}
-				tt := ui.NewTesterWith(a.View, width, height, ui.TesterOptions{Dark: true})
+				tt := ui.NewTesterWith(a.View, float32(width), float32(height), ui.TesterOptions{Dark: true})
 				tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 				if scene == "settings-bottom" {
 					a.SettingsPoll = "9"
 					tt.Frame()
-					tt.Scroll(float32(width)*0.65, float32(height)*0.5, 0, 3000)
+					tt.Scroll(ui.Point{X: float32(width) * 0.65, Y: float32(height) * 0.5}, 0, 3000)
 					tt.Frame()
-					last, ok := tt.Access("资源轮询秒数")
-					save, saved := tt.Access("保存设置")
+					last, ok := tt.AccessNamed("资源轮询秒数")
+					save, saved := tt.AccessNamed("保存设置")
 					if !ok || !saved || last.Bounds.Y < 0 || last.Bounds.Y+last.Bounds.H > save.Bounds.Y {
 						t.Fatalf("滚动后轮询设置行被保存条遮挡: last=%+v save=%+v", last.Bounds, save.Bounds)
 					}

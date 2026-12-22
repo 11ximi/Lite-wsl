@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -276,20 +277,20 @@ func formatRate(bps float64) string {
 	}
 }
 
-func colorWithAlpha(c ui.Color, alpha float32) ui.Color {
-	return ui.RGBA(c.R, c.G, c.B, alpha)
+func colorWithAlpha(c s.Color, alpha float32) s.Color {
+	return s.RGBA(c.R, c.G, c.B, alpha)
 }
 
 // sparklineChart 使用 MyGo 矢量 Painter 绘制带水平网格线与渐变面积填充的折线图。
 // maxVal <= 0 时自动按序列峰值缩放（适合网络吞吐率）。
-func sparklineChart(c *ui.Context, key string, points []float32, maxVal float32, stroke ui.Color, emptyLabel string, height ...float32) {
-	d := design(c)
+func sparklineChart(key string, points []float32, maxVal float32, stroke s.Color, emptyLabel string, height ...float32) {
+	d := design()
 	pts := points
 	chartH := float32(76)
 	if len(height) > 0 && height[0] > 0 {
 		chartH = height[0]
 	}
-	box := ui.Box(c.Key(key)).FillWidth().Height(chartH).Radius(rowRadius).Background(d.WellBg).Border(1, d.Line1).Clip()
+	box := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(chartH), s.Radius(rowRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip))
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 4 || r.H <= 4 {
 			return
@@ -370,8 +371,8 @@ func sparklineChart(c *ui.Context, key string, points []float32, maxVal float32,
 		p.FillPath(&dot, stroke)
 	})
 	if len(pts) == 0 && emptyLabel != "" {
-		box.Center().Children(func() {
-			ui.Text(c, emptyLabel).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+		box.Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text(emptyLabel).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 		})
 	}
 }
@@ -421,60 +422,54 @@ func seriesAveragePeak(series []float32) (avg, peak float32) {
 	return sum / float32(len(series)), peak
 }
 
-func monitorCard(c *ui.Context, key, iconName, title, tooltip, primaryVal, subVal, badgeText string, accent ui.Color, muted bool, onClick func(), chart func()) {
-	d := design(c)
+func monitorCard(key, iconName, title, tooltip, primaryVal, subVal, badgeText string, accent s.Color, muted bool, onClick func(), chart func()) {
+	d := design()
 	var card ui.Element
-	if onClick != nil {
-		card = ui.ButtonBase(c.Key(key)).Label(title).Tooltip(tooltip).Column().FillWidth().AlignItems(ui.Stretch)
-	} else {
-		card = ui.Column(c.Key(key)).FillWidth()
-	}
-	card = applyCardChrome(card.Padding(16).Gap(10), d)
 	titleColor, valueColor, subColor, iconColor := d.Text, d.Text, d.Text3, accent
 	iconBg := mix(d.Surface, accent, 0.14)
+	bg := d.Surface
 	if muted {
-		card.Background(d.SubtleFill)
 		titleColor, valueColor, subColor, iconColor = d.Text2, d.Text3, d.Text4, d.Text4
 		iconBg = d.Line1
+		bg = d.SubtleFill
 	}
+	base := []s.Attr{s.Direction(s.Vertical), s.Width(s.Fill), s.Padding(16), s.Gap(10)}
 	if onClick != nil {
-		bg := d.Surface
-		if muted {
-			bg = d.SubtleFill
-		}
-		if card.Hovered() {
-			bg = d.HoverSurface
-		}
-		if card.Pressed() {
-			bg = d.PressedSurface
-		}
-		card.Background(hoverColor(card, "mc-bg-"+key, bg, card.Hovered() || card.Pressed()))
-		applyPressScale(c, card)
+		base = append(base, s.Align(s.Stretch))
+		card = ui.ButtonBase().Key(key).Label(title).Tooltip(tooltip).Style(base...)
+		applyPressScale(card)
 		card.OnClick(onClick)
+	} else {
+		card = ui.Column().Key(key).Style(base...)
+	}
+	card = applyCardChrome(card, d)
+	card.Style(s.Background(bg))
+	if onClick != nil {
+		card.Style(s.Hover(s.Background(d.HoverSurface)), s.Pressed(s.Background(d.PressedSurface)))
 	}
 	card.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(chipRadius).Background(iconBg).Center().Shrink(0).Children(func() {
-				ui.Icon(c, icons[iconName]).FontSize(iconXs).TextColor(iconColor)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(24), s.Height(24), s.Radius(chipRadius), s.Background(iconBg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Icon(icons[iconName]).Style(s.FontSize(iconXs), s.TextColor(iconColor))
 			})
-			ui.Text(c, title).FontSize(bodySize).FontWeight(600).TextColor(titleColor).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(600), s.TextColor(titleColor), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			if badgeText != "" {
-				badge(c, badgeText, d.Warning, d.WarningSoft)
+				badge(badgeText, d.Warning, d.WarningSoft)
 			} else if onClick != nil {
-				ui.Icon(c, icons["chevron"]).FontSize(iconXs).TextColor(d.Text4).Shrink(0)
+				ui.Icon(icons["chevron"]).Style(s.FontSize(iconXs), s.TextColor(d.Text4), s.NoShrink(true))
 			}
 		})
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			ui.Text(c, primaryVal).Font(monoFont).FontSize(22).FontWeight(600).FontFeatures("tnum").TextColor(valueColor).SingleLine()
-			ui.Text(c, subVal).FontSize(captionSize).TextColor(subColor).SingleLine().Tooltip(subVal)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text(primaryVal).Style(s.Font(monoFont), s.FontSize(22), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(valueColor), s.SingleLine(true))
+			ui.Text(subVal).Style(s.FontSize(captionSize), s.TextColor(subColor), s.SingleLine(true)).Tooltip(subVal)
 		})
 		chart()
 	})
 }
 
 // resourceStoppedBanner 在资源监视工作区顶部明确提示发行版未运行，避免把空图表误认为采样故障。
-func (a *App) resourceStoppedBanner(c *ui.Context, x wsl.Distro) {
-	d := design(c)
+func (a *App) resourceStoppedBanner(x wsl.Distro) {
+	d := design()
 	title := a.t("mon.stoppedTitle")
 	body := a.t("mon.stoppedBannerBody", x.Name)
 	if x.State != wsl.Stopped {
@@ -483,17 +478,16 @@ func (a *App) resourceStoppedBanner(c *ui.Context, x wsl.Distro) {
 	}
 	warnBg := mix(d.Surface, d.Warning, 0.10)
 	border := mix(d.Line2, d.Warning, 0.32)
-	ui.Row(c.Key("resource-stopped-banner")).FillWidth().Padding(14, 16).Gap(12).Radius(cardRadius).
-		Background(warnBg).Border(1, border).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(32, 32).Radius(controlRadius).Background(d.WarningSoft).Center().Shrink(0).Children(func() {
-			ui.Icon(c, icons["power"]).FontSize(iconMd).TextColor(d.Warning)
+	ui.Row().Key("resource-stopped-banner").Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(12), s.Radius(cardRadius), s.Background(warnBg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(32), s.Height(32), s.Radius(controlRadius), s.Background(d.WarningSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Icon(icons["power"]).Style(s.FontSize(iconMd), s.TextColor(d.Warning))
 		})
-		ui.Column(c).Grow(1).MinWidth(160).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(bodySize).FontWeight(600).TextColor(d.Text).SingleLine()
-			ui.Text(c, body).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.4)
+		ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
+			ui.Text(body).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.4))
 		})
 		if x.State == wsl.Stopped {
-			actionButton(c, a.t("mon.startDistro"), "play", secondary).Label(a.t("mon.startDistro") + " " + x.Name).OnClick(func() {
+			actionButton(a.t("mon.startDistro"), "play", secondary).Label(a.t("mon.startDistro") + " " + x.Name).OnClick(func() {
 				a.runLifecycle("start", x)
 				a.invalidate()
 			})
@@ -502,14 +496,10 @@ func (a *App) resourceStoppedBanner(c *ui.Context, x wsl.Distro) {
 }
 
 // viewResourceMonitor 以 4 张独立图表卡片呈现 CPU、内存、磁盘与网络；CPU/内存可点击打开进程详情。
-func (a *App) viewResourceMonitor(c *ui.Context, x wsl.Distro) {
-	d := design(c)
-	width, _ := c.Size()
-	cols := 2
-	if width < 820 {
-		cols = 1
-	}
-
+func (a *App) viewResourceMonitor(x wsl.Distro) {
+	c := ui.Current()
+	d := design()
+	size := c.Size()
 	running := x.State == wsl.Running
 	raw, hasRaw := a.Resources[x.Name]
 	var hist *distroResourceHistory
@@ -617,49 +607,54 @@ func (a *App) viewResourceMonitor(c *ui.Context, x wsl.Distro) {
 		headerBadge = a.t("mon.notRunningBadge")
 	}
 	if !running {
-		a.resourceStoppedBanner(c, x)
+		a.resourceStoppedBanner(x)
 	}
 
-	ui.Grid(c.Key("resource-monitor-grid")).Columns(cols).Gap(12).Children(func() {
+	ui.Box().Key("resource-monitor-grid").Style(s.Columns(func() s.TrackList {
+		cols := 2
+		if size.Get().Width < 820 {
+			cols = 1
+		}
+		return s.Repeat(cols, s.Fr(1))
+	}), s.Gap(12)).Children(func() {
 		cpuTip := a.t("mon.cpuTip")
 		memTip := a.t("mon.memTip")
 		if !running {
 			cpuTip, memTip = a.t("mon.stoppedTip"), a.t("mon.stoppedTip")
 		}
-		monitorCard(c, "mon-card-cpu", "memory", a.t("mon.cpu"), cpuTip, cpuVal, cpuSub, headerBadge, d.Accent, !running, func() {
+		monitorCard("mon-card-cpu", "memory", a.t("mon.cpu"), cpuTip, cpuVal, cpuSub, headerBadge, d.Accent, !running, func() {
 			a.ResourceModal = "cpu"
 			a.invalidate()
 		}, func() {
-			sparklineChart(c, "chart-cpu", cpuPts, 100, d.Accent, emptyText)
+			sparklineChart("chart-cpu", cpuPts, 100, d.Accent, emptyText)
 		})
 		memLine := memSub
 		if running && memIsolated && memSub != samplingText {
 			memLine = a.t("mon.rssPrefix") + " · " + memSub
 		}
-		monitorCard(c, "mon-card-mem", "load", a.t("mon.memory"), memTip, memVal, memLine, headerBadge, d.Success, !running, func() {
+		monitorCard("mon-card-mem", "load", a.t("mon.memory"), memTip, memVal, memLine, headerBadge, d.Success, !running, func() {
 			a.ResourceModal = "memory"
 			a.invalidate()
 		}, func() {
-			sparklineChart(c, "chart-mem", memPts, 100, d.Success, emptyText)
+			sparklineChart("chart-mem", memPts, 100, d.Success, emptyText)
 		})
 		diskLine := a.t("mon.diskRoot")
 		if !running {
 			diskLine = stoppedText
 		}
-		monitorCard(c, "mon-card-disk", "disk", a.t("mon.disk"), a.t("mon.diskFree"), diskVal, diskLine, headerBadge, diskColor, !running, nil, func() {
-			ui.Column(c).FillWidth().Height(76).Padding(16).Gap(8).Justify(ui.Center).
-				Radius(rowRadius).Background(d.WellBg).Border(1, d.Line1).Children(func() {
+		monitorCard("mon-card-disk", "disk", a.t("mon.disk"), a.t("mon.diskFree"), diskVal, diskLine, headerBadge, diskColor, !running, nil, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
 				if running && diskMetric.HasBar {
-					ternMeter(c, "chart-disk-bar", diskMetric.Ratio, diskColor)
+					ternMeter("chart-disk-bar", diskMetric.Ratio, diskColor)
 				} else {
-					ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-						ui.Text(c, emptyText).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+					ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+						ui.Text(emptyText).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 					})
 				}
 			})
 		})
-		monitorCard(c, "mon-card-net", "network", a.t("mon.network"), a.t("mon.netTip"), netVal, netSub, headerBadge, d.Warning, !running, nil, func() {
-			sparklineChart(c, "chart-net", netPts, 0, d.Warning, emptyText)
+		monitorCard("mon-card-net", "network", a.t("mon.network"), a.t("mon.netTip"), netVal, netSub, headerBadge, d.Warning, !running, nil, func() {
+			sparklineChart("chart-net", netPts, 0, d.Warning, emptyText)
 		})
 	})
 }

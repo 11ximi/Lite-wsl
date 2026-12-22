@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -50,6 +51,9 @@ type UpdateBridge interface {
 }
 
 type App struct {
+	// revision is bumped by invalidate; UI sections bind to it so external
+	// state changes refresh without rebuilding the entire window.
+	revision      *ui.Signal[uint64]
 	ResourceModal string
 	Updates       UpdateBridge
 	Update        UpdateInfo
@@ -78,7 +82,10 @@ type App struct {
 	Tasks      *tasks.Manager
 	Actions    *actions.Service
 	// Dispatch 把后台结果送回 UI 主线程；为 nil 时同步执行（仅测试与 demo）。
-	Dispatch   func(func())
+	Dispatch func(func())
+	// Post 是无窗口测试中的 Context.Post；后台任务靠它把 signal 更新排到下一帧。
+	postMu     sync.RWMutex
+	Post       func(func())
 	Invalidate func()
 
 	Lang, ThemeSetting string
@@ -101,7 +108,7 @@ type App struct {
 	FocusDistroSearch                           bool
 	SettingsQuery                               string
 	SidebarRunningFolded, SidebarStoppedFolded  bool
-	DistroList                                  ui.ListState
+	DistroList                                  *ui.ListElement[directoryRow, string]
 	ListIndex, DetailTab, ConfigSubTab          int
 	Loading                                     bool
 	ResourceLabels                              map[string][3]string

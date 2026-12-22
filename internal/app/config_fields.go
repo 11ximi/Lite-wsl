@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/wsl"
@@ -122,9 +123,8 @@ func (a *App) commitConfigField(text *string, errText *string, section, name, va
 	return true
 }
 
-// configField 在输入期间只保存草稿，失焦后才校验并写回文档：
-// 逐字符输入 “16GB” 的中间态不会被当作配置值写入。
-func (a *App) configField(c *ui.Context, key, label, hint, section, name string, text *string, errText *string) {
+// configField 在输入期间只保存草稿，失焦后才校验并写回文档。
+func (a *App) configField(key, label, hint, section, name string, text *string, errText *string) {
 	doc, e := config.Parse([]byte(*text))
 	if e != nil {
 		*errText = e.Error()
@@ -136,79 +136,92 @@ func (a *App) configField(c *ui.Context, key, label, hint, section, name string,
 	if !hasDraft {
 		value = stored
 	}
-	input := field(c, key, label, hint, &value)
-	if input.Changed() {
-		a.configDrafts()[draftKey] = value
-		hasDraft = true
-	}
-	focus := a.configFocus()
-	if input.Focused() {
-		focus[draftKey] = true
-		return
-	}
-	if !focus[draftKey] {
-		return
-	}
-	delete(focus, draftKey)
-	if !hasDraft {
-		return
-	}
-	if strings.TrimSpace(value) == "" {
-		// 空白字段表示保留原配置；删除键仍走直接文本编辑。
-		delete(a.ConfigDrafts, draftKey)
-		*errText = ""
-		return
-	}
-	if !a.commitConfigField(text, errText, section, name, value) {
-		// 保留草稿与错误，用户回到输入框修正后才能保存。
-		return
-	}
-	delete(a.ConfigDrafts, draftKey)
+	local := value
+	d := design()
+	ui.Column().Style(s.Gap(5)).Children(func() {
+		ui.Text(label).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
+		localSignal := pageSignal(a, &local)
+		inp := ui.TextInputBase(localSignal).Key(key).Label(label).Placeholder(hint)
+		inp.Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
+		inp.OnChange(func() { a.configDrafts()[draftKey] = localSignal.Get() })
+		inp.OnFocus(func(focused bool) {
+			if focused {
+				a.configFocus()[draftKey] = true
+				return
+			}
+			if !a.configFocus()[draftKey] {
+				return
+			}
+			delete(a.configFocus(), draftKey)
+			val, ok := a.configDrafts()[draftKey]
+			if !ok {
+				return
+			}
+			if strings.TrimSpace(val) == "" {
+				delete(a.ConfigDrafts, draftKey)
+				*errText = ""
+				a.invalidate()
+				return
+			}
+			if a.commitConfigField(text, errText, section, name, val) {
+				delete(a.ConfigDrafts, draftKey)
+			}
+			a.invalidate()
+		})
+		if hint != "" {
+			ui.Text(hint).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+		}
+	})
 }
 
 var networkingModes = []string{"nat", "mirrored", "bridged", "virtioproxy", "consomme", "none"}
 
-func (a *App) configDropdownRow(c *ui.Context, key, label, hint, section, name, currentLabel string, options []struct{ value, label string }) {
-	d := design(c)
-	settingRow(c, label, hint, func() {
-		btn := ui.ButtonBase(c.Key(key)).Label(currentLabel).Height(controlHeight).MinWidth(132).Padding(0, 10).Gap(8).Radius(controlRadius).
-			FontSize(bodySize).TextColor(d.Text)
-		bg, bd := d.FieldBg, d.Line2
-		if btn.Hovered() {
-			bg, bd = d.HoverSurface, d.Line3
+func (a *App) configDropdownRow(key, label, hint, section, name, currentLabel string, options []struct{ value, label string }) {
+	values := make([]string, len(options))
+	names := map[string]string{}
+	for i, opt := range options {
+		values[i] = opt.value
+		names[opt.value] = opt.label
+	}
+	current := ""
+	for _, opt := range options {
+		if opt.label == currentLabel {
+			current = opt.value
+			break
 		}
-		btn.Background(hoverColor(btn, "dd-bg-"+key, bg, btn.Hovered())).
-			Border(1, hoverColor(btn, "dd-bd-"+key, bd, btn.Hovered()))
-		applyPressScale(c, btn)
-		btn.Children(func() {
-			ui.Text(c, currentLabel).Grow(1).SingleLine()
-			ui.Icon(c, icons["chevron-down"]).FontSize(iconXs).TextColor(d.Muted)
-		}).PopoverMenuButton(func(m *ui.Menu) {
-			for _, opt := range options {
-				if m.Item(opt.label).Checked(opt.label == currentLabel).Chosen() {
-					var updated string
-					var err error
-					if opt.value == "" {
-						updated, err = config.DeleteField(a.WSLConfigText, section, name)
-					} else {
-						updated, err = config.UpdateField(a.WSLConfigText, section, name, opt.value)
-					}
-					if err != nil {
-						a.WSLConfigErr = err.Error()
-					} else {
-						a.WSLConfigText = updated
-						a.WSLConfigErr = ""
-						if doc, pe := config.Parse([]byte(updated)); pe == nil {
-							a.WSLConfig = doc
-						}
-					}
-				}
+	}
+	sig := ui.NewSignal(current)
+	apply := func() {
+		next := sig.Get()
+		var updated string
+		var err error
+		if next == "" {
+			updated, err = config.DeleteField(a.WSLConfigText, section, name)
+		} else {
+			updated, err = config.UpdateField(a.WSLConfigText, section, name, next)
+		}
+		if err != nil {
+			a.WSLConfigErr = err.Error()
+		} else {
+			a.WSLConfigText = updated
+			a.WSLConfigErr = ""
+			if doc, pe := config.Parse([]byte(updated)); pe == nil {
+				a.WSLConfig = doc
 			}
-		})
+		}
+		a.invalidate()
+	}
+	settingRow(label, hint, func() {
+		ui.SelectNamed(sig, values, func(v string) string {
+			if names[v] != "" {
+				return names[v]
+			}
+			return v
+		}).OnChange(apply).Key(key).Label(label).Style(s.MinWidth(132), s.Height(controlHeight))
 	})
 }
 
-func (a *App) configNetworkMode(c *ui.Context) {
+func (a *App) configNetworkMode() {
 	doc, e := config.Parse([]byte(a.WSLConfigText))
 	if e != nil {
 		a.WSLConfigErr = e.Error()
@@ -226,10 +239,10 @@ func (a *App) configNetworkMode(c *ui.Context) {
 	if strings.Contains(hint, "需要添加词条") {
 		hint = a.t("conf.networkHint")
 	}
-	a.configDropdownRow(c, "wsl-networking-mode", a.t("conf.network"), hint, "wsl2", "networkingMode", value, opts)
+	a.configDropdownRow("wsl-networking-mode", a.t("conf.network"), hint, "wsl2", "networkingMode", value, opts)
 }
 
-func (a *App) configAutoMemoryReclaim(c *ui.Context) {
+func (a *App) configAutoMemoryReclaim() {
 	doc, e := config.Parse([]byte(a.WSLConfigText))
 	if e != nil {
 		a.WSLConfigErr = e.Error()
@@ -240,12 +253,7 @@ func (a *App) configAutoMemoryReclaim(c *ui.Context) {
 	if value != "" {
 		currentLabel = value
 	}
-	opts := []struct{ value, label string }{
-		{"", a.t("wslconf.defaultOption")},
-		{"disabled", "disabled"},
-		{"gradual", "gradual"},
-		{"dropcache", "dropcache"},
-	}
+	opts := []struct{ value, label string }{{"", a.t("wslconf.defaultOption")}, {"disabled", "disabled"}, {"gradual", "gradual"}, {"dropcache", "dropcache"}}
 	hintKey := "wslconf.reclaim.default"
 	if value != "" {
 		hintKey = "wslconf.reclaim." + value
@@ -254,11 +262,10 @@ func (a *App) configAutoMemoryReclaim(c *ui.Context) {
 	if strings.Contains(hint, "需要添加词条") {
 		hint = a.t("wslconf.reclaimHint")
 	}
-	a.configDropdownRow(c, "wsl-auto-reclaim", a.t("wslconf.autoReclaim"), hint, "experimental", "autoMemoryReclaim", currentLabel, opts)
+	a.configDropdownRow("wsl-auto-reclaim", a.t("wslconf.autoReclaim"), hint, "experimental", "autoMemoryReclaim", currentLabel, opts)
 }
 
-// configGlobalBool 渲染 .wslconfig 中的布尔开关；未设置时按 WSL 默认值 defaultOn 显示。
-func (a *App) configGlobalBool(c *ui.Context, key, label, hint, section, name string, defaultOn bool) {
+func (a *App) configGlobalBool(key, label, hint, section, name string, defaultOn bool) {
 	doc, e := config.Parse([]byte(a.WSLConfigText))
 	if e != nil {
 		return
@@ -268,124 +275,119 @@ func (a *App) configGlobalBool(c *ui.Context, key, label, hint, section, name st
 	if exists {
 		enabled = strings.EqualFold(strings.TrimSpace(raw), "true")
 	}
-	settingRow(c, label, hint, func() {
-		ternSwitch(c, "wsl-"+key, label, &enabled, func(next bool) {
+	settingRow(label, hint, func() {
+		sig := ui.NewSignal(enabled)
+		apply := func() {
 			val := "false"
-			if next {
+			if sig.Get() {
 				val = "true"
 			}
 			a.commitConfigField(&a.WSLConfigText, &a.WSLConfigErr, section, name, val)
-		})
+			a.invalidate()
+		}
+		ui.Switch(sig, label).Key("wsl-" + key).OnChange(apply)
 	})
 }
 
-func (a *App) viewStructuredDistro(c *ui.Context) {
-	d := design(c)
+func (a *App) viewStructuredDistro() {
+	d := design()
 	if !a.ConfLoaded {
 		if x, ok := a.SelectedDistro(); ok && x.State != wsl.Running {
-			notice(c, a.t("conf.stoppedReadHint"), false)
+			notice(a.t("conf.stoppedReadHint"), false)
 		} else if a.ConfBusy {
-			notice(c, a.t("conf.loading"), false)
+			notice(a.t("conf.loading"), false)
 		} else {
-			notice(c, a.t("conf.readFirst"), false)
+			notice(a.t("conf.readFirst"), false)
 		}
 		return
 	}
-	ui.Column(c).FillWidth().Padding(16).Gap(14).Radius(rowRadius).Background(d.SubtleFill).Children(func() {
-		ui.Text(c, a.t("conf.structuredHint")).FontSize(metaSize).TextColor(d.Muted).LineHeight(1.35)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(14), s.Radius(rowRadius), s.Background(d.SubtleFill)).Children(func() {
+		ui.Text(a.t("conf.structuredHint")).Style(s.FontSize(metaSize), s.TextColor(d.Muted), s.LineHeight(1.35))
 		x, ok := a.SelectedDistro()
 		if ok && x.Version != 1 {
-			a.configBool(c, "systemd", a.t("conf.systemdHint"), "boot", "systemd")
+			a.configBool("systemd", a.t("conf.systemdHint"), "boot", "systemd")
 		}
-		a.configField(c, "default-user", a.t("manage.user"), a.t("conf.userHint"), "user", "default", &a.ConfText, &a.ConfErr)
-		a.configBool(c, a.t("conf.interop"), a.t("wslconf.interopHint"), "interop", "enabled")
+		a.configField("default-user", a.t("manage.user"), a.t("conf.userHint"), "user", "default", &a.ConfText, &a.ConfErr)
+		a.configBool(a.t("conf.interop"), a.t("wslconf.interopHint"), "interop", "enabled")
 	})
 }
 
-// viewStructuredGlobal 以类似 WSL Settings 的分组卡片呈现常用 .wslconfig 选项，
-// 所有读写与校验统一经 internal/config/fields.go 落到共享的 WSLConfigText / WSLConfig。
-func (a *App) viewStructuredGlobal(c *ui.Context) {
-	// 1. 内存与处理器
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("wslconf.groupMemory"))
-		settingGroup(c).Children(func() {
-			ui.Column(c).FillWidth().Padding(14).Gap(14).Children(func() {
-				ui.Grid(c).Columns(2).Gap(16).Children(func() {
-					a.configField(c, "memory", a.t("conf.memory"), a.t("wslconf.memoryHint"), "wsl2", "memory", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField(c, "processors", a.t("conf.cpu"), a.t("wslconf.cpuHint"), "wsl2", "processors", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField(c, "swap", a.t("conf.swap"), a.t("wslconf.swapHint"), "wsl2", "swap", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField(c, "vmIdleTimeout", a.t("wslconf.vmIdleTimeout"), a.t("wslconf.vmIdleHint"), "wsl2", "vmIdleTimeout", &a.WSLConfigText, &a.WSLConfigErr)
+func (a *App) viewStructuredGlobal() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroupLabel(a.t("wslconf.groupMemory"))
+		settingGroup().Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(14)).Children(func() {
+				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16)).Children(func() {
+					a.configField("memory", a.t("conf.memory"), a.t("wslconf.memoryHint"), "wsl2", "memory", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("processors", a.t("conf.cpu"), a.t("wslconf.cpuHint"), "wsl2", "processors", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("swap", a.t("conf.swap"), a.t("wslconf.swapHint"), "wsl2", "swap", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("vmIdleTimeout", a.t("wslconf.vmIdleTimeout"), a.t("wslconf.vmIdleHint"), "wsl2", "vmIdleTimeout", &a.WSLConfigText, &a.WSLConfigErr)
 				})
-				a.configField(c, "swapFile", a.t("wslconf.swapFile"), a.t("wslconf.swapFileHint"), "wsl2", "swapFile", &a.WSLConfigText, &a.WSLConfigErr)
+				a.configField("swapFile", a.t("wslconf.swapFile"), a.t("wslconf.swapFileHint"), "wsl2", "swapFile", &a.WSLConfigText, &a.WSLConfigErr)
 			})
 		})
 	})
-
-	// 2. 网络
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("wslconf.groupNetwork"))
-		settingGroup(c).Children(func() {
-			a.configNetworkMode(c)
-			insetSeparator(c)
-			a.configGlobalBool(c, "localhost-fwd", a.t("wslconf.localhostFwd"), a.t("wslconf.localhostHint"), "wsl2", "localhostForwarding", true)
-			insetSeparator(c)
-			a.configGlobalBool(c, "dns-tunneling", a.t("wslconf.dnsTunneling"), a.t("wslconf.dnsHint"), "wsl2", "dnsTunneling", true)
-			insetSeparator(c)
-			a.configGlobalBool(c, "firewall", a.t("wslconf.firewall"), a.t("wslconf.firewallHint"), "wsl2", "firewall", true)
-			insetSeparator(c)
-			a.configGlobalBool(c, "auto-proxy", a.t("wslconf.autoProxy"), a.t("wslconf.autoProxyHint"), "wsl2", "autoProxy", true)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroupLabel(a.t("wslconf.groupNetwork"))
+		settingGroup().Children(func() {
+			a.configNetworkMode()
+			insetSeparator()
+			a.configGlobalBool("localhost-fwd", a.t("wslconf.localhostFwd"), a.t("wslconf.localhostHint"), "wsl2", "localhostForwarding", true)
+			insetSeparator()
+			a.configGlobalBool("dns-tunneling", a.t("wslconf.dnsTunneling"), a.t("wslconf.dnsHint"), "wsl2", "dnsTunneling", true)
+			insetSeparator()
+			a.configGlobalBool("firewall", a.t("wslconf.firewall"), a.t("wslconf.firewallHint"), "wsl2", "firewall", true)
+			insetSeparator()
+			a.configGlobalBool("auto-proxy", a.t("wslconf.autoProxy"), a.t("wslconf.autoProxyHint"), "wsl2", "autoProxy", true)
 		})
 	})
-
-	// 3. 系统与虚拟化
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("wslconf.groupSystem"))
-		settingGroup(c).Children(func() {
-			a.configGlobalBool(c, "gui-apps", a.t("wslconf.guiApps"), a.t("wslconf.guiAppsHint"), "wsl2", "guiApplications", true)
-			insetSeparator(c)
-			a.configGlobalBool(c, "nested-virt", a.t("wslconf.nestedVirt"), a.t("wslconf.nestedHint"), "wsl2", "nestedVirtualization", true)
-			insetSeparator(c)
-			a.configGlobalBool(c, "page-reporting", a.t("wslconf.pageReporting"), a.t("wslconf.pageRepHint"), "wsl2", "pageReporting", true)
-			insetSeparator(c)
-			ui.Column(c).FillWidth().Padding(14).Gap(14).Children(func() {
-				a.configField(c, "kernel", a.t("wslconf.kernel"), a.t("wslconf.kernelHint"), "wsl2", "kernel", &a.WSLConfigText, &a.WSLConfigErr)
-				a.configField(c, "kernelCommandLine", a.t("wslconf.kernelCmd"), a.t("wslconf.kernelCmdHint"), "wsl2", "kernelCommandLine", &a.WSLConfigText, &a.WSLConfigErr)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroupLabel(a.t("wslconf.groupSystem"))
+		settingGroup().Children(func() {
+			a.configGlobalBool("gui-apps", a.t("wslconf.guiApps"), a.t("wslconf.guiAppsHint"), "wsl2", "guiApplications", true)
+			insetSeparator()
+			a.configGlobalBool("nested-virt", a.t("wslconf.nestedVirt"), a.t("wslconf.nestedHint"), "wsl2", "nestedVirtualization", true)
+			insetSeparator()
+			a.configGlobalBool("page-reporting", a.t("wslconf.pageReporting"), a.t("wslconf.pageRepHint"), "wsl2", "pageReporting", true)
+			insetSeparator()
+			ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(14)).Children(func() {
+				a.configField("kernel", a.t("wslconf.kernel"), a.t("wslconf.kernelHint"), "wsl2", "kernel", &a.WSLConfigText, &a.WSLConfigErr)
+				a.configField("kernelCommandLine", a.t("wslconf.kernelCmd"), a.t("wslconf.kernelCmdHint"), "wsl2", "kernelCommandLine", &a.WSLConfigText, &a.WSLConfigErr)
 			})
 		})
 	})
-
-	// 4. 实验性功能
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("wslconf.groupExp"))
-		settingGroup(c).Children(func() {
-			a.configAutoMemoryReclaim(c)
-			insetSeparator(c)
-			a.configGlobalBool(c, "sparse-vhd", a.t("wslconf.sparseVhd"), a.t("wslconf.sparseHint"), "experimental", "sparseVhd", false)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroupLabel(a.t("wslconf.groupExp"))
+		settingGroup().Children(func() {
+			a.configAutoMemoryReclaim()
+			insetSeparator()
+			a.configGlobalBool("sparse-vhd", a.t("wslconf.sparseVhd"), a.t("wslconf.sparseHint"), "experimental", "sparseVhd", false)
 		})
 	})
 }
 
-func (a *App) configBool(c *ui.Context, label, hint, section, key string) {
+func (a *App) configBool(label, hint, section, key string) {
 	doc, e := config.Parse([]byte(a.ConfText))
 	if e != nil {
 		return
 	}
 	value, _ := doc.Get(section, key)
 	enabled := value == "true"
-	before := enabled
-	settingRow(c, label, hint, func() {
-		ternSwitch(c, "conf-"+section+"-"+key, label, &enabled)
+	settingRow(label, hint, func() {
+		sig := ui.NewSignal(enabled)
+		apply := func() {
+			v := "false"
+			if sig.Get() {
+				v = "true"
+			}
+			if text, e := config.UpdateField(a.ConfText, section, key, v); e != nil {
+				a.ConfErr = e.Error()
+			} else {
+				a.ConfText = text
+				a.ConfErr = ""
+			}
+			a.invalidate()
+		}
+		ui.Switch(sig, label).Key("conf-" + section + "-" + key).OnChange(apply)
 	})
-	if enabled != before {
-		next := "false"
-		if enabled {
-			next = "true"
-		}
-		text, e := config.UpdateField(a.ConfText, section, key, next)
-		if e != nil {
-			a.ConfErr = e.Error()
-		} else {
-			a.ConfText = text
-		}
-	}
 }

@@ -4,7 +4,7 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.3.13，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
+- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.4.0，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
 - 默认安装到 `D:\LiteWsl`，向导中可修改；应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖安装不会丢失设置。
 - 设置中可手动检查更新，或开启「自动下载、安装并重启」：使用 MyGo 官方签名更新源（内置 Ed25519 公钥验签、替换应用文件后重启）；有运行中的任务时等待任务完成。
 - 程序使用本机 WSL；ARM64 仅做交叉编译与包结构检查，未经实机验证。
@@ -22,19 +22,20 @@
 
 ## 构建与测试
 
-要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v0.9.2`。Windows 正式构建使用固定版本的 MyGo 官方 CLI 注入版本、更新源与公钥；发布签名更新清单需要 `MYGO_UPDATER_PRIVATE_KEY`，本地候选构建不要求私钥。
+要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v1.0.0-beta.14`（当前为预发行版本）。界面使用 MyGo 1.0 的 signal 驱动保留式视图：视图只挂载一次，状态通过 signal 与绑定更新，不再每帧重建整棵元素树。Windows 正式构建使用固定版本的 MyGo 官方 CLI 注入版本、更新源与公钥；发布签名更新清单需要 `MYGO_UPDATER_PRIVATE_KEY`，本地候选构建不要求私钥。
 
 ```sh
 go test ./...          # 不访问真实 WSL、不联网
 go vet ./...
 gofmt -l .
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .
 
 go run . --demo        # Linux/WSL 界面预览（需要桌面显示环境）
 LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh
 bash scripts/build-installer-nsis.sh   # 默认含静默安装；只打包见脚本注释
 ```
 
-Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`，由官方 MyGo CLI 生成 `-H=windowsgui` 与更新元数据，详见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
+Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 MyGo CLI 自动附加生产标记、`mygo_updates`、`-H=windowsgui` 与更新元数据。升级到 1.0 预发行版的迁移说明与未验证边界见 [docs/MIGRATION.md](docs/MIGRATION.md)，构建细节见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
 
 ## 文档
 

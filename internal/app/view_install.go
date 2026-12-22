@@ -1,52 +1,58 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-func (a *App) viewInstall(c *ui.Context) {
-	d := design(c)
-	pageHeader(c, a.t("page.install"), a.t("desc.install"), func() {
-		actionButton(c, a.t("install.online"), "refresh", secondary).OnClick(func() { a.RefreshOnline(); a.invalidate() })
-	})
-	notice(c, a.OnlineErr, true)
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		settingGroupLabel(c, a.t("install.catalog"))
-		if len(a.Online) == 0 {
-			panel(c).Children(func() {
-				ui.Column(c).Padding(28, 16).Center().Gap(8).Children(func() {
-					ui.Box(c).Size(44, 44).Radius(cardRadius).Background(d.SubtleFill).Center().Children(func() {
-						ui.Icon(c, icons["install"]).FontSize(20).TextColor(d.Text3)
-					})
-					ui.Text(c, a.t("install.catalog")).FontSize(cardTitleSize).FontWeight(600)
-					ui.Text(c, a.t("install.fetchHint")).FontSize(metaSize).TextColor(d.Text3)
-				})
-			})
-			return
-		}
-		settingGroup(c).Children(func() {
-			for i, o := range a.Online {
-				if i > 0 {
-					insetSeparator(c)
-				}
-				ui.Row(c.Key(o.Name)).Padding(10, 16).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-					letter, col := distroEmblem(o.Name, d)
-					if !d.Dark {
-						col = ensureContrast(col, d.Surface, false)
-					}
-					ui.Box(c).Size(32, 32).Radius(8).Background(mix(d.Surface, col, 0.13)).Border(1, mix(d.Surface, col, 0.25)).Center().Shrink(0).Children(func() {
-						ui.Text(c, letter).Font(monoFont).FontSize(13.5).Bold().TextColor(col).SingleLine()
-					})
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, o.Name).FontSize(bodySize).FontWeight(600).SingleLine().Tooltip(o.Name)
-						ui.Text(c, o.Description).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
-					})
-					name := o.Name
-					actionButton(c, a.t("install.install"), "plus", primary).
-						Label(a.t("install.install") + " " + name).
-						Tooltip(a.t("install.install") + " " + name).
-						OnClick(func() { a.Install(name); a.invalidate() })
-				})
-			}
+func (a *App) viewInstall() {
+	beginPageSignals(a)
+	d := design()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+		pageHeader(a.t("page.install"), a.t("desc.install"), func() {
+			actionButton(a.t("install.online"), "refresh", secondary).OnClick(func() { a.RefreshOnline(); a.invalidate() })
 		})
-		ui.Text(c, a.t("install.catalogHint")).FontSize(captionSize).TextColor(d.Text3).Padding(2, 4)
+		ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.installContent(d) })
 	})
+}
+
+func (a *App) installContent(d designTokens) {
+	notice(a.OnlineErr, true)
+	settingGroupLabel(a.t("install.catalog"))
+	if len(a.Online) == 0 {
+		panel().Children(func() {
+			ui.Column().Style(s.Padding(28, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+				ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Icon(icons["install"]).Style(s.FontSize(20), s.TextColor(d.Text3))
+				})
+				ui.Text(a.t("install.catalog")).Style(s.FontSize(cardTitleSize), s.FontWeight(600))
+				ui.Text(a.t("install.fetchHint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+			})
+		})
+		ui.Text(a.t("install.catalogHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Padding(2, 4))
+		return
+	}
+	settingGroup().Children(func() {
+		for i, o := range a.Online {
+			if i > 0 {
+				insetSeparator()
+			}
+			ui.Row().Key(o.Name).Style(s.Padding(10, 16), s.Gap(12), s.Wrap(true), s.Align(s.Center)).Children(func() {
+				letter, col := distroEmblem(o.Name, d)
+				if !d.Dark {
+					col = ensureContrast(col, d.Surface, false)
+				}
+				ui.Box().Style(s.Width(32), s.Height(32), s.Radius(8), s.Background(mix(d.Surface, col, 0.13)), s.BorderWidth(1), s.BorderColor(mix(d.Surface, col, 0.25)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Text(letter).Style(s.Font(monoFont), s.FontSize(13.5), s.FontWeight(s.Bold), s.TextColor(col), s.SingleLine(true))
+				})
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(o.Name).Style(s.FontSize(bodySize), s.FontWeight(600), s.SingleLine(true)).Tooltip(o.Name)
+					ui.Text(o.Description).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+				})
+				name := o.Name
+				actionButton(a.t("install.install"), "plus", primary).Label(a.t("install.install") + " " + name).Tooltip(a.t("install.install") + " " + name).OnClick(func() { a.Install(name); a.invalidate() })
+			})
+		}
+	})
+	ui.Text(a.t("install.catalogHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Padding(2, 4))
 }

@@ -1,6 +1,17 @@
 # 验证记录
 
-环境：Linux/WSL，Go 1.27.4，MyGo `v0.9.2`（`go.mod` 固定）。参考项目 `/home/suyu/wsl-ui` 只读。
+环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
+
+### MyGo v1.0.0-beta.14 界面引擎升级验证
+
+- 依赖与 CLI：`go get github.com/egoist/mygo@v1.0.0-beta.14` 后固定 `v1.0.0-beta.14`；`scripts/build-windows.sh`、`scripts/build-release-windows.ps1` 同步固定同一版本；`internal/app/mygo_version_test.go` 守护 `go.mod`、脚本与文档版本一致及第三方声明完整。
+- 迁移：执行官方 `go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 migrate-ui -write .` 完成机械 API 迁移；手工将视图改为挂载一次、revision/窗口 signal 触发局部 `Dynamic`、`style` 属性与原生 `Hover/Pressed/Focused` 状态；弹窗与主壳分离以保留触发控件焦点与 `Esc` 逐层关闭。补充回归：`TestCommandPaletteStartsOnSelectionAndPointerDoesNotSnapBack`、`TestConfirmationBlocksBackgroundAndRestoresFocus`、`TestPressScaleHonorsReducedMotion`、`TestEveryDialogUsesGlassMaterial`、`TestResourceSamplingScopeFollowsVisiblePage`、`TestCancelTaskFromUI`。
+- 静态与测试：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./...` 全部通过；`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 无发现；`go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` 通过（`internal/app` 约 83s）。
+- 交叉编译：Windows amd64 与 ARM64 均以 `CGO_ENABLED=0`、`-tags mygo_nowebview`、`-ldflags '-H=windowsgui'` 构建通过；另以 `-tags 'mygo_nowebview frame_probe'` 构建帧探针 exe 通过。
+- v0.4.0 候选：`LITE_WSL_OUT_DIR="$PWD/dist/candidate" ./scripts/build-windows.sh` 构建成功并输出 `Built lite-wsl 0.4.0`（`dist/candidate/lite-wsl.exe`）；本地未设置签名私钥，CLI 按预期跳过签名更新归档，签名构建留给 GitHub Actions Secret。
+- 预览：`LITE_WSL_PREVIEW_DIR=/tmp/lite-wsl-previews go test ./internal/app -run 'TestExportPreviews|TestWorkbenchV2Previews' -count=1` 导出 73 张；`LITE_WSL_GALLERY_DIR=/tmp/lite-wsl-gallery go test ./internal/app -run TestGalleryAtDeviceScales -count=1` 导出 70 张。已目检 One Dark Pro 主页、设置页、800×600 窄窗、命令栏、注销确认弹窗的预览：Arc 层级、文字截断、按钮/输入框、模态玻璃与居中布局正常。
+- 未验证：本轮仅 Linux/WSL headless 渲染与交叉编译，未在真实 Windows 上启动 beta.14 窗口，因此托盘、通知、原生毛玻璃、真实 UIA、多 DPI 与 Windows 安装器/更新替换仍未实机验收；MyGo 1.0 需要 `signature2` 的签名更新清单，本轮未生成新的签名发布包或在线更新。
+
 
 ### 更新卡片与自动安装补充
 

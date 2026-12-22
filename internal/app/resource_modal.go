@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -47,20 +48,20 @@ func resourceInitial(name string) string {
 	return strings.ToUpper(string(runes[0]))
 }
 
-func resourceProcessRow(c *ui.Context, proc resourceProcessSample, right string, accent ui.Color) {
-	d := design(c)
+func resourceProcessRow(proc resourceProcessSample, right string, accent s.Color) {
+	d := design()
 	label := fmt.Sprintf("PID %d · %s", proc.PID, proc.Name)
-	ui.Row(c).FillWidth().Height(34).Gap(10).AlignItems(ui.Center).Tooltip(label).Children(func() {
-		ui.Box(c).Size(24, 22).Radius(chipRadius).Background(mix(d.Surface, accent, 0.12)).Center().Shrink(0).Children(func() {
-			ui.Text(c, resourceInitial(proc.Name)).Font(monoFont).FontSize(captionSize).FontWeight(600).TextColor(accent)
+	ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Gap(10), s.Align(s.Center)).Tooltip(label).Children(func() {
+		ui.Box().Style(s.Width(24), s.Height(22), s.Radius(chipRadius), s.Background(mix(d.Surface, accent, 0.12)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Text(resourceInitial(proc.Name)).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontWeight(600), s.TextColor(accent))
 		})
-		ui.Text(c, proc.Name).FontSize(bodySize).TextColor(d.Text).Grow(1).MinWidth(0).SingleLine().Tooltip(label)
-		ui.Text(c, right).Font(monoFont).FontSize(metaSize).FontFeatures("tnum").TextColor(d.Text2).Shrink(0)
+		ui.Text(proc.Name).Style(s.FontSize(bodySize), s.TextColor(d.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(label)
+		ui.Text(right).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.NoShrink(true))
 	})
 }
 
-func (a *App) resourceCoresSection(c *ui.Context, sample resourceSample) {
-	d := design(c)
+func (a *App) resourceCoresSection(sample resourceSample) {
+	d := design()
 	cores := sample.CPUCores
 	if len(sample.CorePct) > cores {
 		cores = len(sample.CorePct)
@@ -68,13 +69,13 @@ func (a *App) resourceCoresSection(c *ui.Context, sample resourceSample) {
 	if cores <= 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		ui.Text(c, a.t("mon.coreSummary", cores)).FontSize(metaSize).FontWeight(600).TextColor(d.Text2)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Text(a.t("mon.coreSummary", cores)).Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text2))
 		cols := min(cores, 12)
 		if cols < 1 {
 			cols = 1
 		}
-		ui.Grid(c.Key("resource-core-grid")).Columns(cols).Gap(6).Children(func() {
+		ui.Box().Key("resource-core-grid").Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.Gap(6)).Children(func() {
 			for i := 0; i < cores; i++ {
 				pct := float32(0)
 				if i < len(sample.CorePct) {
@@ -93,31 +94,29 @@ func (a *App) resourceCoresSection(c *ui.Context, sample resourceSample) {
 				}
 				color := usageColor(d, ratio)
 				label := fmt.Sprintf(a.t("mon.coreLabel"), i, pct)
-				ui.Column(c.Key(fmt.Sprintf("core-%d", i))).FillWidth().Height(28).Radius(4).
-					Background(d.WellBg).Border(1, d.Line1).Clip().Justify(ui.End).Label(label).Tooltip(label).
+				ui.Column().Key(fmt.Sprintf("core-%d", i)).Style(s.Width(s.Fill), s.Height(28), s.Radius(4), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip), s.Justify(s.End)).Label(label).Tooltip(label).
 					Children(func() {
-						bar := ui.Box(c).FillWidth()
-						h := bar.AnimateTo("core-fill", fillH, springSmooth)
-						bar.Height(h).Radius(3).Background(color)
+						h := ui.AnimateTo(func() float32 { return fillH }, springSmooth)
+						ui.Box().Style(s.Width(s.Fill), s.Height(func() float32 { return h.Get() }), s.Radius(3), s.Background(color))
 					})
 			}
 		})
 	})
 }
 
-func (a *App) resourceProcessesSection(c *ui.Context, title, header string, procs []resourceProcessSample, accent ui.Color, memory bool) {
-	d := design(c)
+func (a *App) resourceProcessesSection(title, header string, procs []resourceProcessSample, accent s.Color, memory bool) {
+	d := design()
 	if len(procs) == 0 {
 		procs = nil
 	}
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 0, 4, 0).Children(func() {
-			ui.Text(c, title).FontSize(metaSize).FontWeight(600).TextColor(d.Text2).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, header).FontSize(captionSize).TextColor(d.Text4).Shrink(0).SingleLine()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 0, 4, 0)).Children(func() {
+			ui.Text(title).Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Text(header).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.NoShrink(true), s.SingleLine(true))
 		})
 		if len(procs) == 0 {
-			ui.Column(c).FillWidth().Padding(18, 0).Center().Children(func() {
-				ui.Text(c, a.t("mon.noProcesses")).FontSize(metaSize).TextColor(d.Text4)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(a.t("mon.noProcesses")).Style(s.FontSize(metaSize), s.TextColor(d.Text4))
 			})
 			return
 		}
@@ -126,109 +125,144 @@ func (a *App) resourceProcessesSection(c *ui.Context, title, header string, proc
 			if memory {
 				right = fmt.Sprintf("%s · %.1f%%", formatBytesIEC(proc.RSSBytes), proc.MemPct)
 			}
-			resourceProcessRow(c, proc, right, accent)
+			resourceProcessRow(proc, right, accent)
 		}
 	})
 }
 
-func (a *App) resourceChartFooter(c *ui.Context, average, peak float32) {
-	d := design(c)
+func (a *App) resourceChartFooter(average, peak float32) {
+	d := design()
 	stats := fmt.Sprintf(a.t("mon.avgPeak"), average, peak)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.t("mon.recentWindow", a.resourceHistoryWindowSeconds())).FontSize(captionSize).TextColor(d.Text4).Grow(1).SingleLine()
-		ui.Text(c, stats).FontSize(captionSize).TextColor(d.Text3).Shrink(0).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(a.t("mon.recentWindow", a.resourceHistoryWindowSeconds())).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.Grow(1), s.SingleLine(true))
+		ui.Text(stats).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.NoShrink(true), s.SingleLine(true))
 	})
 }
 
-func (a *App) resourceModalFooter(c *ui.Context, x wsl.Distro) {
-	d := design(c)
-	ui.Row(c).Shrink(0).FillWidth().Padding(11, 22).Gap(10).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
+func (a *App) resourceModalFooter(x wsl.Distro) {
+	d := design()
+	ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(11, 22), s.Gap(10), s.Align(s.Center), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		uptime := ""
 		if h := a.ResourceHistory[x.Name]; h != nil {
 			uptime = a.formatUptime(h.Last.UptimeSeconds)
 		}
 		if uptime != "" {
-			ui.Text(c, uptime).FontSize(metaSize).TextColor(d.Text3).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(uptime).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		} else {
-			ui.Spacer(c)
+			ui.Spacer()
 		}
-		actionButton(c, a.t("mon.taskManager"), "load", secondary).OnClick(func() {
+		actionButton(a.t("mon.taskManager"), "load", secondary).OnClick(func() {
 			a.Launch("taskmgr", x, "")
 			a.invalidate()
 		})
 	})
 }
 
-func (a *App) viewResourceModal(c *ui.Context) {
-	x, ok := a.SelectedDistro()
-	if !ok {
-		a.ResourceModal = ""
-		return
+func resourceModalKey(a *App, x wsl.Distro) string {
+	raw := a.Resources[x.Name]
+	hist := a.ResourceHistory[x.Name]
+	var at int64
+	var lens [3]int
+	if hist != nil {
+		at = hist.Last.At
+		lens = [3]int{len(hist.CPU), len(hist.Mem), len(hist.Net)}
 	}
-	open := a.ResourceModal != ""
-	ui.DialogBase(c.Key("resource-detail-modal"), &open, func(backdrop, p ui.Element) {
-		d := design(c)
-		_, height := c.Size()
-		backdrop.Background(d.ModalBackdrop).Transition(backdropTransition())
-		modalH := min(float32(650), max(float32(420), height-64))
-		p.Width(640).MaxWidthPercent(92).Height(modalH).MaxHeightPercent(90).Radius(dialogRadius).Clip().
-			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(d)).Border(1, d.Line2).
-			Shadow(0, 20, 52, -8, ui.RGBA(0, 0, 0, 0.48)).Transition(modalTransition())
-		if d.Dark {
-			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
-		}
-		a.viewResourceModalBody(c, x)
-	})
-	if !open {
-		a.ResourceModal = ""
-	}
+	return fmt.Sprintf("%s|%s|%d|%d|%d|%d|%d|%d|%d", a.ResourceModal, x.State, raw.SampledAt, at, lens[0], lens[1], lens[2], len(raw.Processes), raw.DistroRSSBytes)
 }
 
-func (a *App) viewResourceModalBody(c *ui.Context, x wsl.Distro) {
-	d := design(c)
+func (a *App) viewResourceModal() {
+	c := ui.Current()
+	size := c.Size()
+	rev := a.revisionSignal()
+	open := ui.NewSignal(a.ResourceModal != "")
+	ui.Watch(func() bool {
+		rev.Get()
+		return a.ResourceModal != ""
+	}, func(v, _ bool) {
+		if open.Peek() != v {
+			open.Set(v)
+		}
+	})
+	ui.Watch(open.Get, func(v, _ bool) {
+		if !v && a.ResourceModal != "" {
+			a.ResourceModal = ""
+			a.invalidate()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, p ui.Element) {
+		d := design()
+		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
+		p.Key("resource-detail-modal").Style(s.Width(640), s.MaxWidth(s.Percent(92)),
+			s.Height(func() s.Length {
+				height := size.Get().Height
+				return s.Px(min(float32(650), max(float32(420), height-64)))
+			}), s.MaxHeight(s.Percent(90)), s.Radius(dialogRadius), s.Overflow(s.Clip),
+			s.Background(modalGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
+			s.Shadow(s.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}), modalTransition()).
+			Material(glass.Blur{Radius: 24})
+		if d.Dark {
+			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
+		}
+		ui.DynamicOn(func() string {
+			rev.Get()
+			cur, ok := a.SelectedDistro()
+			if !ok || a.ResourceModal == "" {
+				return ""
+			}
+			return resourceModalKey(a, cur)
+		}, func(key string) {
+			x, ok := a.SelectedDistro()
+			if key == "" || !ok || a.ResourceModal == "" {
+				return
+			}
+			a.viewResourceModalBody(x)
+		})
+	})
+}
+
+func (a *App) viewResourceModalBody(x wsl.Distro) {
+	d := design()
 	title, iconName, accent := a.t("mon.cpuDetail"), "memory", d.Accent
 	if a.ResourceModal == "memory" {
 		title, iconName, accent = a.t("mon.memoryDetail"), "load", d.Success
 	}
-	ui.Column(c).Fill().MinHeight(0).Children(func() {
-		ui.Row(c).Shrink(0).FillWidth().Padding(14, 22).Gap(10).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(d.Line1).Children(func() {
-			ui.Box(c).Size(28, 28).Radius(controlRadius).Background(mix(d.Surface, accent, 0.14)).Center().Shrink(0).Children(func() {
-				ui.Icon(c, icons[iconName]).FontSize(iconMd).TextColor(accent)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 22), s.Gap(10), s.Align(s.Center), s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			ui.Box().Style(s.Width(28), s.Height(28), s.Radius(controlRadius), s.Background(mix(d.Surface, accent, 0.14)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Icon(icons[iconName]).Style(s.FontSize(iconMd), s.TextColor(accent))
 			})
-			ui.Text(c, title).FontSize(sectionSize).FontWeight(600).TextColor(d.Text).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, x.Name).Font(monoFont).FontSize(metaSize).TextColor(d.Text3).Shrink(0).SingleLine()
-			iconButton(c.Key("resource-modal-close"), a.t("common.close"), "close").OnClick(func() {
+			ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600), s.TextColor(d.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Text(x.Name).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text3), s.NoShrink(true), s.SingleLine(true))
+			iconButton(a.t("common.close"), "close").OnClick(func() {
 				a.ResourceModal = ""
 				a.invalidate()
 			})
 		})
 		if x.State != wsl.Running {
-			ui.Scroll(c.Key("resource-modal-scroll")).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).FillWidth().Padding(18, 22).Gap(14).Children(func() {
-					a.resourceStoppedBanner(c, x)
+			ui.ScrollView().Key("resource-modal-scroll").Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(18, 22), s.Gap(14)).Children(func() {
+					a.resourceStoppedBanner(x)
 				})
 			})
 			return
 		}
 		raw := a.Resources[x.Name]
 		hist := a.ResourceHistory[x.Name]
-		ui.Scroll(c.Key("resource-modal-scroll")).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).FillWidth().Padding(18, 22).Gap(16).Children(func() {
+		ui.ScrollView().Key("resource-modal-scroll").Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 22), s.Gap(16)).Children(func() {
 				if a.ResourceModal == "memory" {
-					a.viewMemoryDetail(c, x, raw, hist, accent)
+					a.viewMemoryDetail(x, raw, hist, accent)
 				} else {
-					a.viewCPUDetail(c, x, raw, hist, accent)
+					a.viewCPUDetail(x, raw, hist, accent)
 				}
 			})
 		})
-		a.resourceModalFooter(c, x)
+		a.resourceModalFooter(x)
 	})
 }
 
-func (a *App) viewCPUDetail(c *ui.Context, x wsl.Distro, raw wsl.Resources, hist *distroResourceHistory, accent ui.Color) {
-	d := design(c)
+func (a *App) viewCPUDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourceHistory, accent s.Color) {
+	d := design()
 	primary := "—"
 	load := "—"
 	if hist != nil && hist.Last.HasCPU {
@@ -237,14 +271,14 @@ func (a *App) viewCPUDetail(c *ui.Context, x wsl.Distro, raw wsl.Resources, hist
 	if f := strings.Fields(raw.Load); len(f) >= 3 {
 		load = strings.Join(f[:3], " ")
 	}
-	ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, primary).Font(monoFont).FontSize(34).FontWeight(600).FontFeatures("tnum").TextColor(d.Text).SingleLine()
-			ui.Text(c, a.t("mon.currentUsage")).FontSize(captionSize).TextColor(d.Text3).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(primary).Style(s.Font(monoFont), s.FontSize(34), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(d.Text), s.SingleLine(true))
+			ui.Text(a.t("mon.currentUsage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
 		})
-		ui.Column(c).Shrink(0).AlignItems(ui.End).Gap(2).Children(func() {
-			ui.Text(c, a.t("mon.loadValue", load)).Font(monoFont).FontSize(metaSize).FontFeatures("tnum").TextColor(d.Text2).SingleLine()
-			ui.Text(c, a.t("mon.loadHint")).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+		ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(2)).Children(func() {
+			ui.Text(a.t("mon.loadValue", load)).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.SingleLine(true))
+			ui.Text(a.t("mon.loadHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 		})
 	})
 	var cpuPts []float32
@@ -252,19 +286,19 @@ func (a *App) viewCPUDetail(c *ui.Context, x wsl.Distro, raw wsl.Resources, hist
 	if hist != nil {
 		cpuPts, sample = hist.CPU, hist.Last
 	}
-	sparklineChart(c, "resource-modal-cpu-chart", cpuPts, 100, accent, a.t("mon.sampling"), 96)
+	sparklineChart("resource-modal-cpu-chart", cpuPts, 100, accent, a.t("mon.sampling"), 96)
 	avg, peak := seriesAveragePeak(cpuPts)
-	a.resourceChartFooter(c, avg, peak)
-	a.resourceCoresSection(c, sample)
+	a.resourceChartFooter(avg, peak)
+	a.resourceCoresSection(sample)
 	var procs []resourceProcessSample
 	if hist != nil {
 		procs = topCPUProcesses(hist.Last.Processes, 8)
 	}
-	a.resourceProcessesSection(c, a.t("mon.topProcesses"), a.t("mon.cpuUsage"), procs, accent, false)
+	a.resourceProcessesSection(a.t("mon.topProcesses"), a.t("mon.cpuUsage"), procs, accent, false)
 }
 
-func (a *App) viewMemoryDetail(c *ui.Context, x wsl.Distro, raw wsl.Resources, hist *distroResourceHistory, accent ui.Color) {
-	d := design(c)
+func (a *App) viewMemoryDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourceHistory, accent s.Color) {
+	d := design()
 	primary, totalLine := "—", a.t("mon.sampling")
 	var sample resourceSample
 	var memPts []float32
@@ -282,26 +316,26 @@ func (a *App) viewMemoryDetail(c *ui.Context, x wsl.Distro, raw wsl.Resources, h
 	} else if raw.DistroRSSBytes > 0 {
 		primary = formatBytesIEC(raw.DistroRSSBytes)
 	}
-	ui.Row(c).FillWidth().Gap(14).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, primary).Font(monoFont).FontSize(34).FontWeight(600).FontFeatures("tnum").TextColor(d.Text).SingleLine()
-			ui.Text(c, a.t("mon.currentUsage")).FontSize(captionSize).TextColor(d.Text3).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(primary).Style(s.Font(monoFont), s.FontSize(34), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(d.Text), s.SingleLine(true))
+			ui.Text(a.t("mon.currentUsage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
 		})
-		ui.Column(c).Shrink(0).AlignItems(ui.End).Gap(2).Children(func() {
-			ui.Text(c, totalLine).Font(monoFont).FontSize(metaSize).FontFeatures("tnum").TextColor(d.Text2).SingleLine()
+		ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(2)).Children(func() {
+			ui.Text(totalLine).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.SingleLine(true))
 			scope := a.t("mon.rssScope")
 			if !isolated {
 				scope = a.t("mon.vmScope")
 			}
-			ui.Text(c, scope).FontSize(captionSize).TextColor(d.Text4).SingleLine()
+			ui.Text(scope).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 		})
 	})
-	sparklineChart(c, "resource-modal-mem-chart", memPts, 100, accent, a.t("mon.sampling"), 96)
+	sparklineChart("resource-modal-mem-chart", memPts, 100, accent, a.t("mon.sampling"), 96)
 	avg, peak := seriesAveragePeak(memPts)
-	a.resourceChartFooter(c, avg, peak)
+	a.resourceChartFooter(avg, peak)
 	var procs []resourceProcessSample
 	if hist != nil {
 		procs = topMemoryProcesses(hist.Last.Processes, 10)
 	}
-	a.resourceProcessesSection(c, a.t("mon.topMemory"), a.t("mon.memoryUsage"), procs, accent, true)
+	a.resourceProcessesSection(a.t("mon.topMemory"), a.t("mon.memoryUsage"), procs, accent, true)
 }

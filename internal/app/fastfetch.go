@@ -3,11 +3,11 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // distroEmblem 返回发行版卡片用的极简首字母徽记与柔和品牌强调色。
-func distroEmblem(name string, d designTokens) (string, ui.Color) {
+func distroEmblem(name string, d designTokens) (string, s.Color) {
 	trimmed := strings.TrimSpace(name)
 	letter := "L"
 	if trimmed != "" {
@@ -16,23 +16,23 @@ func distroEmblem(name string, d designTokens) (string, ui.Color) {
 	return letter, distroBrandColor(name, d)
 }
 
-func distroBrandColor(name string, d designTokens) ui.Color {
+func distroBrandColor(name string, d designTokens) s.Color {
 	key := strings.ToLower(name)
 	switch {
 	case strings.Contains(key, "arch"), strings.Contains(key, "kali"):
-		return ui.Hex("#36C1DD")
+		return s.Hex("#36C1DD")
 	case strings.Contains(key, "ubuntu"):
-		return ui.Hex("#E97343")
+		return s.Hex("#E97343")
 	case strings.Contains(key, "debian"):
-		return ui.Hex("#E05A6D")
+		return s.Hex("#E05A6D")
 	case strings.Contains(key, "alpine"):
-		return ui.Hex("#58A6FF")
+		return s.Hex("#58A6FF")
 	case strings.Contains(key, "fedora"):
-		return ui.Hex("#5A8CFF")
+		return s.Hex("#5A8CFF")
 	case strings.Contains(key, "suse"):
-		return ui.Hex("#5CCB89")
+		return s.Hex("#5CCB89")
 	case strings.Contains(key, "nix"):
-		return ui.Hex("#B58EED")
+		return s.Hex("#B58EED")
 	default:
 		return d.Accent
 	}

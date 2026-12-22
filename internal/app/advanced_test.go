@@ -60,6 +60,7 @@ func TestManagementWorkflowAndFilePicker(t *testing.T) {
 	a.DetailCaps.Resize = true
 	a.DetailInfo.VHDKnown = true
 	a.DetailInfo.VHDBytes = 4096
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "管理")
 	click(t, tt, "扩容…")
@@ -85,6 +86,7 @@ func TestManagementWorkflowAndFilePicker(t *testing.T) {
 		}
 		apply(parent, nil)
 	}
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "选择父目录…")
 	if a.ImportDir != filepath.Join(parent, "New") {
@@ -105,6 +107,7 @@ func TestActionEditAndScopeFiltering(t *testing.T) {
 	}
 	click(t, tt, "编辑 Ubuntu命令")
 	a.ActionDraft.Command = "printf changed"
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "保存动作")
 	if got := a.Actions.List(); len(got) != 2 || got[0].Command != "printf changed" {
@@ -136,6 +139,7 @@ func TestKeyboardListAndMenuEsc(t *testing.T) {
 	a.DetailCaps.Resize = true
 	a.DetailInfo.VHDKnown = true
 	a.DetailInfo.VHDBytes = 4096
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "管理")
 	click(t, tt, "扩容…")

@@ -16,7 +16,7 @@ target="$out_dir/lite-wsl.exe"
 task_build_dir="$(mktemp -d "$out_dir/.lite-wsl-build.XXXXXX")"
 trap 'rm -rf "$task_build_dir"' EXIT
 GOFLAGS=-tags=mygo_nowebview CGO_ENABLED=0 \
-  go run github.com/egoist/mygo/cmd/mygo@v0.9.2 build \
+  go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 build \
   -platform windows/amd64 -skip-installer -o "$task_build_dir"
 task_app_dir="$task_build_dir/windows-amd64"
 

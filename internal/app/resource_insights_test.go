@@ -118,7 +118,7 @@ func TestCPUAndMemoryModalsShowProcessesAndTaskManager(t *testing.T) {
 	if !ok {
 		t.Fatal("CPU card is not clickable")
 	}
-	tt.ClickAt(cpuBtn.Bounds.X+cpuBtn.Bounds.W/2, cpuBtn.Bounds.Y+cpuBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: cpuBtn.Bounds.X + cpuBtn.Bounds.W/2, Y: cpuBtn.Bounds.Y + cpuBtn.Bounds.H/2})
 	tt.Frame()
 	if a.ResourceModal != "cpu" {
 		t.Fatalf("modal=%q", a.ResourceModal)
@@ -141,7 +141,7 @@ func TestCPUAndMemoryModalsShowProcessesAndTaskManager(t *testing.T) {
 	if !ok {
 		t.Fatal("memory card is not clickable")
 	}
-	tt.ClickAt(memBtn.Bounds.X+memBtn.Bounds.W/2, memBtn.Bounds.Y+memBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: memBtn.Bounds.X + memBtn.Bounds.W/2, Y: memBtn.Bounds.Y + memBtn.Bounds.H/2})
 	tt.Frame()
 	if a.ResourceModal != "memory" {
 		t.Fatalf("modal=%q", a.ResourceModal)
@@ -173,7 +173,7 @@ func TestStoppedResourceMonitorShowsBannerMutedCardsAndDoesNotAutoStart(t *testi
 	if !ok {
 		t.Fatal("stopped CPU card missing")
 	}
-	tt.ClickAt(cpuBtn.Bounds.X+cpuBtn.Bounds.W/2, cpuBtn.Bounds.Y+cpuBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: cpuBtn.Bounds.X + cpuBtn.Bounds.W/2, Y: cpuBtn.Bounds.Y + cpuBtn.Bounds.H/2})
 	tt.Frame()
 	if a.ResourceModal != "cpu" || !tt.HasText("Debian 当前已停止") {
 		t.Fatal("stopped detail modal should repeat the not-running reminder")
