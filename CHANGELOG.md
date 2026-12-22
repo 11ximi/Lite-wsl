@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.7
+
+- 浅色主题侧栏玻璃提亮：系统材质底层偏暗时浅色壳层（原 0.36）透出过多暗色显中灰；浅色 `shellChrome` 基色向白混合 30% 并提高到 0.68（Dark 保持 0.22，工作区/设置页/模态数值不变），侧栏与顶栏呈现浅蓝灰而非中灰；`TestArcThemesLayerGlassAndDistinctShells` 增加浅色壳层 alpha ≥ 150 断言。
+- 更新提示去重：下载/等待/就绪阶段不再在版本检查行下方重复「发现新版本 x」行；刚发现新版本时该提示只在版本检查行内显示一次，下方仅保留右对齐操作按钮（打开发行页 / 下载并安装 / 重启并更新）。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64 交叉编译并目检浅色侧栏合成预览与下载进度预览；未在真实 Windows 11 Acrylic 上验证浅色侧栏观感；详见 [v0.4.7 发行说明](docs/releases/v0.4.7.md)。
+
 ## v0.4.6
 
 - 主题精简：项目定位为 WSL 管理器而非终端软件，移除 6 套经典主题与 10 套额外主题（含 Opaque Glass 两套），外观页只保留「外观模式（跟随系统 / 浅色 / 深色，即 Arc Light / Arc Dark）+ 强调色 + 界面字体」；旧设置里的第三方主题 ID 由 `theme.Normalize` 回退 Arc Dark，不让设置文件失效。

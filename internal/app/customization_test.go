@@ -96,6 +96,9 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		if shell.A == 255 || pane.A == 255 || shell.A >= pane.A {
 			t.Fatalf("%s 玻璃层级透明度错误: shell=%+v pane=%+v", name, shell, pane)
 		}
+		if !dark && shell.A < 150 {
+			t.Fatalf("浅色壳层玻璃过透，叠在偏暗桌面上会显灰: shell=%+v", shell)
+		}
 		if shell.R == pane.R && shell.G == pane.G && shell.B == pane.B {
 			t.Fatalf("%s 玻璃下侧栏与工作区颜色应不同: shell=%+v pane=%+v", name, shell, pane)
 		}

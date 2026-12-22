@@ -15,7 +15,16 @@
 - 文案：英文 `update.downloading`/`downloadingBytes` 缩短为 `Downloading…`，避免窄列截断；`Tooltip` 绑定阶段信号显示完整文本。
 - 回归：`TestUpdateSettingsShowsCheckingAndUpToDateStatus` 增加断言「已是最新」小字与「检查更新」按钮同排且不越过按钮；`TestUpdateDownloadShowsProgressAndSignalsRefresh` 增加进度条内联在版本检查行且位于按钮左侧的断言；导出 `settings-update-downloading-{light,dark}`，并以临时 headless 渲染导出检查中与已是最新状态预览目检。
 - 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64 交叉编译通过。
+- 去重：下载/等待/就绪阶段不再在下方重复「发现新版本 x」行；刚发现更新（未下载）时该提示只在版本检查行内显示一次，下方仅保留右对齐操作按钮（打开发行页 / 下载并安装 / 重启并更新）；`TestUpdateDownloadShowsProgressAndSignalsRefresh` 增加文本节点计数断言（下载/就绪阶段 0 次、刚发现更新时 1 次），并目检 `settings-update-downloading-light.png`。
 - 未验证：真实 Windows 窗口下滚动与下载回调观感（headless 验证）。
+
+### 浅色主题侧栏玻璃提亮
+
+- 现象：浅色主题下系统材质底层偏暗时，壳层玻璃（Light 0.36）透出较多暗色，侧栏/顶栏合成后显中灰（截图约 `#B7C1CE`）。
+- 改动：`shellChrome` 浅色玻璃基色向白混合 30% 并提高不透明度至 0.68（Dark 保持 0.22），工作区/设置/模态不变；以模拟材质底 `#A2ACBA` 合成验证侧栏由约 `#B4B8BC` 提亮到 `#D1D9E2`、工作区保持白色。
+- 回归：`TestArcThemesLayerGlassAndDistinctShells` 增加浅色壳层 alpha ≥150 断言（避免过透显灰）；同步更新 `AGENTS.md`、`docs/ARC-DESIGN-SYSTEM.md` 玻璃层级数值（壳层 Dark 0.22 / Light 0.68）。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .`、Windows amd64 交叉编译通过；临时 headless 合成预览目检浅色侧栏。
+- 未验证：真实 Windows 11 Acrylic 下的浅色侧栏观感（需真机）。
 
 ### 透明玻璃与主题色强度调校
 
