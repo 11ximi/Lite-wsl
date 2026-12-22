@@ -103,10 +103,10 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 	}
 	leftBg, rightBg := d.WellBg, d.WorkspaceBg
 	if isModal {
-		leftBg = tintedSurface(d, d.Shell, 0.35, 0.45)
+		leftBg = tintedSurface(d, d.Shell, 0.22, 0.30)
 		rightBg = s.Transparent
 	} else if c.Vibrancy().Peek() && !d.Opaque {
-		leftBg = tintedSurface(d, d.WellBg, 0.42, 0.52)
+		leftBg = tintedSurface(d, d.WellBg, 0.30, 0.38)
 		rightBg = s.Transparent
 	}
 	query := pageSignal(a, &a.SettingsQuery)

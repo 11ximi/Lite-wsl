@@ -129,8 +129,8 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		if pane.R == d.WorkspaceBg.R && pane.G == d.WorkspaceBg.G && pane.B == d.WorkspaceBg.B {
 			t.Fatalf("%s 主区域缺少强调色玻璃色相: pane=%+v base=%+v accent=%+v", name, pane, d.WorkspaceBg, d.Accent)
 		}
-		// 单层工作区只需不是完全透明穿底；叠层场景（设置页/模态）才需要更高不透明度。
-		if float32(pane.A)/255 < 0.65 {
+		// 单层工作区只需不是完全透明穿底（与壳层合成后约 0.67/0.83）；叠层场景（设置页/模态）才需要更高不透明度。
+		if float32(pane.A)/255 < 0.55 {
 			t.Fatalf("%s 主工作区接近完全透明穿底: pane=%+v", name, pane)
 		}
 		sg := settingsGlassBg(d)
