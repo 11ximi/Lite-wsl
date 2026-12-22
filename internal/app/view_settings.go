@@ -206,44 +206,58 @@ func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth 
 			})
 		})
 	}
-	if showGeneral && a.settingsMatchesQuery(a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.notifications"), a.t("settings.poll"), "tray", "poll", "notification", "通知") {
-		matched++
+	behaviorMatch := showGeneral && a.settingsMatchesQuery(a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.notifications"), a.t("settings.poll"), "tray", "poll", "notification", "通知")
+	wslUpdateMatch := showGeneral && a.settingsMatchesQuery(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新")
+	if behaviorMatch || wslUpdateMatch {
+		if behaviorMatch {
+			matched++
+		}
+		if wslUpdateMatch {
+			matched++
+		}
+		// 升级 WSL 归入同一个运行偏好卡片，避免在两组之间出现无标题的孤立行。
+		groupLabel := a.t("settings.behavior")
+		if !behaviorMatch {
+			groupLabel = a.t("wslUpdate.title")
+		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			settingGroupLabel(a.t("settings.behavior"))
+			settingGroupLabel(groupLabel)
 			settingGroup().Children(func() {
-				settingRow(a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
-					ternSwitch("close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
-				})
-				insetSeparator()
-				settingRow(a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
-					ternSwitch("notifications", a.t("settings.notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
-				})
-				insetSeparator()
-				settingRow(a.t("settings.poll"), a.t("settings.pollHint"), func() {
-					settingsInput(a, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
-					ui.Text(a.t("settings.secondsUnit")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-				})
-			})
-		})
-	}
-	if showGeneral && a.settingsMatchesQuery(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新") {
-		matched++
-		settingGroup().Children(func() {
-			settingRow(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
-				running := false
-				if a.Tasks != nil {
-					for _, task := range a.Tasks.Snapshot() {
-						if task.Kind == "wsl-update" && (task.State == "pending" || task.State == "running") {
-							running = true
+				if behaviorMatch {
+					settingRow(a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
+						ternSwitch("close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
+					})
+					insetSeparator()
+					settingRow(a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
+						ternSwitch("notifications", a.t("settings.notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
+					})
+					insetSeparator()
+					settingRow(a.t("settings.poll"), a.t("settings.pollHint"), func() {
+						settingsInput(a, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
+						ui.Text(a.t("settings.secondsUnit")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+					})
+				}
+				if behaviorMatch && wslUpdateMatch {
+					insetSeparator()
+				}
+				if wslUpdateMatch {
+					settingRow(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
+						running := false
+						if a.Tasks != nil {
+							for _, task := range a.Tasks.Snapshot() {
+								if task.Kind == "wsl-update" && (task.State == "pending" || task.State == "running") {
+									running = true
+								}
+							}
 						}
-					}
+						if running {
+							ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+							ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+							return
+						}
+						actionButton(a.t("wslUpdate.action"), "download", secondary).Key("wsl-update-action").OnClick(func() { a.UpdateWSL(); a.invalidate() })
+					})
 				}
-				if running {
-					ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
-					ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-					return
-				}
-				actionButton(a.t("wslUpdate.action"), "download", secondary).Key("wsl-update-action").OnClick(func() { a.UpdateWSL(); a.invalidate() })
 			})
 		})
 	}
@@ -286,6 +300,17 @@ func settingsInput(a *App, key, label string, value *string, width float32) {
 func (a *App) viewUpdates() {
 	d := design()
 	current, arch, automatic, autoInstall := a.Updates.Interfaces()
+	progress, stage := a.updateProgressSignal(), a.updateStageSignal()
+	// 外部直接写入 UpdateInfo（检查结果、测试夹具）时，在 Watch 的 apply 里把进度与阶段同步到
+	// 绑定信号（绑定构建期只读）；下载回调只更新信号，不重建整页。
+	ui.Watch(func() uint64 { return a.revisionSignal().Get() }, func(uint64, uint64) {
+		if r := updateProgressRatio(a.Update.Downloaded, a.Update.Total); progress.Peek() != r {
+			progress.Set(r)
+		}
+		if stage.Peek() != a.Update.Stage {
+			stage.Set(a.Update.Stage)
+		}
+	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		settingGroupLabel(a.t("update.title"))
 		settingGroup().Children(func() {
@@ -338,14 +363,71 @@ func (a *App) viewUpdates() {
 						actionButton(a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
 					}
 				})
-				if a.Update.Kind == "downloading" || a.Update.Kind == "waiting" || a.Update.Kind == "installing" {
-					ui.Text(a.Update.Stage).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.Padding(0, 14))
-				}
+				a.viewUpdateStatus(d, progress, stage)
 			}
 			if a.Update.Error != "" {
 				ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
 			}
 		})
+	})
+}
+
+// viewUpdateStatus 用统一的进度/状态卡呈现下载、等待、已就绪与安装阶段：
+// 下载阶段显示实时进度条与百分比（总长度未知时 ProgressBar 显示不确定动画），
+// 其余阶段显示对应图标与说明文字。
+func (a *App) viewUpdateStatus(d designTokens, progress *ui.Signal[float32], stage *ui.Signal[string]) {
+	kind := a.Update.Kind
+	if kind == "" {
+		return
+	}
+	stageText := a.Update.Stage
+	if kind == "downloading" {
+		if stageText == "" {
+			stageText = a.t("update.downloading")
+		}
+		ui.Column().Key("update-status").Style(s.Width(s.Fill), s.Padding(4, 14, 12, 14), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+				ui.Text(func() string {
+					if v := stage.Get(); v != "" {
+						return v
+					}
+					return stageText
+				}).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+				ui.Text(func() string {
+					p := progress.Get()
+					if p < 0 {
+						return ""
+					}
+					return fmt.Sprintf("%d%%", int(p*100+0.5))
+				}).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.NoShrink(true))
+			})
+			ui.ProgressBar(func() float64 { return float64(progress.Get()) }).Key("update-download-progress").
+				Label(a.t("update.progressLabel")).
+				Style(s.Width(s.Fill), s.Height(6), s.Background(d.Line2), s.TextColor(d.Accent))
+		})
+		return
+	}
+	icon, color := "load", d.Accent
+	switch kind {
+	case "waiting":
+		icon, color = "load", d.Warning
+		if stageText == "" {
+			stageText = a.t("update.waiting")
+		}
+	case "ready":
+		icon, color = "check", d.Success
+		if stageText == "" {
+			stageText = a.t("update.ready")
+		}
+	case "installing":
+		if stageText == "" {
+			stageText = a.t("update.installing")
+		}
+	}
+	ui.Row().Key("update-status").Style(s.Width(s.Fill), s.Padding(6, 14, 12, 14), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
+		ui.Text(stageText).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.LineHeight(1.35))
 	})
 }
 

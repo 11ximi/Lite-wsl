@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.2 设置页布局与更新下载进度
+
+- 改动：升级 WSL 并入运行偏好卡片；开关使用无可见标签的轨道并通过 `Label` 保留无障碍名；设置描述文案收敛为一句话；更新下载阶段新增状态卡与 `ui.ProgressBar`，进度/阶段由 `updateProgress`/`updateStage` 信号驱动，下载回调不再重建整页。
+- 回归：`TestSettingsSwitchesAlignRightWithoutDuplicateLabels`（开关宽度 ≤44、开关与按钮右缘对齐、升级 WSL 位于运行偏好与软件更新之间）与 `TestUpdateDownloadShowsProgressAndSignalsRefresh`（25% 初始、信号更新到 50% 不重建整页、未知总长度隐藏百分比但保留不确定进度条、就绪阶段显示说明与重启按钮且无进度条）通过。
+- 执行：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 通过；`go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` 通过；Windows amd64 交叉编译（`CGO_ENABLED=0 -tags mygo_nowebview -ldflags '-H=windowsgui'`）通过；`LITE_WSL_PREVIEW_DIR=$PWD/dist/previews go test ./internal/app -run TestUpdateAndBackupPreviews -count=1` 导出 `settings-general-{light,dark}` 与 `settings-update-downloading-{light,dark}` 并目检。
+- 未验证：真实 Windows 安装升级与重启交接、真实 GitHub 在线更新与真实下载回调进度表现；签名发布包由 GitHub Actions Release workflow 生成。
+
 ### v0.4.1 保留式视图刷新与选中态修复
 
 - 修复并补回归：侧栏选中胶囊（关闭 `ui.List` 内建选中底色 + `ListRow.Selected()` 绑定）、侧栏行工具提示位置、壳层 `Text2`/`Text3` 对比度（`TestClassicThemeContrast` 增加壳层断言）、侧栏行状态/默认标记刷新（`TestDirectoryRowStateAndDefaultRefresh`）、详情工作区全局配置保存条与模板预览（`TestDetailGlobalConfigStickyBarAndTemplateRefresh`）、`.wslconfig` 直接编辑器输入刷新（`TestWSLConfigEditorRefreshesOnTyping`）、动作编辑校验提示（`TestActionEditorShowsValidationError`）、确认框替换跟随（`TestConfirmReplacedWhileOpenRefreshesDialog`）。每项均在旧实现上确认失败后修复通过。

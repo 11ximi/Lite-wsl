@@ -53,11 +53,13 @@ type UpdateBridge interface {
 type App struct {
 	// revision is bumped by invalidate; UI sections bind to it so external
 	// state changes refresh without rebuilding the entire window.
-	revision      *ui.Signal[uint64]
-	ResourceModal string
-	Updates       UpdateBridge
-	Update        UpdateInfo
-	ConfAdvanced  bool
+	revision       *ui.Signal[uint64]
+	updateProgress *ui.Signal[float32]
+	updateStage    *ui.Signal[string]
+	ResourceModal  string
+	Updates        UpdateBridge
+	Update         UpdateInfo
+	ConfAdvanced   bool
 
 	Context context.Context
 
