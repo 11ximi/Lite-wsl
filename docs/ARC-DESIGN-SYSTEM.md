@@ -15,7 +15,7 @@ Lite WSL 的界面采用 **Arc / Zen 浏览器风格** 的原生桌面设计语�
 | `Surface` / `Panel` | 内容卡片内部容器 | 仪表条、设置分组卡片、表单面板 |
 | `SidebarActive` | 侧边栏选中态 | 深色为柔和亮阶胶囊；浅色为纯白卡片并附轻阴影 |
 | `CardBorder` / `Line1–Line4` | 1 DIP 发丝线 | 在 1× / 1.25× / 1.5× / 2× 分数缩放下保持可见（由 `TestHairlinesSurviveFractionalScaling` 守护） |
-| `Text` / `Text2` / `Text3` / `Text4` | 4 级文本层级 | 主文字 ≥ 7:1（内置主题），次文字与语义文字 ≥ 4.5:1（由 `TestClassicThemeContrast` 守护） |
+| `Text` / `Text2` / `Text3` / `Text4` | 4 级文本层级 | 主文字 ≥ 7:1（内置主题），次文字与语义文字 ≥ 4.5:1；`Text2` / `Text3` 在顶栏、侧栏、页脚所在的强调色壳层（`sidebarSurface`，Opaque 主题为 `Shell`）上同样 ≥ 4.5:1（由 `TestClassicThemeContrast` 守护） |
 | `Accent` / `AccentFill` / `AccentSoft` | 强调色 | 仅用于主按钮、开启态开关、焦点环、当前激活图标与状态圆点；`OnAccent` 自动按对比度取白/黑 |
 | `Success` / `Warning` / `Danger` | 语义状态色 | 运行态、过渡/未保存提示、危险操作与错误横幅；均配文字或图标，不只依赖颜色 |
 

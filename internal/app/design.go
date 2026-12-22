@@ -228,9 +228,18 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	if contrast(text, surface) < contrast(text, bg) {
 		bg = surface
 	}
+	// 侧栏、顶栏与页脚直接画在强调色壳层（sidebarSurface / Opaque 主题的 Shell）上，
+	// 次文字需在壳层底色上同样达到 4.5:1，而不只是页面与卡片底色。
+	shellBase := shellBaseFor(sidebar, accent, dark, t.Opaque)
 	muted := ensureContrast(s.Hex(t.Muted), bg, dark)
 	text2 := mix(text, muted, 0.55)
+	if contrast(text2, shellBase) < 4.5 {
+		text2 = ensureContrast(text2, shellBase, dark)
+	}
 	text3 := muted
+	if contrast(text3, shellBase) < 4.5 {
+		text3 = ensureContrast(text3, shellBase, dark)
+	}
 	text4 := mix(muted, page, 0.35)
 	success := ensureContrast(s.Hex(t.Success), bg, dark)
 	warning := ensureContrast(s.Hex(t.Warning), bg, dark)
@@ -431,14 +440,28 @@ func pagePadFor(width float32) float32 {
 	return pagePadding
 }
 
-// sidebarSurface 返回侧栏的强调色基底：在主题壳层色上混合强调色，
-// 让左侧导航与中性工作区形成明确的色相差；深浅主题使用不同混合强度保证可读性。
-func sidebarSurface(d designTokens) s.Color {
+// sidebarBase 在主题壳层色上混合强调色，让左侧导航与中性工作区形成明确的色相差；
+// 深浅主题使用不同混合强度保证可读性。
+func sidebarBase(shell, accent s.Color, dark bool) s.Color {
 	amount := float32(0.24)
-	if !d.Dark {
+	if !dark {
 		amount = 0.14
 	}
-	return mix(d.Shell, d.Accent, amount)
+	return mix(shell, accent, amount)
+}
+
+// shellBaseFor 返回无材质时壳层文字的底色：Opaque 主题实际画在 Shell 上，
+// 其余主题画在强调色混合壳层上（与 shellChrome 的不透明分支一致）。
+func shellBaseFor(shell, accent s.Color, dark, opaque bool) s.Color {
+	if opaque {
+		return shell
+	}
+	return sidebarBase(shell, accent, dark)
+}
+
+// sidebarSurface 返回侧栏的强调色基底：与 tokensFor 计算壳层文字对比度时使用同一公式。
+func sidebarSurface(d designTokens) s.Color {
+	return sidebarBase(d.Shell, d.Accent, d.Dark)
 }
 
 // shellChrome 返回外层壳层底色：系统材质可用时用强调色半透明壳层透出材质，

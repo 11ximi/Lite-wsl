@@ -17,6 +17,10 @@ type directoryRow struct {
 	count      int
 	folded     *bool
 	foldedNow  bool
+	// state 与 isDefault 进入行数据：List 对相同 key 且相等的行会保留旧元素，
+	// 状态点/文字色/工具提示/星标靠它们变化触发重建，避免显示构建时的旧状态。
+	state     wsl.State
+	isDefault bool
 }
 
 func (a *App) syncDistroSelection() {
@@ -73,7 +77,8 @@ func (a *App) directoryRows() []directoryRow {
 			continue
 		}
 		for _, idx := range indices {
-			rows = append(rows, directoryRow{key: identity(a.Distros[idx]), label: a.Distros[idx].Name, index: idx})
+			x := a.Distros[idx]
+			rows = append(rows, directoryRow{key: identity(x), label: x.Name, index: idx, state: x.State, isDefault: x.Default})
 		}
 	}
 	return rows
@@ -114,11 +119,17 @@ func (a *App) workspaceBodyKey(x wsl.Distro) string {
 		lastAt = hist.Last.At
 		histLen = [3]int{len(hist.CPU), len(hist.Mem), len(hist.Net)}
 	}
-	return fmt.Sprintf("%d|%d|%v|%v|%v|%s|%s|%s|%s|%s|%s|%v|%v|%+v|%+v|%s|%v|%d|%d|%v|%d|%d|%d|%d",
+	previewID := ""
+	if p := a.activeTemplatePreview(); p != nil {
+		previewID = p.TemplateID
+	}
+	return fmt.Sprintf("%d|%d|%v|%v|%v|%s|%s|%s|%s|%s|%s|%v|%v|%+v|%+v|%s|%v|%d|%d|%v|%d|%d|%d|%d|%s|%s|%v|%s",
 		a.DetailTab, a.ConfigSubTab, a.ConfLoaded, a.ConfBusy, a.ConfAdvanced,
 		a.ConfIdentity, a.ConfErr, a.ConfMsg, a.ListErr, a.Toast, a.resourceNotice(),
 		a.DetailBusy, a.DetailErr, a.DetailInfo, a.DetailCaps, cur.State,
-		hasRaw, raw.SampledAt, lastAt, len(raw.Processes), histLen[0], histLen[1], histLen[2], len(raw.Memory))
+		hasRaw, raw.SampledAt, lastAt, len(raw.Processes), histLen[0], histLen[1], histLen[2], len(raw.Memory),
+		// 详情工作区的全局 .wslconfig 表单与模板预览同在此 body 内，错误/提示/脏状态/预览变化需重建。
+		a.WSLConfigErr, a.WSLConfigMsg, a.wslConfigDirty(), previewID)
 }
 
 func (a *App) scrollDirectoryToSelected() {
@@ -266,47 +277,51 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				})
 				return
 			}
-			x := a.Distros[entry.index]
-			selectedRow := a.Page == "distros" && x.Name == a.Selected
 			// 发行版列表项不画左侧树形竖线，直接以状态点、名称、默认星标与选中胶囊表达层级。
+			// 选中态读取行绑定（row.Selected）而不是构建期快照：行按 key 保留，
+			// 否则切换选中后旧行会残留 SidebarActive 胶囊，与新选中行叠成双选中；
+			// 状态、默认标记从 entry 读取，配合 directoryRows 的字段变化触发重建。
 			ui.Row().Style(s.Width(s.Fill), s.Height(navItemHeight), s.Padding(0, 0, 0, 10), s.Align(s.Center)).Children(func() {
-				btn := ui.ButtonBase().Label(x.Name).Tooltip(x.Name+" · "+a.stateLabel(string(x.State))).
+				btn := ui.ButtonBase().Label(entry.label).Tooltip(entry.label+" · "+a.stateLabel(string(entry.state))).
+					TooltipPlacement(ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 6}).
 					Style(s.Grow(1), s.MinWidth(0), s.Height(navItemHeight-2), s.Padding(0, 9), s.Gap(7), s.Radius(controlRadius)).
-					AccessSelected(selectedRow)
-				bg, fg := s.Transparent, d.Text2
-				if x.State != wsl.Running {
-					fg = d.Text3
-				}
-				attrs := []s.Attr{s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text))}
-				if selectedRow {
-					attrs = []s.Attr{s.Background(d.SidebarActive), s.TextColor(d.Text)}
-					if !d.Dark {
-						attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
+					AccessSelected(row.Selected)
+				btn.Style(s.Dynamic(func() s.Attr {
+					if row.Selected() {
+						if !d.Dark {
+							return s.Of(s.Background(d.SidebarActive), s.TextColor(d.Text), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
+						}
+						return s.Of(s.Background(d.SidebarActive), s.TextColor(d.Text))
 					}
-				}
-				btn.Style(attrs...)
+					fg := d.Text2
+					if entry.state != wsl.Running {
+						fg = d.Text3
+					}
+					return s.Of(s.Background(s.Transparent), s.TextColor(fg))
+				}), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text)))
 				btn.Children(func() {
-					if x.State == wsl.Running {
+					if entry.state == wsl.Running {
 						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Success), s.NoShrink(true))
-					} else if x.State == wsl.Transition {
+					} else if entry.state == wsl.Transition {
 						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning), s.NoShrink(true))
 					} else {
 						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.BorderWidth(1.2), s.BorderColor(d.Text4), s.NoShrink(true))
 					}
-					weight := s.Weight(400)
-					if selectedRow {
-						weight = 600
-					}
-					ui.Text(x.Name).Style(s.FontSize(bodySize), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.FontWeight(weight))
-					if x.Default {
+					ui.Text(entry.label).Style(s.FontSize(bodySize), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Dynamic(func() s.Attr {
+						if row.Selected() {
+							return s.Of(s.FontWeight(600))
+						}
+						return s.Of(s.FontWeight(400))
+					}))
+					if entry.isDefault {
 						ui.Icon(icons["star"]).Style(s.FontSize(iconXs), s.TextColor(d.Accent), s.NoShrink(true)).Tooltip(a.t("distro.default"))
 					}
 				}).OnClick(func() {
-					if selected.Peek() != identity(x) {
-						selected.Set(identity(x))
+					if selected.Peek() != entry.key {
+						selected.Set(entry.key)
 					} else {
-						if a.Selected != x.Name {
-							a.Select(x.Name)
+						if a.Selected != entry.label {
+							a.Select(entry.label)
 						}
 						a.Page = "distros"
 						a.DetailOpen = narrow
@@ -317,7 +332,10 @@ func (a *App) viewDistroDirectory(narrow bool) {
 			})
 		}).RowLabel(func(entry directoryRow) string { return entry.label }).
 			Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(0, 8), s.Gap(0)).
-			Label(a.t("nav.distros")).RowStyle(s.Background(s.Transparent)).Select(selected)
+			Label(a.t("nav.distros")).RowStyle(s.Background(s.Transparent)).Select(selected).
+			// 关闭 List 内建的 Accent/灰色选中底色，选中外观统一由行内按钮的 SidebarActive 胶囊表达，
+			// 避免内建底色被按钮裁切后在行边缘露出蓝色残块。
+			SelectionColor(s.Transparent)
 		list.Key("directory-list")
 		a.DistroList = list
 		listKeysEnabled := func() bool {
@@ -469,11 +487,13 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 									}
 									return s.TextColor(d.Text3)
 								}))
-								weight := s.Weight(500)
-								if a.DetailTab == idx {
-									weight = 600
-								}
-								ui.Text(it.label).Style(s.SingleLine(true), s.FontWeight(weight))
+								ui.Text(it.label).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+									rev.Get()
+									if a.DetailTab == idx {
+										return s.Of(s.FontWeight(600))
+									}
+									return s.Of(s.FontWeight(500))
+								}))
 							}).OnClick(func() {
 								a.DetailTab = idx
 								if idx == 1 && a.ConfigSubTab == 1 {
@@ -518,7 +538,11 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 			})
 		})
 		ui.Show(func() bool { rev.Get(); return a.DetailTab == 1 && a.ConfigSubTab == 0 }, func() {
-			a.viewWSLConfigStickyBar(d.WellBg)
+			// Show 仅在条件翻转时重建内容，底条里的未保存/错误状态需自行跟随 revision。
+			ui.Dynamic(func() {
+				rev.Get()
+				a.viewWSLConfigStickyBar(d.WellBg)
+			})
 		}, nil)
 		ui.Show(func() bool { rev.Get(); return a.DetailTab == 1 && a.ConfigSubTab == 1 }, func() {
 			ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(10, 20), s.Justify(s.End), s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {

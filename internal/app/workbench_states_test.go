@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/tasks"
+	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
 )
 
@@ -158,5 +161,77 @@ func TestWorkbenchUnknownStateIsNotStopped(t *testing.T) {
 		if row.key == "group-stopped" && row.count != 1 {
 			t.Fatalf("非停止状态不应计入已停止: %d", row.count)
 		}
+	}
+}
+
+// TestDirectorySelectionCapsuleFollowsChosenRow 守护侧栏选中胶囊：行按 key 保留，
+// 选中态若取自构建期快照就会让旧行残留 SidebarActive 背景（双选中）或与 List
+// 内建 Accent 底色叠出蓝色残块；切换后只允许当前选中行带胶囊底色。
+func TestDirectorySelectionCapsuleFollowsChosenRow(t *testing.T) {
+	for _, themeID := range []string{"dark", "light"} {
+		t.Run(themeID, func(t *testing.T) {
+			fb := &fakeBackend{distros: []wsl.Distro{
+				{Name: "archlinux", State: wsl.Running, Version: 2, Default: true},
+				{Name: "Ubuntu", State: wsl.Running, Version: 2},
+				{Name: "Debian", State: wsl.Stopped, Version: 2},
+			}}
+			a, _ := newTestApp(t, fb)
+			a.SetThemeID(themeID)
+			dark := theme.IsDark(themeID, false)
+			tok := tokensFor(theme.Resolve(themeID, false), dark)
+			tt := ui.NewTesterWith(a.View, 1000, 640, ui.TesterOptions{Dark: dark})
+			tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+			rowBG := func(name string) style.Color {
+				node, ok := tt.AccessNamed(name)
+				if !ok {
+					t.Fatalf("缺少发行版行: %s", name)
+				}
+				return pixel(t, tt, int(node.Bounds.X+node.Bounds.W/2), int(node.Bounds.Y+3))
+			}
+			check := func(selected, other string) {
+				t.Helper()
+				tt.Frame()
+				if got := rowBG(selected); got != tok.SidebarActive {
+					t.Fatalf("选中行 %s 背景应为 SidebarActive %+v，实际 %+v", selected, tok.SidebarActive, got)
+				}
+				if got := rowBG(other); got == tok.SidebarActive {
+					t.Fatalf("未选中行 %s 残留选中胶囊背景 %+v", other, got)
+				}
+			}
+			a.Select("Ubuntu")
+			a.invalidate()
+			check("Ubuntu", "archlinux")
+			a.Select("archlinux")
+			a.invalidate()
+			check("archlinux", "Ubuntu")
+		})
+	}
+}
+
+// TestDirectoryTooltipOpensBesideRow 守护侧栏发行版行的工具提示位置：
+// 默认上方居中会盖住分组标题，因此固定显示在行右侧并垂直居中。
+func TestDirectoryTooltipOpensBesideRow(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{
+		{Name: "archlinux", State: wsl.Running, Version: 2, Default: true},
+		{Name: "Ubuntu", State: wsl.Running, Version: 2},
+	}}
+	a, _ := newTestApp(t, fb)
+	a.SetThemeID("dark")
+	tt := ui.NewTesterWith(a.View, 1000, 640, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	if err := tt.Hover("archlinux"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	row, ok := tt.AccessNamed("archlinux")
+	if !ok {
+		t.Fatal("缺少发行版行")
+	}
+	tip, ok := tt.AccessNamed("archlinux · 运行中")
+	if !ok {
+		t.Fatal("悬停后未出现工具提示")
+	}
+	if tip.Bounds.X < row.Bounds.X+row.Bounds.W {
+		t.Fatalf("工具提示仍覆盖侧栏列表: row=%+v tip=%+v", row.Bounds, tip.Bounds)
 	}
 }

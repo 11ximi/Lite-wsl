@@ -150,7 +150,11 @@ func (a *App) viewActionEditor() {
 				ui.Checkbox(stoppedSig, a.t("actions.requiresStopped")).OnChange(func() { a.ActionDraft.RequiresStopped = stoppedSig.Get() })
 				sudoSig := pageSignal(a, &a.ActionDraft.RequiresSudo)
 				ui.Checkbox(sudoSig, a.t("actions.requiresSudo")).OnChange(func() { a.ActionDraft.RequiresSudo = sudoSig.Get() })
-				notice(a.ActionErr, true)
+				// 对话框内容只在打开时挂载，保存失败的校验提示需绑定 revision 才会出现。
+				ui.Dynamic(func() {
+					_ = a.revisionSignal().Get()
+					notice(a.ActionErr, true)
+				})
 			})
 		})
 		separator()

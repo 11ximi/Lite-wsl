@@ -14,6 +14,7 @@ import (
 func (a *App) viewWSLConfigEditor() {
 	beginPageSignals(a)
 	open := pageChoiceSignal(a, &a.WSLConfigEditorOpen)
+	rev := a.revisionSignal()
 	ui.DialogBase(open, func(backdrop, p ui.Element) {
 		d := design()
 		c := ui.Current()
@@ -33,9 +34,10 @@ func (a *App) viewWSLConfigEditor() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Text(a.t("wslconf.editorTitle")).Style(s.FontSize(sectionSize), s.FontWeight(600), s.SingleLine(true))
-						if a.wslConfigDirty() {
+						// 编辑区输入不会重建对话框，未保存标记需绑定 revision。
+						ui.Show(func() bool { rev.Get(); return a.wslConfigDirty() }, func() {
 							badge(a.t("wslconf.unsaved"), d.Warning, d.WarningSoft)
-						}
+						}, nil)
 					})
 					ui.Text(a.WSLConfigPath).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true)).Tooltip(a.WSLConfigPath)
 				})
@@ -70,6 +72,8 @@ func (a *App) viewWSLConfigEditor() {
 						a.WSLConfigErr = ""
 						a.clearWSLConfigDrafts()
 					}
+					// 输入只更新文本信号；递增 revision 让错误提示、统计、未保存标记与保存按钮可用性一起刷新。
+					a.invalidate()
 				})
 				ui.Dynamic(func() { _ = a.revisionSignal().Get(); notice(a.WSLConfigErr, true); notice(a.WSLConfigMsg, false) })
 			})
@@ -81,11 +85,14 @@ func (a *App) viewWSLConfigEditor() {
 					byteCount := len(text)
 					ui.Textf(a.t("wslconf.stats"), lines, byteCount).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(d.Text3), s.Grow(1), s.SingleLine(true))
 				})
-				if strings.TrimSpace(a.WSLConfigText) != "" {
+				ui.Show(func() bool { rev.Get(); return strings.TrimSpace(a.WSLConfigText) != "" }, func() {
 					actionButton(a.t("wslconf.clear"), "trash", ghost).Key("wslconfig-clear").OnClick(func() { a.RequestClearWSLConfig(); a.invalidate() })
-				}
+				}, nil)
 				actionButton(a.t("settings.loadWsl"), "refresh", secondary).Key("wslconfig-editor-reload").OnClick(func() { a.RequestReloadWSLConfig(); a.invalidate() })
-				actionButton(a.t("settings.saveWsl"), "check", primary).Key("wslconfig-editor-save").Disabled(a.WSLConfig == nil || a.WSLConfigErr != "").OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
+				actionButton(a.t("settings.saveWsl"), "check", primary).Key("wslconfig-editor-save").Disabled(func() bool {
+					rev.Get()
+					return a.WSLConfig == nil || a.WSLConfigErr != ""
+				}).OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
 			})
 		})
 	})

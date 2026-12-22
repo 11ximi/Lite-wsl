@@ -117,6 +117,9 @@ func TestClassicThemeContrast(t *testing.T) {
 			"muted/surface": {d.Muted, d.Surface}, "success/page": {d.Success, d.Canvas},
 			"warning/page": {d.Warning, d.Canvas}, "danger/page": {d.Danger, d.Canvas},
 			"text/surface": {d.Text, d.Surface},
+			// 侧栏、顶栏与页脚文字画在强调色壳层上，同样需满足 4.5:1。
+			"text3/sidebar": {d.Text3, shellBaseFor(d.Shell, d.Accent, d.Dark, d.Opaque)},
+			"text2/sidebar": {d.Text2, shellBaseFor(d.Shell, d.Accent, d.Dark, d.Opaque)},
 		} {
 			if r := contrast(pair[0], pair[1]); r < 4.5 {
 				t.Fatalf("%s %s 对比度 %.2f < 4.5", th.ID, name, r)
