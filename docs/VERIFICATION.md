@@ -18,6 +18,13 @@
 - 去重：下载/等待/就绪阶段不再在下方重复「发现新版本 x」行；刚发现更新（未下载）时该提示只在版本检查行内显示一次，下方仅保留右对齐操作按钮（打开发行页 / 下载并安装 / 重启并更新）；`TestUpdateDownloadShowsProgressAndSignalsRefresh` 增加文本节点计数断言（下载/就绪阶段 0 次、刚发现更新时 1 次），并目检 `settings-update-downloading-light.png`。
 - 未验证：真实 Windows 窗口下滚动与下载回调观感（headless 验证）。
 
+### .wslconfig 结构化表单开关与设置页一致
+
+- 改动：`internal/app/config_fields.go` 的 `configGlobalBool` 与 `configBool` 从 `ui.Switch(sig, label)` 改为 `ui.Switch(sig, "").Label(label)`，不再渲染与行标题重复的可见文字，轨道统一贴右对齐（与设置页 `ternSwitch` 一致）；`label` 仍作为无障碍名称保留。
+- 回归：新增 `TestWSLConfigSwitchesMatchSettingsStyle`（1220×1800 让整页结构化表单进入布局）：断言配置表单所有开关宽度 ≤44（仅轨道）、右缘一致且与「网络模式」下拉右缘对齐；临时 headless 渲染目检网络/系统与虚拟化各组开关与下拉对齐。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .`、Windows amd64 交叉编译通过。
+- 未验证：真实 Windows 窗口下的配置表单渲染（headless 已验证）。
+
 ### 浅色主题侧栏玻璃提亮
 
 - 现象：浅色主题下系统材质底层偏暗时，壳层玻璃（Light 0.36）透出较多暗色，侧栏/顶栏合成后显中灰（截图约 `#B7C1CE`）。

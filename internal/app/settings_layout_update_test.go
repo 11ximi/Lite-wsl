@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/config"
 	"lite-wsl/internal/wsl"
 )
 
@@ -149,5 +150,58 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("update.download")); !ok {
 		t.Fatal("发现新版本后缺少下载并安装按钮")
+	}
+}
+
+// TestWSLConfigSwitchesMatchSettingsStyle 守护 .wslconfig 结构化表单的开关样式：
+// 与设置页一致，开关不渲染重复可见标签，只显示轨道并统一贴右对齐。
+func TestWSLConfigSwitchesMatchSettingsStyle(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running, Version: 2, Default: true}}}
+	a, _ := newTestApp(t, fb)
+	doc, err := config.Parse([]byte("[wsl2]\nnetworkingMode = mirrored\nlocalhostForwarding = true\ndnsTunneling = true\nfirewall = true\nautoProxy = true\n[experimental]\nautoMemoryReclaim = gradual\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.WSLConfig = doc
+	a.WSLConfigText = string(doc.Bytes())
+	a.WSLConfigOriginal = a.WSLConfigText
+	a.Page = "settings"
+	a.SettingsTab = 1
+	// 足够高的窗口让整页结构化表单都进入布局（未滚动区域不产生真实 bounds）。
+	tt := ui.NewTesterWith(a.View, 1220, 1800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.Frame()
+	var rights []float32
+	count := 0
+	for _, node := range tt.AccessAll() {
+		if node.Role != ui.RoleSwitch || node.Name == "" || node.Bounds.W <= 0 {
+			continue
+		}
+		count++
+		if node.Bounds.W > 44 {
+			t.Fatalf("配置表单开关仍带可见标签文字: %s %+v", node.Name, node.Bounds)
+		}
+		rights = append(rights, node.Bounds.X+node.Bounds.W)
+	}
+	if count < 4 {
+		t.Fatalf("配置表单开关数量异常: %d", count)
+	}
+	for i := 1; i < len(rights); i++ {
+		if d := rights[i] - rights[0]; d < -1 || d > 1 {
+			t.Fatalf("配置表单开关未右对齐: %v", rights)
+		}
+	}
+	// 网络模式下拉应与开关贴同一右缘。
+	found := false
+	for _, node := range tt.AccessAll() {
+		if node.Name == a.t("conf.network") && node.Bounds.W > 60 && node.Role != ui.RoleText {
+			found = true
+			if d := node.Bounds.X + node.Bounds.W - rights[0]; d < -1 || d > 1 {
+				t.Fatalf("网络模式下拉与开关未对齐: combo=%+v switches=%v", node.Bounds, rights)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("未找到网络模式下拉控件")
 	}
 }
