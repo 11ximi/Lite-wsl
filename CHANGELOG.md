@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.6
+
+- 主题精简：项目定位为 WSL 管理器而非终端软件，移除 6 套经典主题与 10 套额外主题（含 Opaque Glass 两套），外观页只保留「外观模式（跟随系统 / 浅色 / 深色，即 Arc Light / Arc Dark）+ 强调色 + 界面字体」；旧设置里的第三方主题 ID 由 `theme.Normalize` 回退 Arc Dark，不让设置文件失效。
+- 清理主题相关代码与资源：删除 `themes_gen.go`、`docs/classic-themes.json`、`internal/theme/gen`、`extra.go`（强调色工具移入 `accent.go`）；移除 `Theme.Opaque/Border` 字段与 `design.go` / `view_root.go` / `view_settings.go` 中的 Opaque 分支；透明玻璃不透明度调校与强调色点缀保持不变。
+- 测试与文档同步：重写/更新主题、玻璃、自定义、预览、视觉与工作台测试及预览场景，移除 Opaque Glass 相关测试；更新 `AGENTS.md`、`README.md`、`docs/ARC-DESIGN-SYSTEM.md`、`docs/FEATURE-MATRIX.md`、`docs/VERIFICATION.md`。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、重点包 `-race`、`mygo vet`、Windows amd64 交叉编译与 gallery 导出，并目检外观页（只剩模式/强调色/字体）；未在真实 Windows 上验证旧设置升级与窗口渲染；详见 [v0.4.6 发行说明](docs/releases/v0.4.6.md)。
+
 ## v0.4.5
 
 - 更新状态内联到「版本检查」行：检查中（Spinner + 正在检查更新…）、已是最新（绿色勾 + 已是最新版本（当前版本）小字）、下载进度（阶段文字 + 百分比 + 进度条，总时长未知时不确定动画）以及等待/就绪/安装中状态都显示在版本检查行中部空位、与「检查更新」按钮同排，无需向下滚动；下方保留「发现新版本」操作行与错误 notice。
