@@ -359,7 +359,7 @@ func TestExtensionPreviews(t *testing.T) {
 		// Diagnostics page.
 		fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running, Default: true}, {Name: "Debian", State: wsl.Stopped}}}
 		a, _ := newTestApp(t, fb)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.Select("Ubuntu")
 		a.DetailInfo.WSLVersion = "WSL 版本: 2.3.24.0\n内核版本: 6.6.87.2\nWindows 版本: 10.0.26100"
 		a.WSLConfigPath = filepath.Join(t.TempDir(), ".wslconfig")
@@ -372,7 +372,7 @@ func TestExtensionPreviews(t *testing.T) {
 
 		// Template preview in WSL config settings.
 		a, _ = newTestApp(t, fb)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		cfg := filepath.Join(t.TempDir(), ".wslconfig")
 		if err := os.WriteFile(cfg, []byte("# personal settings\n[wsl2]\nmemory = 4GB\n"), 0600); err != nil {
 			t.Fatal(err)
@@ -387,7 +387,7 @@ func TestExtensionPreviews(t *testing.T) {
 		// Backup history with a manifest entry.
 		fb2 := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Stopped}}, exportFile: true}
 		a, _ = newTestApp(t, fb2)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		archive := filepath.Join(t.TempDir(), "ubuntu-backup.tar")
 		a.ExportPath = archive
 		a.Select("Ubuntu")

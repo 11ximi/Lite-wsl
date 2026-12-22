@@ -9,21 +9,12 @@ import (
 	"lite-wsl/internal/theme"
 )
 
-// themeOption 是设置页的一个主题条目：内置模式或经典主题。
+// themeOption 是设置页的一个主题条目：跟随系统、浅色或深色。
 type themeOption struct{ ID, Name string }
 
-// themeOptions 固定顺序：跟随系统、浅色、深色、6 套经典主题和额外主题。
+// themeOptions 固定顺序：跟随系统、浅色、深色（Arc 主题；配色通过强调色与字体定制）。
 func themeOptions() []themeOption {
-	opts := []themeOption{{"system", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}}
-	for _, id := range theme.Classic {
-		if t, ok := theme.Lookup(id); ok {
-			opts = append(opts, themeOption{ID: t.ID, Name: t.Name})
-		}
-	}
-	for _, t := range theme.Extra {
-		opts = append(opts, themeOption{ID: t.ID, Name: t.Name})
-	}
-	return opts
+	return []themeOption{{"system", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}}
 }
 
 func themeIndex(id string) int {
@@ -44,7 +35,7 @@ func (a *App) systemDark() bool {
 	return c.Theme().Dark
 }
 
-// currentTheme 解析当前主题；system 跟随系统，经典主题固定外观。
+// currentTheme 解析当前主题；system 跟随系统，light/dark 固定外观。
 func (a *App) currentTheme() theme.Theme {
 	t := theme.Resolve(a.Settings.Theme, a.systemDark())
 	if accent := theme.NormalizeAccent(a.Settings.AccentColor); accent != "" {

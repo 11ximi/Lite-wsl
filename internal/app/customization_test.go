@@ -12,7 +12,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/tasks"
-	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
 )
 
@@ -58,28 +57,6 @@ func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 	a.SetFontFamily("")
 	if a.Settings.AccentColor != "" || a.Settings.FontFamily != "" || a.currentUIFont() != uiFont {
 		t.Fatalf("reset failed: accent=%q font=%q", a.Settings.AccentColor, a.Settings.FontFamily)
-	}
-}
-
-func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
-	a := previewApp(t)
-	a.Settings.Theme = "opaque-glass"
-	a.ThemeIdx = themeIndex("opaque-glass")
-	var shell, pane, modal, side, settings s.Color
-	tt := ui.NewTesterWith(func() {
-		a.configureDesign()
-		d := design()
-		shell = shellChrome(d)
-		pane = workspacePaneBg(d)
-		modal = modalGlassBg(d)
-		side = modalSidebarBg(d)
-		settings = settingsGlassBg(d)
-	}, 100, 60, ui.TesterOptions{})
-	tt.SetVibrancy(true)
-	tt.Frame()
-	th, _ := theme.Lookup("opaque-glass")
-	if shell != s.Hex(th.Sidebar) || pane != s.Hex(th.Page) || settings.A != 255 || modal.A != 255 || side.A != 255 || shell.A != 255 {
-		t.Fatalf("opaque 特殊主题应保持完全不透明: shell=%+v pane=%+v settings=%+v modal=%+v side=%+v", shell, pane, settings, modal, side)
 	}
 }
 
@@ -162,12 +139,6 @@ func TestArcGlassRendersTransparentRootWithVibrancy(t *testing.T) {
 	if got := alphaAt(tt.Image(), 8, 500); got >= 255 {
 		t.Fatalf("有材质时根元素仍被不透明底色覆盖，壳层 alpha=%d", got)
 	}
-	// Opaque Glass 是特殊主题：即使系统材质可用也保持完全不透明。
-	a.SetThemeID("opaque-glass")
-	tt.Frame()
-	if got := alphaAt(tt.Image(), 8, 500); got != 255 {
-		t.Fatalf("Opaque Glass 特殊主题应保持不透明，alpha=%d", got)
-	}
 }
 
 func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
@@ -227,14 +198,14 @@ func TestSidebarStatusFooterStaysInLowerLeft(t *testing.T) {
 	}
 }
 
-func TestAppearanceUIHasExtraThemesAccentAndFont(t *testing.T) {
+func TestAppearanceUIHasAccentAndFont(t *testing.T) {
 	a := previewApp(t)
 	a.Page = "settings"
 	a.SettingsTab = 2
 	tt := ui.NewTester(a.View, 1400, 1200)
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	for _, want := range []string{"Opaque Glass", "Catppuccin Latte", "Everforest Dark", "强调色", "界面字体"} {
+	for _, want := range []string{"强调色", "界面字体"} {
 		if !tt.HasText(want) {
 			t.Fatalf("appearance UI missing %q", want)
 		}
@@ -293,23 +264,17 @@ func TestCustomizationPreviews(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		suffix := map[bool]string{false: "light", true: "dark"}[dark]
 		a := previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.SetAccentColor("#2DB7A3")
 		a.OpenSettings()
 		a.SettingsTab = 2
 		render("appearance-v03-"+suffix, a, 1220, 900, dark)
 
 		a = previewApp(t)
-		a.SetThemeID("opaque-glass")
+		a.SetThemeID("dark")
 		a.OpenSettings()
 		a.SettingsTab = 0
 		a.SettingsQuery = "升级"
 		render("wsl-update-v03-"+suffix, a, 1220, 800, true)
-
-		a = previewApp(t)
-		a.SetThemeID("opaque-glass")
-		a.Select("Ubuntu")
-		a.DetailOpen = true
-		render("opaque-glass-home-"+suffix, a, 1220, 800, true)
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/theme"
 )
 
 // 主题预览由真实 App.View 渲染，不使用截图或 HTML 伪造。
@@ -27,7 +26,7 @@ func TestExportThemePreviews(t *testing.T) {
 		a.DetailOpen = true
 		return a
 	}
-	for _, id := range theme.Classic {
+	for _, id := range []string{"dark", "light"} {
 		for _, size := range [][2]int{{1200, 840}} {
 			t.Run(id, func(t *testing.T) {
 				a := fixture(t)
@@ -49,13 +48,13 @@ func TestExportThemePreviews(t *testing.T) {
 			})
 		}
 	}
-	t.Run("one-dark-pro-narrow", func(t *testing.T) {
+	t.Run("dark-narrow", func(t *testing.T) {
 		a := previewApp(t)
 		a.Page = "distros"
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		tt := ui.NewTesterWith(a.View, 800, 600, ui.TesterOptions{Dark: true})
 		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
-		f, err := os.Create(filepath.Join(dir, "theme-one-dark-pro-800x600.png"))
+		f, err := os.Create(filepath.Join(dir, "theme-dark-800x600.png"))
 		if err != nil {
 			t.Fatal(err)
 		}

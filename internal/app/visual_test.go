@@ -44,21 +44,16 @@ func TestExportPreviews(t *testing.T) {
 		name, page, themeID string
 		width, height       float32
 	}{
-		{"distros-one-dark-pro", "distros", "one-dark-pro", 1440, 1000},
-		{"distros-catppuccin-mocha", "distros", "catppuccin-mocha", 1440, 1000},
-		{"distros-nord", "distros", "nord", 1440, 1000},
-		{"distros-gruvbox-dark", "distros", "gruvbox-dark", 1440, 1000},
-		{"distros-tokyo-night", "distros", "tokyo-night", 1440, 1000},
-		{"distros-dracula", "distros", "dracula", 1440, 1000},
+		{"distros-dark", "distros", "dark", 1440, 1000},
 		{"distros-light", "distros", "light", 1440, 1000},
-		{"settings-one-dark-pro", "settings", "one-dark-pro", 1440, 1180},
-		{"settings-global", "settings", "one-dark-pro", 1440, 1180},
+		{"settings-dark", "settings", "dark", 1440, 1180},
+		{"settings-global", "settings", "dark", 1440, 1180},
 		{"settings-light", "settings", "light", 1440, 1180},
-		{"distros-narrow", "distros", "one-dark-pro", 1000, 900},
+		{"distros-narrow", "distros", "dark", 1000, 900},
 		{"backup-light", "backup", "light", 1440, 1000},
-		{"install-dark", "install", "one-dark-pro", 1440, 1000},
+		{"install-dark", "install", "dark", 1440, 1000},
 		{"actions-light", "actions", "light", 1440, 1000},
-		{"confirm-dark", "distros", "one-dark-pro", 1440, 1000},
+		{"confirm-dark", "distros", "dark", 1440, 1000},
 	} {
 		t.Run(scene.name, func(t *testing.T) {
 			a := previewApp(t)
@@ -300,7 +295,7 @@ func TestNarrowWindowDefaultsToListAndHasBackButton(t *testing.T) {
 
 func TestDangerConfirmButtonStaysDangerOnHover(t *testing.T) {
 	a := previewApp(t)
-	a.SetThemeID("one-dark-pro")
+	a.SetThemeID("dark")
 	a.AskLifecycle("unregister", a.Distros[1])
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
@@ -308,8 +303,7 @@ func TestDangerConfirmButtonStaysDangerOnHover(t *testing.T) {
 	if !ok {
 		t.Fatal("未找到危险确认按钮")
 	}
-	tObj, _ := theme.Lookup("one-dark-pro")
-	tok := tokensFor(tObj, true)
+	tok := tokensFor(theme.Dark, true)
 	sampleX := int(btn.Bounds.X + 4)
 	sampleY := int(btn.Bounds.Y + btn.Bounds.H/2)
 	normal := pixel(t, tt, sampleX, sampleY)
@@ -411,8 +405,8 @@ func TestExportPreviewsV3(t *testing.T) {
 		return a
 	}
 
-	// 1. 六套经典主题各一张主页（含详情）与设置页（含主题选择）
-	for _, id := range theme.Classic {
+	// 1. Arc Light/Dark 各一张主页（含详情）与设置页
+	for _, id := range []string{"dark", "light"} {
 		t.Run("home-"+id, func(t *testing.T) {
 			a := richApp(t)
 			a.SetThemeID(id)
@@ -428,36 +422,36 @@ func TestExportPreviewsV3(t *testing.T) {
 		})
 	}
 
-	// 2. one-dark-pro 800x600 窄窗（默认列表 + 居中 rail）与窄窗详情（含返回按钮）
-	t.Run("one-dark-pro-narrow-list", func(t *testing.T) {
+	// 2. Arc Dark 800x600 窄窗（默认列表 + 居中 rail）与窄窗详情（含返回按钮）
+	t.Run("dark-narrow-list", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
-		save(t, "one-dark-pro-narrow-800x600", a, 800, 600, true)
+		a.SetThemeID("dark")
+		save(t, "dark-narrow-800x600", a, 800, 600, true)
 	})
-	t.Run("one-dark-pro-narrow-detail", func(t *testing.T) {
+	t.Run("dark-narrow-detail", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.Select("Ubuntu")
 		a.DetailOpen = true
-		save(t, "one-dark-pro-narrow-detail-800x600", a, 800, 600, true)
+		save(t, "dark-narrow-detail-800x600", a, 800, 600, true)
 	})
 
 	// 3. 危险确认、空态、任务态、设置未保存窄窗与浅色参考
 	t.Run("danger-confirm", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.AskLifecycle("unregister", a.Distros[1])
 		save(t, "state-danger-confirm-1200x840", a, 1200, 840, true)
 	})
 	t.Run("empty-state", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.Distros = nil
 		save(t, "state-empty-1200x840", a, 1200, 840, true)
 	})
 	t.Run("task-running", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		_, _ = a.Tasks.Submit(ctx, "preview-v3", "import", "导入 Ubuntu-Dev", func(ctx context.Context, stage func(string)) error {
@@ -471,7 +465,7 @@ func TestExportPreviewsV3(t *testing.T) {
 	})
 	t.Run("settings-dirty-narrow", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.Page = "settings"
 		a.ensureSettingsBaseline()
 		a.SettingsPoll = "15"
@@ -486,7 +480,7 @@ func TestExportPreviewsV3(t *testing.T) {
 	})
 	t.Run("detail-management", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.Select("Ubuntu")
 		a.DetailOpen = true
 		a.DetailTab = 2
@@ -494,7 +488,7 @@ func TestExportPreviewsV3(t *testing.T) {
 	})
 	t.Run("detail-config", func(t *testing.T) {
 		a := richApp(t)
-		a.SetThemeID("one-dark-pro")
+		a.SetThemeID("dark")
 		a.Select("Ubuntu")
 		a.DetailOpen = true
 		a.DetailTab = 1

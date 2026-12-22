@@ -36,7 +36,7 @@ func minAlphaIn(img *image.RGBA, x0, y0, x1, y1 int) uint32 {
 // 关闭材质时必须完整回退不透明，避免 Linux/Win10 变得不可读。
 func TestAllPagesKeepGlassWithVibrancy(t *testing.T) {
 	pages := []string{"distros", "settings", "install", "backup", "actions", "activity"}
-	themes := []string{"dark", "light", "one-dark-pro", "github-light"}
+	themes := []string{"dark", "light"}
 	for _, th := range themes {
 		for _, page := range pages {
 			t.Run(th+"/"+page, func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestAllPagesKeepGlassWithVibrancy(t *testing.T) {
 				a, _ := newTestApp(t, fb)
 				a.SetThemeID(th)
 				a.Page = page
-				dark := th != "light" && th != "opaque-glass-light"
+				dark := th == "dark"
 				tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: dark})
 				tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 				tt.Frame()
@@ -85,22 +85,6 @@ func TestNoRawTransparentSeamsAroundWorkspace(t *testing.T) {
 		}
 		if alpha >= 255 {
 			t.Fatalf("位置 %v 应为半透明强调色玻璃，alpha=%d", p, alpha)
-		}
-	}
-}
-
-// Opaque Glass 是特殊主题：即使系统材质可用，整窗也保持完全不透明。
-func TestOpaqueGlassThemesStayOpaqueOnAllPages(t *testing.T) {
-	for _, th := range []string{"opaque-glass", "opaque-glass-light"} {
-		fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running, Version: 2, Default: true}}}
-		a, _ := newTestApp(t, fb)
-		a.SetThemeID(th)
-		tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: strings.HasSuffix(th, "light") == false})
-		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
-		tt.SetVibrancy(true)
-		tt.Frame()
-		if got := minAlphaIn(tt.Image(), 0, 0, 1220, 800); got != 255 {
-			t.Fatalf("主题 %s 不应透出材质，最小 alpha=%d", th, got)
 		}
 	}
 }

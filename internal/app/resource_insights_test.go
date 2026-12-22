@@ -247,23 +247,23 @@ func TestResourceInsightsPreviews(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		suffix := map[bool]string{false: "light", true: "dark"}[dark]
 		a := resourceInsightsApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		render("resource-overview-"+suffix, a, dark)
 		a = resourceInsightsApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.ResourceModal = "cpu"
 		render("resource-cpu-"+suffix, a, dark)
 		a = resourceInsightsApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.ResourceModal = "memory"
 		render("resource-memory-"+suffix, a, dark)
 		a = previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.Select("Debian")
 		a.DetailOpen = true
 		render("resource-stopped-"+suffix, a, dark)
 		a = previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.Select("Ubuntu")
 		a.DetailOpen = true
 		a.DetailTab = 1

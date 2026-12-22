@@ -34,7 +34,7 @@ func TestTernSettingsModalShortcutsSearchAndSwitch(t *testing.T) {
 	click(t, tt, "搜索设置…")
 	tt.Type("托盘")
 	tt.Frame()
-	if !tt.HasText("关闭窗口时最小化到托盘") || tt.HasText("经典主题") {
+	if !tt.HasText("关闭窗口时最小化到托盘") || tt.HasText("强调色") {
 		t.Fatalf("设置搜索未过滤: %s", texts(tt))
 	}
 
@@ -52,9 +52,9 @@ func TestTernSettingsModalShortcutsSearchAndSwitch(t *testing.T) {
 
 	click(t, tt, "清空搜索")
 	click(t, tt, "外观")
-	click(t, tt, "Nord")
-	if a.Settings.Theme != "nord" {
-		t.Fatalf("色点主题卡切换失败: %s", a.Settings.Theme)
+	click(t, tt, "浅色")
+	if a.Settings.Theme != "light" {
+		t.Fatalf("外观模式切换失败: %s", a.Settings.Theme)
 	}
 
 	tt.Key(0, ui.KeyEscape)

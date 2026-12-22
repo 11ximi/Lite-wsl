@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkbenchActionsAndLayout(t *testing.T) {
-	for _, themeID := range append([]string{"dark", "light"}, theme.Classic...) {
+	for _, themeID := range []string{"dark", "light"} {
 		for _, lang := range []string{"zh", "en"} {
 			for _, width := range []int{800, 1200} {
 				t.Run(fmt.Sprintf("%s-%s-%d", themeID, lang, width), func(t *testing.T) {
@@ -66,9 +66,9 @@ func TestSettingsCategoriesAreSeparate(t *testing.T) {
 	for _, scene := range []struct {
 		label, want, absent string
 	}{
-		{"常规", "语言", "经典主题"},
-		{"外观", "经典主题", "语言"},
-		{"外部工具", "终端启动方式", "经典主题"},
+		{"常规", "语言", "强调色"},
+		{"外观", "强调色", "语言"},
+		{"外部工具", "终端启动方式", "强调色"},
 	} {
 		click(t, tt, scene.label)
 		if !tt.HasText(scene.want) || tt.HasText(scene.absent) {
@@ -94,7 +94,7 @@ func TestSettingsCategoriesAreSeparate(t *testing.T) {
 	}
 	tt.Type("主题")
 	tt.Frame()
-	if !tt.HasText("经典主题") {
+	if !tt.HasText("强调色") {
 		t.Fatal("设置搜索未跨分类命中外观")
 	}
 }
@@ -233,7 +233,7 @@ func TestExportWorkbench(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, themeID := range append([]string{"dark", "light"}, theme.Classic...) {
+	for _, themeID := range []string{"dark", "light"} {
 		for _, lang := range []string{"zh", "en"} {
 			for _, scene := range []struct {
 				name          string

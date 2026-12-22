@@ -24,7 +24,6 @@ func init() {
 		"settings.global":     {"WSL 全局配置", "WSL configuration"},
 		"settings.appearance": {"外观", "Appearance"},
 		"settings.mode":       {"外观模式", "Color mode"}, "settings.modeHint": {"跟随系统或固定浅色、深色。", "Follow the system or choose light or dark."},
-		"theme.classic": {"经典主题", "Classic themes"}, "theme.classicHint": {"固定外观，不随系统切换。", "Fixed appearance; does not follow the system."},
 		"settings.behavior":      {"运行偏好", "Workspace preferences"},
 		"settings.launchers":     {"外部工具", "External tools"},
 		"settings.terminalLabel": {"终端启动方式", "Terminal launcher"}, "settings.terminalHint": {"auto 自动选择；也可填写 wt、cmd 或自定义命令。", "Use auto, wt, cmd or a custom command."},
