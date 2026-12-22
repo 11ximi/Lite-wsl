@@ -135,7 +135,9 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Shortcut(ui.Cmd, ui.KeyK, func() { inp.Focus() })
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
-			ui.Text(a.t("settings.versionTag")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true), s.Padding(2, 6, 12, 8))
+			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
+				ui.Text(a.t("settings.versionTag")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 			ui.ScrollView().Style(s.Grow(1)).Children(func() {
