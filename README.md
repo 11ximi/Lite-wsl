@@ -4,9 +4,9 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.3.12，提供 x64 / ARM64 安装包与便携包，校验值见发行页 `SHA256SUMS.txt`）。
+- 最新版本见 [Releases](https://github.com/11ximi/Lite-wsl/releases)（当前 v0.3.13，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
 - 默认安装到 `D:\LiteWsl`，向导中可修改；应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖安装不会丢失设置。
-- 设置中可手动检查更新，或开启「自动下载、安装并重启」：下载后校验大小与 SHA-256，再退出、静默安装并重启。
+- 设置中可手动检查更新，或开启「自动下载、安装并重启」：使用 MyGo 官方签名更新源（内置 Ed25519 公钥验签、替换应用文件后重启）；有运行中的任务时等待任务完成。
 - 程序使用本机 WSL；ARM64 仅做交叉编译与包结构检查，未经实机验证。
 
 ## 功能
@@ -22,7 +22,7 @@
 
 ## 构建与测试
 
-要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v0.9.2`。
+要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v0.9.2`。Windows 正式构建使用固定版本的 MyGo 官方 CLI 注入版本、更新源与公钥；发布签名更新清单需要 `MYGO_UPDATER_PRIVATE_KEY`，本地候选构建不要求私钥。
 
 ```sh
 go test ./...          # 不访问真实 WSL、不联网
@@ -34,7 +34,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh
 bash scripts/build-installer-nsis.sh   # 默认含静默安装；只打包见脚本注释
 ```
 
-Windows 构建固定 `CGO_ENABLED=0`、`-tags mygo_nowebview` 与 `-ldflags '-H=windowsgui'`，详见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
+Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`，由官方 MyGo CLI 生成 `-H=windowsgui` 与更新元数据，详见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
 
 ## 文档
 

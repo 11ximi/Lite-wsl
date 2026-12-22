@@ -8,11 +8,18 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+$manifestVersion = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
 if (-not $Version) {
-    $Version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
+    $Version = $manifestVersion
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     throw "invalid release version: $Version"
+}
+if ($Version -ne $manifestVersion) {
+    throw "release version must match mygo.json: $manifestVersion"
+}
+if ([string]::IsNullOrWhiteSpace($env:MYGO_UPDATER_PRIVATE_KEY)) {
+    throw "signed releases require MYGO_UPDATER_PRIVATE_KEY"
 }
 $tag = "v$Version"
 $notes = Join-Path $root "docs/releases/$tag.md"
@@ -46,8 +53,8 @@ if (Test-Path $out) {
 }
 New-Item -ItemType Directory -Path $out | Out-Null
 
-$goTags = "mygo_nowebview mygo_noinspector mygo_nodownload"
-$ldflags = "-H=windowsgui -s -w"
+$env:GOFLAGS = "-tags=mygo_nowebview"
+$env:CGO_ENABLED = "0"
 $targets = @(
     @{ Arch = "amd64"; Label = "x64"; Suffix = "" },
     @{ Arch = "arm64"; Label = "arm64"; Suffix = "-arm64" }
@@ -61,22 +68,30 @@ foreach ($target in $targets) {
     $suffix = $target.Suffix
     $buildDir = Join-Path $out "build-$arch"
     New-Item -ItemType Directory -Path $buildDir | Out-Null
-    $exe = Join-Path $buildDir "lite-wsl.exe"
-
-    $env:GOOS = "windows"
-    $env:GOARCH = $arch
-    $env:CGO_ENABLED = "0"
-    & go build -trimpath -tags $goTags -ldflags $ldflags -o $exe .
+    # 官方 CLI 注入生产元数据，并核对私钥与内置公钥后生成签名更新资产。
+    & go run github.com/egoist/mygo/cmd/mygo@v0.9.2 build -platform "windows/$arch" -skip-installer -o $buildDir
     if ($LASTEXITCODE -ne 0) {
-        throw "go build failed for $arch"
+        throw "mygo build failed for $arch"
+    }
+    $appDir = Join-Path $buildDir "windows-$arch"
+    $installedFiles = @(Get-Content (Join-Path $appDir ".mygo-files")) + @(".mygo-files")
+    foreach ($name in @("lite-wsl-$Version-windows-$arch.tar.gz", "update-windows-$arch.json")) {
+        $asset = Join-Path $appDir $name
+        if (-not (Test-Path $asset -PathType Leaf)) {
+            throw "missing signed update asset: $asset"
+        }
+        $destination = Join-Path $out $name
+        Copy-Item -LiteralPath $asset -Destination $destination
+        $assets.Add($destination)
     }
 
     # 便携包：包含程序、授权文本、图标、README 与对应发行说明。
     $pkgRoot = Join-Path $out "LiteWSL-$Version-windows-$label"
     $pkgDocs = Join-Path $pkgRoot "docs/releases"
     New-Item -ItemType Directory -Path $pkgDocs -Force | Out-Null
-    Copy-Item -Path $exe -Destination (Join-Path $pkgRoot "lite-wsl.exe")
-    Copy-Item -Path @("assets/lite-wsl.ico", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "README.md") -Destination $pkgRoot
+    foreach ($name in $installedFiles) {
+        Copy-Item -LiteralPath (Join-Path $appDir $name) -Destination $pkgRoot -Recurse -Force
+    }
     Copy-Item -Path $notes -Destination (Join-Path $pkgDocs "$tag.md")
     $zip = Join-Path $out "LiteWSL-$Version-windows-$label.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -86,8 +101,9 @@ foreach ($target in $targets) {
     # NSIS 安装包：暂存安装所需文件，并传入版本与架构后缀。
     $stage = Join-Path $out "stage-$arch"
     New-Item -ItemType Directory -Path $stage | Out-Null
-    Copy-Item -Path $exe -Destination (Join-Path $stage "lite-wsl.exe")
-    Copy-Item -Path @("assets/lite-wsl.ico", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt") -Destination $stage
+    foreach ($name in $installedFiles) {
+        Copy-Item -LiteralPath (Join-Path $appDir $name) -Destination $stage -Recurse -Force
+    }
     $outWin = $out
     $stageWin = $stage
     $defines = @(

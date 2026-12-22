@@ -11,7 +11,6 @@ import (
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
-	"lite-wsl/internal/update"
 	"lite-wsl/internal/wsl"
 )
 
@@ -31,8 +30,6 @@ type UpdateInfo struct {
 	PageURL           string
 	Stage             string
 	Kind              string
-	Release           *update.Release
-	Package           update.Package
 	Error             string
 	Auto              bool
 	Checking          bool
@@ -157,6 +154,7 @@ type App struct {
 	ActionsPath, ActionMsg, ActionErr      string
 	ActionDistrosText                      string
 	OnQuitConfirmed                        func()
+	OnRelaunchConfirmed                    func()
 	OnQuitPrompt                           func()
 	ThemeApply                             func(string)
 	SystemDark                             func() bool

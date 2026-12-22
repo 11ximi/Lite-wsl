@@ -11,14 +11,14 @@ fi
 mkdir -p "$out_dir"
 target="$out_dir/lite-wsl.exe"
 
-# 在输出所在文件系统构建临时文件，检查后再原子改名，失败不截断旧 exe。
+# 官方 CLI 写入版本、production、公钥与更新 feed；候选构建不要求签名私钥。
+# 在输出所在文件系统暂存，检查后逐文件原子改名，最后替换 exe。
 task_build_dir="$(mktemp -d "$out_dir/.lite-wsl-build.XXXXXX")"
 trap 'rm -rf "$task_build_dir"' EXIT
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build \
-  -trimpath \
-  -tags 'mygo_nowebview mygo_noinspector mygo_nodownload' \
-  -ldflags '-H=windowsgui -s -w' \
-  -o "$task_build_dir/lite-wsl.exe" .
+GOFLAGS=-tags=mygo_nowebview CGO_ENABLED=0 \
+  go run github.com/egoist/mygo/cmd/mygo@v0.9.2 build \
+  -platform windows/amd64 -skip-installer -o "$task_build_dir"
+task_app_dir="$task_build_dir/windows-amd64"
 
 case "$out_dir" in
   /mnt/[a-zA-Z]/*)
@@ -28,5 +28,10 @@ case "$out_dir" in
       -Target "$(wslpath -w "$target")"
     ;;
 esac
-mv -f "$task_build_dir/lite-wsl.exe" "$target"
+while IFS= read -r task_file; do
+  [ "$task_file" = lite-wsl.exe ] && continue
+  mv -f "$task_app_dir/$task_file" "$out_dir/$task_file"
+done < "$task_app_dir/.mygo-files"
+mv -f "$task_app_dir/.mygo-files" "$out_dir/.mygo-files"
+mv -f "$task_app_dir/lite-wsl.exe" "$target"
 echo "已生成 $target"

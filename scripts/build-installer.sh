@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 # 生成 Windows 安装包并静默升级 D:/LiteWsl/lite-wsl.exe。
 # 可用环境变量覆盖：LITE_WSL_INSTALL_DIR（安装包与程序目录）、ISCC。
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.3.12}"
+version="${version:-0.3.13}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 
 iscc="${ISCC:-}"
@@ -36,8 +36,9 @@ LITE_WSL_OUT_DIR="$PWD/dist/candidate" bash scripts/build-windows.sh
 stage="$(mktemp -d "$install_dir/.lite-wsl-stage.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 cp dist/candidate/lite-wsl.exe "$stage/lite-wsl.exe"
-cp assets/lite-wsl.ico "$stage/lite-wsl.ico"
-cp LICENSE NOTICE THIRD_PARTY_NOTICES.txt "$stage/"
+cp dist/candidate/lite-wsl.ico "$stage/lite-wsl.ico"
+cp dist/candidate/LICENSE dist/candidate/NOTICE dist/candidate/THIRD_PARTY_NOTICES.txt \
+  dist/candidate/.mygo-files dist/candidate/README.md "$stage/"
 cp installer/lite-wsl.iss "$stage/lite-wsl.iss"
 # 同步安装目录和安装包输出目录。
 win_install_dir="$(wslpath -w "$install_dir")"

@@ -2,7 +2,6 @@ package app
 
 import (
 	"lite-wsl/internal/tasks"
-	"lite-wsl/internal/update"
 )
 
 // notifyTask emits a desktop notification for completed tasks when enabled.
@@ -27,10 +26,10 @@ func (a *App) notifyTask(task tasks.Task) {
 	a.Notify(title, body)
 }
 
-func (a *App) notifyUpdate(rel *update.Release) {
-	if rel == nil || !a.Settings.Notifications || a.Notify == nil || a.NotifiedVersion == rel.Version {
+func (a *App) notifyUpdate(version string) {
+	if version == "" || !a.Settings.Notifications || a.Notify == nil || a.NotifiedVersion == version {
 		return
 	}
-	a.NotifiedVersion = rel.Version
-	a.Notify(a.t("notify.updateTitle", rel.Version), a.t("notify.updateBody"))
+	a.NotifiedVersion = version
+	a.Notify(a.t("notify.updateTitle", version), a.t("notify.updateBody"))
 }

@@ -131,8 +131,13 @@ jobs:
 
       - name: Build release assets
         shell: pwsh
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:MYGO_UPDATER_PRIVATE_KEY)) {
+            throw "signed releases require the MYGO_UPDATER_PRIVATE_KEY secret"
+          }
           $manifest = Get-Content mygo.json -Raw | ConvertFrom-Json
           ./scripts/build-release-windows.ps1 -Version $manifest.version -OutputDir dist/release
 
@@ -151,9 +156,19 @@ jobs:
             "LiteWSL-$version-windows-x64.zip",
             "LiteWSL-$version-windows-arm64.zip",
             "LiteWSL-$version-source.zip",
-            "SHA256SUMS.txt"
+            "SHA256SUMS.txt",
+            "lite-wsl-$version-windows-amd64.tar.gz",
+            "lite-wsl-$version-windows-arm64.tar.gz",
+            "update-windows-amd64.json",
+            "update-windows-arm64.json"
           )
-          $files = Get-ChildItem dist/release -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object { $_.FullName }
+          foreach ($name in $required) {
+            if (-not (Test-Path "dist/release/$name" -PathType Leaf)) {
+              throw "missing required release asset $name"
+            }
+          }
+          $manifests = @("update-windows-amd64.json", "update-windows-arm64.json") | ForEach-Object { (Resolve-Path "dist/release/$_").Path }
+          $files = Get-ChildItem dist/release -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" -and $_.Name -notlike "update-windows-*.json" } | Sort-Object Name | ForEach-Object { $_.FullName }
           $sums = (Resolve-Path "dist/release/SHA256SUMS.txt").Path
           $notes = "docs/releases/$tag.md"
           & gh release view $tag --repo $repo *> $null
@@ -176,6 +191,9 @@ jobs:
             & gh release create $tag $files $sums --title "Lite WSL $tag" --notes-file $notes --verify-tag --repo $repo
             if ($LASTEXITCODE -ne 0) { throw "failed to create release" }
           }
+          # 最后上传清单，确保客户端读取到它们时归档已存在。
+          & gh release upload $tag $manifests --clobber --repo $repo
+          if ($LASTEXITCODE -ne 0) { throw "failed to upload signed update manifests" }
 
       - name: Verify published assets
         shell: pwsh
@@ -194,7 +212,11 @@ jobs:
             "LiteWSL-$version-windows-x64.zip",
             "LiteWSL-$version-windows-arm64.zip",
             "LiteWSL-$version-source.zip",
-            "SHA256SUMS.txt"
+            "SHA256SUMS.txt",
+            "lite-wsl-$version-windows-amd64.tar.gz",
+            "lite-wsl-$version-windows-arm64.tar.gz",
+            "update-windows-amd64.json",
+            "update-windows-arm64.json"
           )
           foreach ($name in $required) {
             if ($assets -notcontains $name) {

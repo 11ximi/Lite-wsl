@@ -14,7 +14,6 @@ import (
 
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/tasks"
-	"lite-wsl/internal/update"
 	"lite-wsl/internal/wsl"
 )
 
@@ -117,8 +116,8 @@ func TestNotificationsRespectSettingAndDeduplicateUpdates(t *testing.T) {
 	if len(got) != 2 || !strings.Contains(got[0][0], "任务完成") || !strings.Contains(got[1][1], "磁盘已满") {
 		t.Fatalf("notifications wrong: %+v", got)
 	}
-	a.notifyUpdate(&update.Release{Version: "9.9.9"})
-	a.notifyUpdate(&update.Release{Version: "9.9.9"})
+	a.notifyUpdate("9.9.9")
+	a.notifyUpdate("9.9.9")
 	if len(got) != 3 || !strings.Contains(got[2][0], "9.9.9") {
 		t.Fatalf("update notification wrong/not deduped: %+v", got)
 	}

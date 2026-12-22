@@ -403,6 +403,14 @@
 - 验证：`gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、Windows amd64/ARM64 交叉编译通过。
 - 仍未验证：真实 Windows 11 窗口上的最终玻璃观感（本轮只有 headless 像素断言与截图/像素分析；用户在深色背景下观感仍会偏弱，需在亮色或内容丰富的窗口前方观察）。
 
+## v0.3.13：切换 MyGo 官方签名更新路线
+
+- 实现：删除自写 `internal/update` 下载与 PowerShell 安装助手；`internal/app/updater.go` 通过固定 MyGo v0.9.2 的 `mygo.Updater` 检查 GitHub `releases/latest/download/update-<target>.json`，`Update.Install` 校验归档大小、SHA-256 与 Ed25519 签名后替换应用文件，`mygo.App.Relaunch` 重启生效。保留现有设置/标题栏/命令栏入口与任务等待语义；自动安装前和重启前都等待运行中的 WSL 任务（`updater_test.go` 用 fake provider 覆盖，不触网）。
+- 打包：`mygo.json` 加入 `updates.publicKey` / `updates.github` / `deltas: 0`、`windows.displayName` / `installDirName` 与 resources；`scripts/build-windows.sh`、`scripts/build-release-windows.ps1` 改用 `go run github.com/egoist/mygo/cmd/mygo@v0.9.2 build -skip-installer` 生成官方签名归档与清单，同时保留旧六项资产供 v0.3.12 及更早客户端迁移；NSIS/Inno 暂存与脚本新增 `.mygo-files`、`README.md`。Release workflow 要求 `MYGO_UPDATER_PRIVATE_KEY` Secret，校验并最后上传两份 `update-windows-*.json`。
+- 密钥：通过 `go run github.com/egoist/mygo/cmd/mygo@v0.9.2 keygen` 在仓库外本机配置目录生成 Ed25519 密钥对（私钥权限 0600，未写入仓库/日志/提交；公钥写入 `mygo.json`）；私钥由用户通过 GitHub Actions Secret 上传，本文不记录私钥内容。
+- 验证命令与结果：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/app ./internal/wsl ./internal/i18n ./internal/tasks -count=1` 通过；`bash -n` 构建脚本通过；无私钥 `LITE_WSL_OUT_DIR=/tmp/lite-wsl-candidate-check bash scripts/build-windows.sh` 通过并包含 `.mygo-files`/README；使用本机私钥分别构建 Windows amd64/arm64 官方签名包，生成的 `update-windows-{amd64,arm64}.json` 包含版本、归档 URL、大小与签名；独立 Go 校验程序确认 amd64 归档大小一致、Ed25519 签名有效且篡改字节后验签失败；签名 exe 字符串包含 `https://github.com/11ximi/Lite-wsl/releases/latest/download/update-windows-amd64.json` 与公钥；导出并目检 `settings-update-{dark,light}.png` 更新文案与按钮无溢出。
+- 未验证：本地未执行真实 Windows 安装/替换文件/重启交接与真实 GitHub 更新下载；当前固定 MyGo v0.9.2 的签名仅绑定归档摘要，未使用 MyGo 1.0 的 `signature2` 绑定字段；未做真实 Windows 签名包安装与升级冒烟。私钥已由用户上传 GitHub Actions Secret，发布构建由 Release workflow 使用该 Secret 完成。
+
 ## v0.3.12：资源采样错误可读化与 WSL 重启确认
 
 - 现象：用户截图显示 `Ubuntu1: 资源采样失败: 命令失败 (exit=4294967295): exit status 0xffffffff`，随后确认是 WSL 崩溃；旧界面直接展示退出码且没有恢复入口。

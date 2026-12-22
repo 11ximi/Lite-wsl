@@ -2,51 +2,52 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/binary"
-	"encoding/hex"
-	"io"
-	"net/http"
-	"os"
+	"errors"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 
 	"lite-wsl/internal/platform"
 	"lite-wsl/internal/tasks"
-	"lite-wsl/internal/update"
 	"lite-wsl/internal/wsl"
 )
 
-type updateTransport struct {
-	payload  string
-	checksum string
+type fakeUpdateSource struct {
+	enabled    bool
+	checkErr   error
+	candidate  *updateCandidate
+	checks     int
+	installs   int
+	installErr error
+	install    func(context.Context, func(int64, int64)) error
 }
 
-func (t updateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	body := ""
-	header := http.Header{}
-	status, statusText := http.StatusOK, "200 OK"
-	switch {
-	case strings.HasSuffix(r.URL.Path, "/releases/latest"):
-		status, statusText = http.StatusFound, "302 Found"
-		header.Set("Location", "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3")
-	case strings.HasSuffix(r.URL.Path, "/releases/tag/v0.2.3"):
-		body = "<html></html>"
-	case strings.HasSuffix(r.URL.Path, "SHA256SUMS.txt"):
-		body = t.checksum + "  LiteWSL-Setup-0.2.3.exe\n"
-	case strings.HasSuffix(r.URL.Path, ".exe"):
-		body = t.payload
-	default:
-		return &http.Response{StatusCode: 404, Status: "404 Not Found", Body: io.NopCloser(strings.NewReader("missing")), Request: r}, nil
+func (f *fakeUpdateSource) Enabled() bool { return f.enabled }
+
+func (f *fakeUpdateSource) Check(context.Context) (*updateCandidate, error) {
+	f.checks++
+	if f.checkErr != nil {
+		return nil, f.checkErr
 	}
-	respBody := io.NopCloser(strings.NewReader(body))
-	if r.Method == http.MethodHead {
-		respBody = http.NoBody
+	return f.candidate, nil
+}
+
+func (f *fakeUpdateSource) installCandidate(version string) *updateCandidate {
+	return &updateCandidate{
+		Version: version,
+		Notes:   "- signed release notes",
+		PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v" + version,
+		Install: func(ctx context.Context, progress func(int64, int64)) error {
+			f.installs++
+			if progress != nil {
+				progress(512, 1024)
+			}
+			if f.install != nil {
+				return f.install(ctx, progress)
+			}
+			return f.installErr
+		},
 	}
-	return &http.Response{StatusCode: status, Status: statusText, Header: header, ContentLength: int64(len(body)), Body: respBody, Request: r}, nil
 }
 
 type installRunner struct {
@@ -59,140 +60,142 @@ func (r *installRunner) Run(_ context.Context, req platform.Request) (platform.R
 	return platform.Result{}, r.fail
 }
 
-func TestAutoUpdaterCheckDownloadVerifyAndHandoff(t *testing.T) {
+func TestAutoUpdaterOfficialCheckInstallAndRelaunch(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
-	payload := "verified-update!"
-	h := sha256.Sum256([]byte(payload))
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
 	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.2", "amd64")
+	u := newAutoUpdater(a, src, runner, "0.3.12", "amd64")
 	a.Updates = u
-	u.client.HTTP.Transport = updateTransport{payload: payload, checksum: hex.EncodeToString(h[:])}
+
 	u.Check()
-	if !a.Update.Available || a.Update.Version != "0.2.3" || a.Update.Notes != "" {
-		t.Fatalf("%+v", a.Update)
+	if !a.Update.Available || a.Update.Version != "0.4.0" || a.Update.Notes != "- signed release notes" || a.Update.PageURL == "" {
+		t.Fatalf("official check state missing: %+v", a.Update)
 	}
+	if a.Update.Kind != "" || src.installs != 0 {
+		t.Fatalf("manual check must not install automatically: %+v installs=%d", a.Update, src.installs)
+	}
+
 	u.Download()
-	if a.Update.Kind != "ready" || a.Update.Stage == "" {
-		t.Fatalf("%+v", a.Update)
+	if src.installs != 1 || a.Update.Kind != "ready" || a.Update.Error != "" {
+		t.Fatalf("signed official install failed: %+v installs=%d", a.Update, src.installs)
 	}
-	pkg := a.Update.Package
-	if _, err := os.Stat(pkg.Path); err != nil {
-		t.Fatal(err)
-	}
-	quit := false
+	relaunched, quit := false, false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
 	a.OnQuitConfirmed = func() { quit = true }
 	u.Install(false)
-	if !quit || len(runner.reqs) != 1 || !runner.reqs[0].Detached {
-		t.Fatalf("quit=%v reqs=%+v err=%s", quit, runner.reqs, a.Update.Error)
-	}
-	if script := decodedInstallScript(t, runner.reqs[0]); !strings.Contains(script, "@('/S', ('/D=' + $target))") || !strings.Contains(script, "Start-Process -FilePath $updated") {
-		t.Fatalf("manual update should silently install and restart: %s", script)
-	}
-	// A second click while active already finished should not re-run; a new installation also refuses non-ready.
-	u.automatic = false
-	u.CheckAuto()
-	u.CheckAuto()
-	u.Close()
-	u.Check()
-	if a.Update.Error != "" || !quit {
-		t.Fatal("closed updater resumed work or cleared outcome")
-	}
-}
-
-func TestAutoUpdaterRejectsTamperedPackageAndSurfacesErrors(t *testing.T) {
-	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
-	a, _ := newTestApp(t, fb)
-	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.2", "amd64")
-	a.Updates = u
-	u.client.HTTP.Transport = updateTransport{payload: "verified-update!", checksum: strings.Repeat("0", 64)}
-	u.Check()
-	u.Download()
-	if a.Update.Kind != "" || a.Update.Error == "" || a.Update.Error == "download failed" {
-		t.Fatalf("tampered download not rejected: %+v", a.Update)
+	if !relaunched || quit {
+		t.Fatalf("manual update should relaunch via MyGo Relaunch: relaunch=%v quit=%v", relaunched, quit)
 	}
 	if len(runner.reqs) != 0 {
-		t.Fatal("tampered package started helper")
+		t.Fatalf("official update must not launch the old PowerShell/NSIS helper: %+v", runner.reqs)
 	}
-	a.Update.Kind = "ready"
-	u.Install(false)
-	if a.Update.Kind != "installFailed" || a.Update.Error == "" || len(runner.reqs) != 0 {
-		t.Fatal("invalid staged package must fail before launching helper")
+
+	u.Close()
+	before := src.checks
+	u.Check()
+	u.CheckAuto()
+	if src.checks != before || src.installs != 1 {
+		t.Fatal("closed updater resumed work")
 	}
-	// Automatic checks report failures only in the panel; no crash or unverified release.
+}
+
+func TestAutoUpdaterRejectsUnsignedOrBrokenInstallAndSurfacesErrors(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Updates = u
+	u.Check()
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
+
+	src.installErr = errors.New("the update is not signed with the app's key")
+	u.Download()
+	if a.Update.Kind != "" || a.Update.Error == "" || !strings.Contains(a.Update.Error, "更新失败") || !strings.Contains(a.Update.Error, "signed with the app's key") || relaunched {
+		t.Fatalf("unsigned/broken update was not rejected cleanly: %+v relaunch=%v", a.Update, relaunched)
+	}
+	if src.installs != 1 {
+		t.Fatalf("official installer attempts=%d", src.installs)
+	}
+	// 失败后保留候选，可原地重试；成功后进入可重启状态。
+	src.installErr = nil
+	u.Download()
+	if a.Update.Kind != "ready" || a.Update.Error != "" || src.installs != 2 {
+		t.Fatalf("retry after failure did not recover: %+v installs=%d", a.Update, src.installs)
+	}
+
+	// 检查失败只在手动检查时显示；后台静默检查保持安静。
+	src.checkErr = errors.New("offline")
 	a.Update = UpdateInfo{}
+	u.Close()
+	u = newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Updates = u
+	u.Check()
+	if !a.Update.Checked || !strings.Contains(a.Update.Error, "检查更新失败") {
+		t.Fatalf("manual check failure hidden: %+v", a.Update)
+	}
+	a.Update = UpdateInfo{}
+	u = newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Settings.AutoCheckUpdates = true
 	u.automatic = true
 	u.CheckAuto()
+	if a.Update.Error != "" || a.Update.Checking {
+		t.Fatalf("silent auto check failure should stay quiet: %+v", a.Update)
+	}
 }
 
-func TestAutoUpdaterRejectsInvalidReleasePage(t *testing.T) {
-	u := NewAutoUpdater(&App{}, &installRunner{}, "0.2.2", "amd64")
-	u.automatic = false
+func TestAutoUpdaterDisabledAndInvalidReleasePage(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	src := &fakeUpdateSource{enabled: false}
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Updates = u
+	u.Check()
+	if a.Update.Error == "" || !strings.Contains(a.Update.Error, "不支持自动更新") || src.checks != 0 {
+		t.Fatalf("disabled updater not reported cleanly: %+v checks=%d", a.Update, src.checks)
+	}
+
+	runner := &installRunner{}
+	u = newAutoUpdater(a, &fakeUpdateSource{enabled: true}, runner, "0.3.12", "amd64")
+	a.Update = UpdateInfo{PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.4.0"}
 	u.OpenPage("javascript:alert(1)")
-	if len(u.runner.(*installRunner).reqs) != 0 {
+	if len(runner.reqs) != 0 {
 		t.Fatal("opened unsafe URL")
 	}
-	_ = update.MaxPackageBytes
-}
-
-func decodedInstallScript(t *testing.T, req platform.Request) string {
-	t.Helper()
-	for i, arg := range req.Args {
-		if arg == "-EncodedCommand" && i+1 < len(req.Args) {
-			raw, err := base64.StdEncoding.DecodeString(req.Args[i+1])
-			if err != nil {
-				t.Fatal(err)
-			}
-			units := make([]uint16, len(raw)/2)
-			for j := range units {
-				units[j] = binary.LittleEndian.Uint16(raw[j*2:])
-			}
-			return string(utf16.Decode(units))
-		}
+	u.OpenPage(a.Update.PageURL)
+	if len(runner.reqs) != 1 {
+		t.Fatalf("verified release page was not opened: %+v", runner.reqs)
 	}
-	t.Fatal("missing encoded PowerShell command")
-	return ""
 }
 
-func TestAutoUpdaterAutomaticChainDownloadsSilentlyAndSetsQuit(t *testing.T) {
+func TestAutoUpdaterAutomaticChainInstallsAndRelaunches(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
 	a.Settings.AutoInstallUpdates = true
-	payload := "verified-update!"
-	h := sha256.Sum256([]byte(payload))
-	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.2", "amd64")
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
 	a.Updates = u
-	u.client.HTTP.Transport = updateTransport{payload: payload, checksum: hex.EncodeToString(h[:])}
-	quit := false
-	a.OnQuitConfirmed = func() { quit = true }
-	u.Check()
-	if !quit || !a.Update.Available || a.Update.Version != "0.2.3" || !a.Update.Auto {
-		t.Fatalf("automatic update did not complete handoff: quit=%v update=%+v", quit, a.Update)
-	}
-	if a.Update.Kind != "ready" || a.Update.Error != "" {
-		t.Fatalf("automatic chain ended in unexpected state: %+v", a.Update)
-	}
-	if len(runner.reqs) != 1 || !runner.reqs[0].Detached {
-		t.Fatalf("helper launch incorrect: %+v", runner.reqs)
-	}
-	script := decodedInstallScript(t, runner.reqs[0])
-	if !strings.Contains(script, "@('/S', ('/D=' + $target))") || !strings.Contains(script, "Start-Process -FilePath $updated") {
-		t.Fatalf("automatic chain did not use silent install + relaunch: %s", script)
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
+	u.CheckAuto()
+	u.CheckAuto()
+	if !relaunched || src.checks != 1 || src.installs != 1 || a.Update.Kind != "ready" || a.Update.Error != "" || !a.Update.Auto {
+		t.Fatalf("automatic signed update chain failed: relaunch=%v checks=%d installs=%d update=%+v", relaunched, src.checks, src.installs, a.Update)
 	}
 }
 
-func TestAutoUpdaterAutomaticInstallWaitsForRunningTasksThenResumes(t *testing.T) {
+func TestAutoUpdaterAutomaticInstallWaitsForTasksBeforeDownload(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
 	a.Settings.AutoInstallUpdates = true
-	payload := "verified-update!"
-	h := sha256.Sum256([]byte(payload))
-	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.2", "amd64")
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
 	a.Updates = u
-	u.client.HTTP.Transport = updateTransport{payload: payload, checksum: hex.EncodeToString(h[:])}
 	ctx, cancel := context.WithCancel(context.Background())
 	if _, err := a.Tasks.Submit(ctx, "slow-import", "import", "slow import", func(ctx context.Context, _ func(string)) error {
 		<-ctx.Done()
@@ -200,71 +203,117 @@ func TestAutoUpdaterAutomaticInstallWaitsForRunningTasksThenResumes(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	quit := false
-	a.OnQuitConfirmed = func() { quit = true }
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
 	u.Check()
-	if a.Update.Kind != "waiting" || !a.Update.Auto || quit || len(runner.reqs) != 0 {
-		t.Fatalf("update did not wait for running task: quit=%v update=%+v reqs=%d", quit, a.Update, len(runner.reqs))
-	}
-	if !strings.Contains(a.Update.Stage, "任务") {
-		t.Fatalf("waiting message missing: %+v", a.Update)
+	if src.installs != 0 || relaunched {
+		t.Fatalf("update raced running task: installs=%d relaunch=%v update=%+v", src.installs, relaunched, a.Update)
 	}
 	cancel()
 	waitTask(t, a, tasks.Canceled)
-	if a.Tasks.BusyAny() || len(runner.reqs) != 0 {
-		t.Fatal("fixture task still busy")
-	}
 	u.ResumeAuto()
-	if !quit || len(runner.reqs) != 1 || a.Update.Error != "" {
-		t.Fatalf("update did not resume after tasks finished: quit=%v reqs=%d err=%s", quit, len(runner.reqs), a.Update.Error)
+	if !relaunched || src.installs != 1 || a.Update.Error != "" {
+		t.Fatalf("update did not resume after tasks finished: relaunch=%v installs=%d update=%+v", relaunched, src.installs, a.Update)
+	}
+}
+
+func TestAutoUpdaterAutomaticInstallWaitsForTasksBeforeRelaunch(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	a.Settings.AutoInstallUpdates = true
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	var cancel context.CancelFunc
+	src.install = func(context.Context, func(int64, int64)) error {
+		ctx, c := context.WithCancel(context.Background())
+		cancel = c
+		_, err := a.Tasks.Submit(ctx, "late-task", "import", "late import", func(ctx context.Context, _ func(string)) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		return err
+	}
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Updates = u
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
+	u.Check()
+	if a.Update.Kind != "waiting" || !a.Update.Auto || relaunched || src.installs != 1 || !strings.Contains(a.Update.Stage, "任务") {
+		t.Fatalf("installed update did not wait for running task: relaunch=%v update=%+v", relaunched, a.Update)
+	}
+	cancel()
+	waitTask(t, a, tasks.Canceled)
+	u.ResumeAuto()
+	if !relaunched || a.Update.Error != "" {
+		t.Fatalf("waiting update did not relaunch after task: relaunch=%v update=%+v", relaunched, a.Update)
 	}
 }
 
 func TestAutoUpdaterEnablingAutomaticInstallOnFoundUpdateStartsChain(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
-	payload := "verified-update!"
-	h := sha256.Sum256([]byte(payload))
-	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.2", "amd64")
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
 	a.Updates = u
-	u.client.HTTP.Transport = updateTransport{payload: payload, checksum: hex.EncodeToString(h[:])}
-	quit := false
-	a.OnQuitConfirmed = func() { quit = true }
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
 	u.Check()
-	if !a.Update.Available || a.Update.Kind != "" || quit || len(runner.reqs) != 0 {
-		t.Fatalf("manual mode should not download automatically: %+v", a.Update)
+	if !a.Update.Available || a.Update.Kind != "" || relaunched || src.installs != 0 {
+		t.Fatalf("manual mode should not install automatically: %+v installs=%d relaunch=%v", a.Update, src.installs, relaunched)
 	}
 	if err := u.SetAutoInstall(true); err != nil {
 		t.Fatal(err)
 	}
-	if !quit || !a.Update.Auto || len(runner.reqs) != 1 || a.Update.Error != "" {
-		t.Fatalf("enabling auto install did not start chain: quit=%v reqs=%d update=%+v", quit, len(runner.reqs), a.Update)
+	if !relaunched || !a.Update.Auto || a.Update.Error != "" || src.installs != 1 {
+		t.Fatalf("enabling auto install did not start chain: relaunch=%v installs=%d update=%+v", relaunched, src.installs, a.Update)
 	}
-	script := decodedInstallScript(t, runner.reqs[0])
-	if !strings.Contains(script, "@('/S', ('/D=' + $target))") {
-		t.Fatal("auto chain did not request silent install")
+}
+
+func TestAutoUpdaterManualInstallRefusesRunningTasks(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
+	a, _ := newTestApp(t, fb)
+	src := &fakeUpdateSource{enabled: true}
+	src.candidate = src.installCandidate("0.4.0")
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Updates = u
+	relaunched := false
+	a.OnRelaunchConfirmed = func() { relaunched = true }
+	u.Check()
+	u.Download()
+	ctx, cancel := context.WithCancel(context.Background())
+	if _, err := a.Tasks.Submit(ctx, "busy", "import", "busy import", func(ctx context.Context, _ func(string)) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.Install(false)
+	if relaunched || a.Update.Kind != "ready" || !strings.Contains(a.Update.Error, "任务") {
+		t.Fatalf("manual restart ignored running task: relaunch=%v update=%+v", relaunched, a.Update)
+	}
+	cancel()
+	waitTask(t, a, tasks.Canceled)
+	u.Install(false)
+	if !relaunched || a.Update.Error != "" {
+		t.Fatalf("manual restart did not proceed after task ended: relaunch=%v update=%+v", relaunched, a.Update)
 	}
 }
 
 func TestAutoUpdaterManualCheckReportsUpToDateAndSilentCheckStaysQuiet(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
-	runner := &installRunner{}
-	u := NewAutoUpdater(a, runner, "0.2.3", "amd64")
+	src := &fakeUpdateSource{enabled: true}
+	u := newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
 	a.Updates = u
-	// Fixture's latest release is v0.2.3, equal to current version.
-	u.client.HTTP.Transport = updateTransport{payload: "x", checksum: strings.Repeat("0", 64)}
 	u.Check()
 	if a.Update.Available || a.Update.Error != "" || !a.Update.Checked || !a.Update.UpToDate || a.Update.Checking {
 		t.Fatalf("manual up-to-date state missing: %+v", a.Update)
 	}
-	if len(runner.reqs) != 0 {
-		t.Fatal("up-to-date check launched installer")
-	}
-	// A silent startup check must not show the manual "up to date" banner.
 	a.Update = UpdateInfo{}
-	u.checked = false
+	u.Close()
+	u = newAutoUpdater(a, src, &installRunner{}, "0.3.12", "amd64")
+	a.Settings.AutoCheckUpdates = true
 	u.automatic = true
 	u.CheckAuto()
 	if a.Update.UpToDate || a.Update.Checked || a.Update.Error != "" {

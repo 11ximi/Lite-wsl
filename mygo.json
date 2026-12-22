@@ -1,5 +1,22 @@
 {
-  "name": "Lite WSL",
+  "name": "lite-wsl",
+  "slug": "lite-wsl",
   "identifier": "io.lite-wsl.desktop",
-  "version": "0.3.12"
+  "version": "0.3.13",
+  "windows": {
+    "displayName": "Lite WSL",
+    "installDirName": "LiteWsl"
+  },
+  "updates": {
+    "publicKey": "lvjRXOkv8UGOlGmLUO0m0yQjHOYybzFiHh5j89VJtoU=",
+    "github": "11ximi/Lite-wsl",
+    "deltas": 0
+  },
+  "resources": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.txt",
+    "assets/lite-wsl.ico",
+    "README.md"
+  ]
 }

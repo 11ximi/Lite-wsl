@@ -442,8 +442,6 @@ func (a *App) viewUpdates(c *ui.Context) {
 						})
 					case "waiting":
 						actionButton(c, a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
-					case "installFailed":
-						actionButton(c, a.t("update.retry"), "refresh", ghost).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
 					}
 				})
 				if a.Update.Kind == "downloading" || a.Update.Kind == "waiting" || a.Update.Kind == "installing" {
