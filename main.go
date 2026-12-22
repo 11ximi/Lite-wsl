@@ -179,6 +179,7 @@ func main() {
 			}
 		})
 		a.OnQuitConfirmed = func() { quitting.Store(true); mygo.App.Quit() }
+		a.OnRelaunchConfirmed = func() { quitting.Store(true); mygo.App.Relaunch() }
 		mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 			if quitting.Load() {
 				return

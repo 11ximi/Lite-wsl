@@ -212,9 +212,9 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			if len(tt.Texts()) > 500 {
 				t.Fatal("release notes were not compacted")
 			}
-			btn, ok := tt.AccessByRole(ui.RoleButton, "下载并校验")
+			btn, ok := tt.AccessByRole(ui.RoleButton, "下载并安装")
 			if !ok {
-				t.Fatal("下载并校验按钮不可见")
+				t.Fatal("下载并安装按钮不可见")
 			}
 			if btn.Bounds.Y < 0 || btn.Bounds.Y+btn.Bounds.H > float32(size[1]) || btn.Bounds.X+btn.Bounds.W > float32(size[0]) {
 				t.Fatalf("下载按钮超出窗口: %+v", btn.Bounds)

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.3.12}"
+version="${version:-0.3.13}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 package_dir="${LITE_WSL_PACKAGE_DIR:-$install_dir}"
 install_mode="${LITE_WSL_INSTALL:-1}"
@@ -41,7 +41,9 @@ LITE_WSL_OUT_DIR="$PWD/dist/candidate" bash scripts/build-windows.sh
 
 stage="$(mktemp -d "$package_dir/.lite-wsl-nsis.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-cp dist/candidate/lite-wsl.exe assets/lite-wsl.ico LICENSE NOTICE THIRD_PARTY_NOTICES.txt "$stage/"
+cp dist/candidate/lite-wsl.exe dist/candidate/.mygo-files dist/candidate/README.md \
+  dist/candidate/lite-wsl.ico dist/candidate/LICENSE dist/candidate/NOTICE \
+  dist/candidate/THIRD_PARTY_NOTICES.txt "$stage/"
 win_install_dir="$(wslpath -w "$install_dir")"
 win_package_dir="$(wslpath -w "$package_dir")"
 win_stage="$(wslpath -w "$stage")"

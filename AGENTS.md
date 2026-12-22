@@ -64,7 +64,8 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 ```
 
 - `--demo` 只用于界面预览，使用模拟后端与临时数据目录；**正式运行绝不自动回退到演示数据**。Linux/WSL 不加 `--demo` 会直接报错退出，这是有意行为。
-- `scripts/build-windows.sh` 默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。脚本通过临时文件与原子改名，失败不截断旧 exe。
+- `scripts/build-windows.sh` 默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。脚本通过固定版本 MyGo 官方 CLI 注入版本、公钥、更新源与生产标记，通过临时文件与原子改名写出程序及 `.mygo-files`，失败不截断旧 exe。
+- 自动更新统一走 MyGo 官方 `mygo.Updater`（Ed25519 签名清单与归档）；`MYGO_UPDATER_PRIVATE_KEY` 只允许经环境变量或 GitHub Actions Secret 提供给签名发布构建，禁止写入仓库、文档或日志；本地候选构建不要求私钥，签名发布缺失私钥必须失败。
 - `scripts/build-installer-nsis.sh` 默认包含静默安装与哈希核对。只打包不改动已安装程序时用：
   `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/LiteWsl/release bash scripts/build-installer-nsis.sh`。
   支持 `LITE_WSL_INSTALL_DIR`、`MAKENSIS_EXE`；程序正在运行时安装脚本会中止，**不会结束用户进程**。
@@ -150,7 +151,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
   - 每个领域包（`platform`、`wsl`、`tasks`、`settings`、`config`、`actions`、`i18n`、`theme`）的公开行为都要有单元测试；文件系统测试用 `t.TempDir()`，外部进程用假 `platform.Runner`，网络类逻辑用 `httptest` / 注入假实现。
   - 界面测试用 `ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: ...})` + `fakeBackend` + 临时目录，不触碰真实桌面 API；测试中的异步操作经 `async` 同步执行，必要时用 `tester.Advance` 推进动画时钟。
   - 版本一致性由 `internal/app/version_test.go` 守护：`mygo.json`、`settings.versionTag`（中英）、`installer/lite-wsl.nsi`、`scripts/build-installer-nsis.sh` 必须一致。
-  - 安全、并发、生命周期改动需补对应回归测试（`safety_test.go`、`poller_test.go`、`tasks/manager_test.go`、`config/config_test.go`）。
+  - 安全、并发、生命周期改动需补对应回归测试（`safety_test.go`、`poller_test.go`、`tasks/manager_test.go`、`config/config_test.go`、`updater_test.go`）。更新逻辑使用可注入的官方更新器接口测试，不访问真实 GitHub 或替换已安装程序。
 
 ## 界面测试与证据
 

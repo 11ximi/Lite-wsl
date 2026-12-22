@@ -2,26 +2,65 @@ package app
 
 import (
 	"context"
-	"os"
-	"path/filepath"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo"
 	"lite-wsl/internal/platform"
-	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.12"
+const Version = "0.3.13"
 
-// 检查更新串行经过最新版跳转、SHA256SUMS 与安装包 HEAD；给慢速代理链路留足重试预算。
-const updateCheckTimeout = 90 * time.Second
+// 检查更新覆盖元数据请求与重试；下载与安装由官方 MyGo 更新器执行并验签。
+const (
+	updateCheckTimeout   = 90 * time.Second
+	updateInstallTimeout = 30 * time.Minute
+)
 
-// AutoUpdater bridges the network/package package to the UI thread. Operations never overlap;
-// results commit only while the controller is active and belong to the same generation.
+// updateCandidate 是官方 MyGo 更新器返回的已签名新版本句柄。
+// Install 会下载、校验 Ed25519 签名并替换应用文件；网络与界面层只通过这里中转。
+type updateCandidate struct {
+	Version, Notes, PageURL string
+	Install                 func(context.Context, func(downloaded, total int64)) error
+}
+
+// updateProvider 抽象 mygo.Updater，便于在不访问真实更新源的情况下做 UI 回归测试。
+type updateProvider interface {
+	Enabled() bool
+	Check(context.Context) (*updateCandidate, error)
+}
+
+type mygoUpdates struct{}
+
+func (mygoUpdates) Enabled() bool { return mygo.Updater.Enabled() }
+
+func (mygoUpdates) Check(ctx context.Context) (*updateCandidate, error) {
+	up, err := mygo.Updater.Check(ctx)
+	if err != nil || up == nil {
+		return nil, err
+	}
+	version := strings.TrimPrefix(strings.TrimSpace(up.Version), "v")
+	if version == "" {
+		return nil, nil
+	}
+	return &updateCandidate{
+		Version: version,
+		Notes:   up.Notes,
+		PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v" + url.PathEscape(version),
+		Install: up.Install,
+	}, nil
+}
+
+// AutoUpdater bridges the official MyGo updater to the retained UI. Operations never
+// overlap; results commit only while the controller is active and belong to the same generation.
 type AutoUpdater struct {
 	app         *App
-	client      *update.Client
+	source      updateProvider
 	runner      platform.Runner
+	version     string
+	arch        string
 	mu          sync.Mutex
 	op          string
 	gen         uint64
@@ -29,13 +68,16 @@ type AutoUpdater struct {
 	automatic   bool
 	autoInstall bool
 	checked     bool
+	pending     *updateCandidate
 }
 
 func NewAutoUpdater(a *App, runner platform.Runner, version, arch string) *AutoUpdater {
-	base, _ := os.UserCacheDir()
-	cache := filepath.Join(base, "Lite WSL", "updates")
+	return newAutoUpdater(a, mygoUpdates{}, runner, version, arch)
+}
+
+func newAutoUpdater(a *App, source updateProvider, runner platform.Runner, version, arch string) *AutoUpdater {
 	return &AutoUpdater{
-		app: a, client: update.New(version, arch, cache), runner: runner,
+		app: a, source: source, runner: runner, version: version, arch: arch,
 		automatic: a.Settings.AutoCheckUpdates, autoInstall: a.Settings.AutoInstallUpdates,
 		active: true,
 	}
@@ -47,7 +89,7 @@ func (u *AutoUpdater) Interfaces() (string, string, bool, bool) {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.client.Current, u.client.Arch, u.automatic, u.autoInstall
+	return u.version, u.arch, u.automatic, u.autoInstall
 }
 
 func (u *AutoUpdater) SetAutomatic(enabled bool) error {
@@ -58,7 +100,7 @@ func (u *AutoUpdater) SetAutomatic(enabled bool) error {
 	return nil
 }
 
-// SetAutoInstall enables the check → download → verify → silent install → relaunch chain.
+// SetAutoInstall enables the check -> signed download/install -> relaunch chain.
 // Enabling it with an update already found starts the remaining steps immediately.
 func (u *AutoUpdater) SetAutoInstall(enabled bool) error {
 	u.mu.Lock()
@@ -70,6 +112,8 @@ func (u *AutoUpdater) SetAutoInstall(enabled bool) error {
 		u.beginAutomatic()
 	} else if a.Update.Kind == "waiting" {
 		a.Update.Kind, a.Update.Auto, a.Update.Stage = "ready", false, a.t("update.ready")
+	} else if a.Update.Auto {
+		a.Update.Auto = false
 	}
 	a.invalidate()
 	return nil
@@ -92,12 +136,18 @@ func (u *AutoUpdater) start(op string) bool {
 	return true
 }
 
-func (u *AutoUpdater) finish(gen uint64) {
+// finish clears the active operation and reports whether its result still belongs to
+// the current controller generation; late results after Close are discarded.
+func (u *AutoUpdater) finish(gen uint64) bool {
 	u.mu.Lock()
-	if u.gen == gen && u.op != "" {
+	defer u.mu.Unlock()
+	if !u.active || u.gen != gen {
+		return false
+	}
+	if u.op != "" {
 		u.op = ""
 	}
-	u.mu.Unlock()
+	return true
 }
 
 func (u *AutoUpdater) current(gen uint64, op string) bool {
@@ -106,17 +156,30 @@ func (u *AutoUpdater) current(gen uint64, op string) bool {
 	return u.active && u.gen == gen && u.op == op
 }
 
+func (u *AutoUpdater) setPending(c *updateCandidate) {
+	u.mu.Lock()
+	u.pending = c
+	u.mu.Unlock()
+}
+
+func (u *AutoUpdater) candidate() *updateCandidate {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.pending
+}
+
 // beginAutomatic continues an available update without further clicks when auto-install is on.
 func (u *AutoUpdater) beginAutomatic() {
-	if !u.autoInstallEnabled() {
-		return
-	}
 	a := u.app
-	if !a.Update.Available {
+	if !u.autoInstallEnabled() || !a.Update.Available {
 		return
 	}
 	switch a.Update.Kind {
 	case "":
+		a.Update.Auto = true
+		if a.Tasks != nil && a.Tasks.BusyAny() {
+			return
+		}
 		u.Download()
 	case "ready", "waiting":
 		a.Update.Auto = true
@@ -124,28 +187,28 @@ func (u *AutoUpdater) beginAutomatic() {
 	}
 }
 
-// tryAutoInstall runs on the UI thread. Long WSL tasks defer installation so automatic
-// updates never race an import, export or clone; ResumeAuto retries after task completion.
+// tryAutoInstall runs on the UI thread. Long WSL tasks defer the signed download/install
+// and relaunch so automatic updates never race an import, export or clone.
 func (u *AutoUpdater) tryAutoInstall() {
 	a := u.app
 	if !u.active || !u.autoInstallEnabled() || !a.Update.Available {
 		return
 	}
-	if a.Update.Kind != "ready" && a.Update.Kind != "waiting" {
-		return
-	}
 	a.Update.Auto = true
 	if a.Tasks != nil && a.Tasks.BusyAny() {
-		if a.Update.Kind != "waiting" {
+		if a.Update.Kind == "ready" {
 			a.Update.Kind = "waiting"
 			a.Update.Stage = a.t("update.waiting")
 			a.invalidate()
 		}
 		return
 	}
-	a.Update.Kind = "ready"
-	a.Update.Stage = a.t("update.installing")
-	u.Install(true)
+	switch a.Update.Kind {
+	case "":
+		u.Download()
+	case "ready", "waiting":
+		u.Install(true)
+	}
 }
 
 // ResumeAuto may be called from a task-completion goroutine; committed state stays on the UI thread.
@@ -177,25 +240,36 @@ func (u *AutoUpdater) check(auto bool) {
 		u.checked = true
 	}
 	u.mu.Unlock()
+	src := u.source
+	a := u.app
+	if src == nil || !src.Enabled() {
+		if !silent {
+			a.Update = UpdateInfo{Checked: true, Error: a.t("update.unavailable")}
+			a.invalidate()
+		}
+		return
+	}
 	if !u.start("check") {
 		return
 	}
 	u.mu.Lock()
 	gen := u.gen
+	u.pending = nil
 	u.mu.Unlock()
-	a := u.app
 	if silent {
 		a.Update = UpdateInfo{}
 	} else {
 		a.Update = UpdateInfo{Checking: true}
 	}
 	a.invalidate()
-	async(a, func(ctx context.Context) (*update.Release, error) {
+	async(a, func(ctx context.Context) (*updateCandidate, error) {
 		ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
 		defer cancel()
-		return u.client.Check(ctx)
-	}, func(rel *update.Release, err error) {
-		u.finish(gen)
+		return src.Check(ctx)
+	}, func(rel *updateCandidate, err error) {
+		if !u.finish(gen) {
+			return
+		}
 		if err != nil {
 			if !silent {
 				a.Update = UpdateInfo{Checked: true, Error: a.t("update.checkFailed", err.Error())}
@@ -208,8 +282,9 @@ func (u *AutoUpdater) check(auto bool) {
 			}
 			return
 		}
-		a.Update = UpdateInfo{Available: true, Checked: true, Release: rel, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
-		a.notifyUpdate(rel)
+		u.setPending(rel)
+		a.Update = UpdateInfo{Available: true, Checked: true, Version: rel.Version, Notes: rel.Notes, PageURL: rel.PageURL}
+		a.notifyUpdate(rel.Version)
 		u.beginAutomatic()
 	})
 }
@@ -222,27 +297,30 @@ func (u *AutoUpdater) Download() {
 	gen := u.gen
 	u.mu.Unlock()
 	a := u.app
-	info := a.Update
-	if !info.Available || a.Update.Kind != "" || info.Release == nil {
+	if !a.Update.Available || a.Update.Kind != "" {
 		u.finish(gen)
 		return
 	}
-	rel := *info.Release
+	rel := u.candidate()
+	if rel == nil || rel.Install == nil {
+		u.finish(gen)
+		a.Update.Error = a.t("update.downloadFailed", a.t("update.unavailable"))
+		return
+	}
 	a.Update.Auto = false
 	a.Update.Kind, a.Update.Stage, a.Update.Error = "downloading", a.t("update.downloading"), ""
-	a.Update.Downloaded, a.Update.Total = 0, rel.Size
+	a.Update.Downloaded, a.Update.Total = 0, 0
 	a.invalidate()
-	report := func(done, total int64, attempt int) {
+	report := func(done, total int64) {
 		apply := func() {
 			if !u.current(gen, "download") || a.Update.Kind != "downloading" {
 				return
 			}
 			a.Update.Downloaded, a.Update.Total = done, total
-			switch {
-			case attempt > 1 && done == 0:
-				a.Update.Stage = a.t("update.downloadRetry", attempt, update.DownloadAttempts)
-			case total > 0:
+			if total > 0 {
 				a.Update.Stage = a.t("update.downloadingBytes", formatBytesIEC(uint64(done)), formatBytesIEC(uint64(total)))
+			} else {
+				a.Update.Stage = a.t("update.downloading")
 			}
 			a.invalidate()
 		}
@@ -252,10 +330,14 @@ func (u *AutoUpdater) Download() {
 			apply()
 		}
 	}
-	async(a, func(ctx context.Context) (update.Package, error) {
-		return u.client.DownloadWithProgress(ctx, rel, report)
-	}, func(pkg update.Package, err error) {
-		u.finish(gen)
+	async(a, func(ctx context.Context) (bool, error) {
+		ctx, cancel := context.WithTimeout(ctx, updateInstallTimeout)
+		defer cancel()
+		return true, rel.Install(ctx, report)
+	}, func(_ bool, err error) {
+		if !u.finish(gen) {
+			return
+		}
 		if err != nil {
 			a.Update.Kind, a.Update.Stage, a.Update.Auto = "", "", false
 			a.Update.Downloaded, a.Update.Total = 0, 0
@@ -263,40 +345,41 @@ func (u *AutoUpdater) Download() {
 			return
 		}
 		a.Update.Downloaded, a.Update.Total = 0, 0
-		a.Update.Kind, a.Update.Stage, a.Update.Package = "ready", a.t("update.ready"), pkg
+		a.Update.Kind, a.Update.Stage = "ready", a.t("update.ready")
 		u.beginAutomatic()
 	})
 }
 
-// Install starts the detached helper that runs NSIS silently and relaunches the updated
-// program. Manual and automatic flows share the same one-click handoff without wizard pages.
+// Install restarts into the already verified and installed version. Manual requests refuse
+// to interrupt running long tasks; automatic requests wait for them to finish.
 func (u *AutoUpdater) Install(automatic bool) {
-	if !u.start("install") {
+	a := u.app
+	if a.Update.Kind != "ready" && a.Update.Kind != "waiting" {
 		return
 	}
-	u.mu.Lock()
-	gen := u.gen
-	u.mu.Unlock()
-	a := u.app
-	pkg := a.Update.Package
-	if a.Update.Kind != "ready" && a.Update.Kind != "waiting" {
-		u.finish(gen)
+	if a.Tasks != nil && a.Tasks.BusyAny() {
+		if automatic {
+			a.Update.Auto = true
+			a.Update.Kind = "waiting"
+			a.Update.Stage = a.t("update.waiting")
+		} else {
+			a.Update.Error = a.t("update.busy")
+		}
+		a.invalidate()
 		return
 	}
 	a.Update.Auto = automatic
 	a.Update.Kind = "ready"
 	a.Update.Stage = a.t("update.installing")
-	async(a, func(ctx context.Context) (bool, error) { return true, update.Install(ctx, u.runner, pkg) },
-		func(_ bool, err error) {
-			u.finish(gen)
-			if err != nil {
-				a.Update.Kind, a.Update.Stage, a.Update.Error = "installFailed", a.t("update.installFailed"), err.Error()
-				return
-			}
-			if a.OnQuitConfirmed != nil {
-				a.OnQuitConfirmed()
-			}
-		})
+	a.Update.Error = ""
+	a.invalidate()
+	if a.OnRelaunchConfirmed != nil {
+		a.OnRelaunchConfirmed()
+		return
+	}
+	if a.OnQuitConfirmed != nil {
+		a.OnQuitConfirmed()
+	}
 }
 
 func (u *AutoUpdater) OpenPage(address string) {
@@ -318,6 +401,7 @@ func (u *AutoUpdater) Close() {
 	u.mu.Lock()
 	u.active = false
 	u.gen++
+	u.pending = nil
 	u.mu.Unlock()
 }
 

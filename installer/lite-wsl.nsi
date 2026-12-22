@@ -8,7 +8,7 @@ Unicode true
 ${StrStr}
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.12"
+  !define APP_VERSION "0.3.13"
 !endif
 !ifndef OUTDIR
   !define OUTDIR "D:\LiteWsl"
@@ -77,6 +77,8 @@ Section "Lite WSL" SecMain
   File "${STAGE_WIN}\LICENSE"
   File "${STAGE_WIN}\NOTICE"
   File "${STAGE_WIN}\THIRD_PARTY_NOTICES.txt"
+  File "${STAGE_WIN}\.mygo-files"
+  File "${STAGE_WIN}\README.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\LiteWSL" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
