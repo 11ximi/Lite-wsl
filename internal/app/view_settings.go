@@ -91,10 +91,6 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 		availableWidth -= sidebarWidth
 	}
 	compactNav := availableWidth < 700
-	themeColumns := 3
-	if compactNav {
-		themeColumns = 2
-	}
 	pathInputWidth := float32(236)
 	if !isModal && width >= 1100 {
 		pathInputWidth = 290
@@ -105,7 +101,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 	if isModal {
 		leftBg = tintedSurface(d, d.Shell, 0.22, 0.30)
 		rightBg = s.Transparent
-	} else if c.Vibrancy().Peek() && !d.Opaque {
+	} else if c.Vibrancy().Peek() {
 		leftBg = tintedSurface(d, d.WellBg, 0.30, 0.38)
 		rightBg = s.Transparent
 	}
@@ -145,7 +141,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 					ui.Dynamic(func() {
 						_ = a.revisionSignal().Get()
 						_ = query.Get()
-						a.settingsSections(d, themeColumns, pathInputWidth)
+						a.settingsSections(d, pathInputWidth)
 					})
 				})
 			})
@@ -182,7 +178,7 @@ func (a *App) settingsCategories(d designTokens) {
 	}
 }
 
-func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth float32) {
+func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 	searching := strings.TrimSpace(a.SettingsQuery) != ""
 	if a.SettingsTab == 1 {
 		a.viewSettingsGlobalSection()
@@ -193,9 +189,9 @@ func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth 
 	showGeneral := searching || a.SettingsTab == 0
 	showTools := searching || a.SettingsTab == 3
 	showDiagnostics := searching || a.SettingsTab == 4
-	if showAppearance && a.settingsMatchesQuery(a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"), a.t("settings.accent"), a.t("settings.accentHint"), a.t("settings.font"), a.t("settings.fontHint"), "theme", "light", "dark", "accent", "color", "font", "opaque glass") {
+	if showAppearance && a.settingsMatchesQuery(a.t("settings.appearance"), a.t("settings.mode"), a.t("settings.accent"), a.t("settings.accentHint"), a.t("settings.font"), a.t("settings.fontHint"), "主题", "theme", "light", "dark", "accent", "color", "font") {
 		matched++
-		a.viewSettingsAppearanceSection(themeColumns)
+		a.viewSettingsAppearanceSection()
 	}
 	languageMatch := showGeneral && a.settingsMatchesQuery(a.t("common.language"), a.t("settings.languageHint"), "language", "english", "中文")
 	behaviorMatch := showGeneral && a.settingsMatchesQuery(a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.notifications"), a.t("settings.poll"), "tray", "poll", "notification", "通知")
@@ -483,7 +479,7 @@ func (a *App) viewFontSetting() {
 	})
 }
 
-func (a *App) viewSettingsAppearanceSection(columns int) {
+func (a *App) viewSettingsAppearanceSection() {
 	d := design()
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		settingGroup().Children(func() {
@@ -517,53 +513,6 @@ func (a *App) viewSettingsAppearanceSection(columns int) {
 			a.viewAccentSetting()
 			insetSeparator()
 			a.viewFontSetting()
-			insetSeparator()
-			ui.Column().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(9)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Baseline)).Children(func() {
-					ui.Text(a.t("theme.classic")).Style(s.FontSize(bodySize), s.FontWeight(500))
-					ui.Text(a.t("theme.classicHint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
-				})
-				type swatchItem struct {
-					id, name string
-					th       theme.Theme
-					dark     bool
-				}
-				swatches := []swatchItem{{"dark", theme.Dark.Name, theme.Dark, true}, {"light", theme.Light.Name, theme.Light, false}}
-				for _, id := range theme.Classic {
-					if t, ok := theme.Lookup(id); ok {
-						swatches = append(swatches, swatchItem{t.ID, t.Name, t, t.Appearance == "dark"})
-					}
-				}
-				for _, t := range theme.Extra {
-					swatches = append(swatches, swatchItem{t.ID, t.Name, t, t.Appearance == "dark"})
-				}
-				ui.Box().Key("classic-themes").Style(s.Columns(s.Repeat(columns, s.Fr(1))), s.Gap(8)).Children(func() {
-					for _, sw := range swatches {
-						thumb := tokensFor(sw.th, sw.dark)
-						selected := a.Settings.Theme == sw.id
-						card := ui.ButtonBase().Key("swatch-" + sw.id).Label(sw.name).Tooltip(sw.name).AccessSelected(selected)
-						bd := thumb.Line2
-						bdW := float32(1)
-						if selected {
-							bd, bdW = d.Accent, 1.5
-						}
-						card.Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(6), s.Padding(8, 9), s.Radius(rowRadius), s.Background(thumb.Canvas), s.BorderWidth(bdW), s.BorderColor(bd), s.Hover(s.BorderColor(thumb.Line4)))
-						card.Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
-								ui.Text(sw.name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(metaSize), s.TextColor(thumb.Text), s.SingleLine(true), s.When(selected, s.FontWeight(600)))
-								if selected {
-									ui.Icon(icons["check"]).Style(s.FontSize(11), s.TextColor(thumb.Accent), s.NoShrink(true))
-								}
-							})
-							ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
-								for _, dot := range []s.Color{thumb.Accent, thumb.Success, thumb.Warning, thumb.Danger, thumb.Text, thumb.Inset} {
-									ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
-								}
-							})
-						}).OnClick(func() { a.SetThemeID(sw.id); a.SettingsBaseline.Theme = a.Settings.Theme; a.invalidate() })
-					}
-				})
-			})
 		})
 	})
 }

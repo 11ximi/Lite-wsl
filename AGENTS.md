@@ -34,13 +34,13 @@ internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构�
 internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
 internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
 internal/i18n           中英词条目录（catalog / visual / workbench）
-internal/theme          内置 Arc Light/Dark、6 套经典主题（themes_gen.go 由 gen 生成）与 10 套额外主题
+internal/theme          内置 Arc Light/Dark 主题（跟随系统/浅色/深色）与强调色工具
 internal/app            状态、页面、主题与设计 token、动效、确认流、轮询、托盘、演示后端
 scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
 installer/              lite-wsl.nsi / lite-wsl.iss 安装器脚本
 assets/                 应用图标
 docs/                   ARC-DESIGN-SYSTEM、VERIFICATION、FEATURE-MATRIX、PERFORMANCE、
-                        TROUBLESHOOTING、MIGRATION、classic-themes.json 与 releases/
+                        TROUBLESHOOTING、MIGRATION 与 releases/
 ```
 
 **依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n, backups}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
@@ -90,7 +90,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 - **信号与上下文**：`c := ui.Current()` 只在视图、handler、effect 或 timer 运行时获取，不能保存到应用状态或传给 goroutine；`c.Size()`、`c.TitleBar()`、`c.Vibrancy()`、`c.WindowActive()` 返回 `ui.Reader`，在绑定中读取或显式 `.Get()`。后台结果只能经 `c.Post` / `a.Dispatch`（真实应用为 `win.Update`）回到 UI 主线程后再写 signal，并检查窗口存活标志；禁止从 goroutine 直接改 signal。
 - **线程与测试**：视图、handler、effect 与回调只在 UI 主线程；`App.async` 在测试中同步执行——测试依赖这一行为保持断言同步。
 - **生命周期**：`Poller.Stop` 只取消上下文并让代际失效，**绝不等待** Fetch/Apply 返回，不阻塞事件循环；已取消代际的结果不得提交。窗口隐藏/失焦时轮询降频（后台最少 30 秒），回到前台立即抓取一次。任务完成的回调只通知 `RequestRefresh`，不从任务 goroutine 直接读取界面状态。
-- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。常规主题在 `c.Vibrancy()`（`ui.Reader[bool]`，在绑定或布局计算中读取）为真时窗口根元素（`c.Root()`）通过 `s.Transparent` 保持透明，由顶栏与近中性半透明壳层透出材质；**透明玻璃是视觉核心，主题与强调色只作点缀**：壳层/玻璃底色仅混入极少量主题色，强调色主要用于主按钮、文字高亮、焦点环、选中态与状态圆点等前景元素。主区域圆角工作区使用中性透明玻璃（`workspacePaneBg`，仅混入极少量强调色），内容卡片保持实底保证可读。`Opaque Glass` 等特殊主题保持完全不透明。只有存在叠层（弹窗/设置模态/悬停侧栏覆盖在页面内容上）时才提高不透明度避免上下层信息重叠；设置页/设置模态使用专用 `settingsGlassBg`，普通主区域保持单层透明玻璃；无材质环境（Windows 10 / Linux/headless）必须回退不透明主题色。顶栏必须通过 `c.TitleBar()`（`ui.Reader[ui.TitleBar]`）的高度与 `Right` 安全区让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。标题栏、侧栏与工作区卡片的间隙必须由 `shellChrome` 半透明玻璃连续填充，不得留下完全透明直接露出材质的“缝”；工作区卡片叠在壳层上时需按合成效果统一调校透明度（当前壳层 Dark 0.22 / Light 0.36，工作区 0.58/0.74，设置页 0.80/0.88，模态 0.86/0.90，模态侧栏 0.86/0.91；Opaque 主题保持完全不透明）。模态统一使用 `Material(glass.Blur)` + 半透明玻璃底（`modalGlassBg` / 设置专用 `settingsGlassBg`），内层不得重复铺同色半透明底；透明玻璃不得让上层信息与下层信息叠在一起。新增页面与模态需通过 `TestAllPagesKeepGlassWithVibrancy`、`TestNoRawTransparentSeamsAroundWorkspace`、`TestOpaqueGlassThemesStayOpaqueOnAllPages`、`TestEveryDialogUsesGlassMaterial` 与 `TestArcGlassRendersTransparentRootWithVibrancy`。
+- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。常规主题在 `c.Vibrancy()`（`ui.Reader[bool]`，在绑定或布局计算中读取）为真时窗口根元素（`c.Root()`）通过 `s.Transparent` 保持透明，由顶栏与近中性半透明壳层透出材质；**透明玻璃是视觉核心，主题与强调色只作点缀**：壳层/玻璃底色仅混入极少量主题色，强调色主要用于主按钮、文字高亮、焦点环、选中态与状态圆点等前景元素。主区域圆角工作区使用中性透明玻璃（`workspacePaneBg`，仅混入极少量强调色），内容卡片保持实底保证可读。只有存在叠层（弹窗/设置模态/悬停侧栏覆盖在页面内容上）时才提高不透明度避免上下层信息重叠；设置页/设置模态使用专用 `settingsGlassBg`，普通主区域保持单层透明玻璃；无材质环境（Windows 10 / Linux/headless）必须回退不透明主题色。顶栏必须通过 `c.TitleBar()`（`ui.Reader[ui.TitleBar]`）的高度与 `Right` 安全区让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。标题栏、侧栏与工作区卡片的间隙必须由 `shellChrome` 半透明玻璃连续填充，不得留下完全透明直接露出材质的“缝”；工作区卡片叠在壳层上时需按合成效果统一调校透明度（当前壳层 Dark 0.22 / Light 0.36，工作区 0.58/0.74，设置页 0.80/0.88，模态 0.86/0.90，模态侧栏 0.86/0.91）。模态统一使用 `Material(glass.Blur)` + 半透明玻璃底（`modalGlassBg` / 设置专用 `settingsGlassBg`），内层不得重复铺同色半透明底；透明玻璃不得让上层信息与下层信息叠在一起。新增页面与模态需通过 `TestAllPagesKeepGlassWithVibrancy`、`TestNoRawTransparentSeamsAroundWorkspace`、`TestEveryDialogUsesGlassMaterial` 与 `TestArcGlassRendersTransparentRootWithVibrancy`。
 - **任务与确认**：`tasks.Manager` 回调在锁外触发，可安全重入；同一互斥键同时只允许一个任务；历史有数量上限（默认 100）；完成后清空 `Cancel`。关闭窗口/退出遇长任务必须拦截并确认。
 - **时间与测试**：轮询等定时器通过注入的 `Timer` 在测试中用假时钟推进，**测试不 sleep、不依赖墙钟时序**。MyGo 1.0 headless 测试的视图只挂载一次，时间由 `Tester.Advance` 推进（输入步骤底部自动推进 16 ms 虚拟时钟），并行使用 tester/signal 的测试先调用 `ui.TakeTurn(t)`，并检查 `Tester.Untracked()` 与 `StaticEffects()`。需要超时的测试用 `context.WithTimeout` 或通道，不等待真实秒数。
 - **新交互用 MyGo 原生控件/能力**：按钮、列表、下拉、弹窗、快捷键、焦点环优先复用 `ui` 1.0 控件、base 控件与现有 `design.go` helper；不要自造一套近似控件。输入控件绑定 signal，结构与文本变化通过绑定/`ui.Show`/`ui.For`/`ui.Dynamic`，不在视图主体轮询状态。所有可交互元素提供可访问标签（`Role`、`Label`）与键盘操作，真实窗口的无障碍行为使用 MyGo 原生控件提供的 UIA 信息。
@@ -100,7 +100,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。设计规范见 `docs/ARC-DESIGN-SYSTEM.md`，实现入口是 `internal/app/design.go`、`theme.go`、`motion.go`、`icons.go`。
 
 - **颜色只来自主题令牌**：页面代码在 UI 主线程通过 `d := design()` 获取 `designTokens`，以 `.Style(s.Background(d.Surface), ...)` 等属性应用，不要写死色值。`tokensFor` 从 `internal/theme` 的主题数据派生表面层级、发丝线、文本层级与克制语义色（`Accent/AccentFill/AccentSoft`、`Success/Warning/Danger`）。深色主题必须保持表面层级可辨，卡片不能与底板融为一体。对比度底线：主文字 ≥ 7:1，次文字与语义文字 ≥ 4.5:1，主按钮文字按底色亮度取白/黑，必要时压暗 `AccentFill` 而不改色相。会随主题/状态变化的样式用绑定属性或 `s.Dynamic`，不在视图主体只读一次固定颜色。
-- **主题来源**：内置 `system` / `light` / `dark`、6 套经典主题与 10 套额外主题由 `internal/theme` 提供，默认 `theme.Default`（Arc Dark）；未知主题一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。经典主题色值以 `internal/theme/themes_gen.go` / `docs/classic-themes.json` 为准，不要手改生成文件。Arc 风格的浅色/深色外观都使用同一套语义令牌，页面不直接判断主题名取色。
+- **主题来源**：只提供 `system` / `light` / `dark` 三种模式（`internal/theme`：Arc Light 与 Arc Dark），默认 `theme.Default`（Arc Dark）；未知主题（包括旧版本的第三方主题 ID）一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。项目定位是 WSL 管理器而非终端软件，不再内置编辑器/终端系第三方主题；个性化通过强调色预设/自定义 hex 与界面字体完成。Arc 浅色与深色使用同一套语义令牌，页面不直接判断主题名取色。
 - **Arc 布局**：
   - 窗口外壳采用隐藏标题栏（`mainWindowOptions`：`TitleBarHidden`、高 36、最小 `960×640`），保留原生边缘、阴影与三键；顶栏通过 `c.TitleBar()`（`ui.Reader[ui.TitleBar]`）的 `Right` 安全区让出系统按钮并加 `DragWindow()`。
   - 左侧竖向侧边栏承载发行版与功能入口（搜索、分组、选中态、折叠），视觉上直接融入壳层，不堆叠厚重面板；收起后可用指针悬停/快捷键滑出。
@@ -148,7 +148,6 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 - **界面文字走 `a.t("key", args...)` / `i18n.T(lang, key, args...)`**：所有可见文字的中英文都写入 `internal/i18n/`（`catalog.go`、`visual.go`、`workbench.go`）。`TestCatalogComplete` 要求双向非空且不能中英相同（`app.title` 除外），`TestViewI18nKeysExist` 静态扫描 `a.t("...")`，缺失词条会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
 - **语言约定**：标识符、类型名、API 与 git 提交信息用**英文**；注释与面向本语言用户的项目说明可以用中文，沿用文件内既有风格。注释写完整句子，解释「为什么」和不变量（尤其是锁、代际、取消与失败不回滚等语义）。
-- **不改生成文件**：`internal/theme/themes_gen.go` 由 `internal/theme/gen` 生成，改主题数据请改源并重新生成；`docs/classic-themes.json` 与生成结果保持一致。
 - **新依赖要克制**：先看标准库与 MyGo v1.0.0-beta.14 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架；新增或升级依赖时同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE` 中的版本与授权文本。
 - **测试约定**：
   - 每个领域包（`platform`、`wsl`、`tasks`、`settings`、`config`、`actions`、`i18n`、`theme`）的公开行为都要有单元测试；文件系统测试用 `t.TempDir()`，外部进程用假 `platform.Runner`，网络类逻辑用 `httptest` / 注入假实现。

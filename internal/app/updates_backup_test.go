@@ -275,14 +275,14 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		a := previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		a.Page = "backup"
 		a.SidebarCollapsed = true
 		a.BackupTab = 1
 		a.BackupTarget = identity(a.Distros[1])
 		render(fmt.Sprintf("backup-export-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
 		a = previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		if dark {
 			a.SetLanguage(1)
 		}
@@ -292,7 +292,7 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 		a.OpenSettings()
 		render(fmt.Sprintf("settings-update-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
 		a = previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		if dark {
 			a.SetLanguage(1)
 		}
@@ -303,7 +303,7 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 		a.OpenSettings()
 		render(fmt.Sprintf("settings-update-downloading-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
 		a = previewApp(t)
-		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		a.SetThemeID(map[bool]string{false: "light", true: "dark"}[dark])
 		if dark {
 			a.SetLanguage(1)
 		}

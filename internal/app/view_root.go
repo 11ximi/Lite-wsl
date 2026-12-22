@@ -178,7 +178,7 @@ func (a *App) viewRoot(c *ui.Context) {
 	const cardInsetLeft float32 = 8
 
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
-	if vibrancy && !d.Opaque {
+	if vibrancy {
 		// The implicit window root must be transparent for acrylic to show through.
 		c.Root().Style(style.Background(style.Transparent))
 		root.Style(style.Background(style.Transparent))
@@ -188,7 +188,7 @@ func (a *App) viewRoot(c *ui.Context) {
 	root.Children(func() {
 		a.viewApplicationTitleBar()
 		workspaceBg := workspacePaneBg(d)
-		if a.Page == "settings" && vibrancy && !d.Opaque {
+		if a.Page == "settings" && vibrancy {
 			workspaceBg = settingsGlassBg(d)
 		}
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0),

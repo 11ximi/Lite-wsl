@@ -13,9 +13,9 @@ import (
 
 // designTokens 定义 Arc 风格语义令牌：
 // 外层壳层（Shell/Sidebar）、圆角内容工作区（WorkspaceBg/Canvas）、卡片（Surface/Panel）与
-// 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由内置/经典主题派生并保障对比度。
+// 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由 Arc Light/Dark 主题派生并保障对比度。
 type designTokens struct {
-	Dark, Opaque                                                         bool
+	Dark                                                                 bool
 	Shell, WorkspaceBg, CardBorder, SidebarActive                        s.Color
 	Canvas, Sidebar, Panel, Surface, Inset                               s.Color
 	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      s.Color
@@ -177,24 +177,16 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 
 	// 4 级发丝线（对齐 Tern --l1..--l4：6%/9%/14%/22% 浅色、7%/10%/15%/24% 深色）。
 	var line1, line2, line3, line4 s.Color
-	if t.Border == "" {
-		if dark {
-			line1 = mix(surface, text, 0.07)
-			line2 = mix(page, text, 0.10)
-			line3 = mix(page, text, 0.15)
-			line4 = mix(page, text, 0.24)
-		} else {
-			line1 = mix(surface, text, 0.06)
-			line2 = mix(page, text, 0.09)
-			line3 = mix(page, text, 0.14)
-			line4 = mix(page, text, 0.22)
-		}
+	if dark {
+		line1 = mix(surface, text, 0.07)
+		line2 = mix(page, text, 0.10)
+		line3 = mix(page, text, 0.15)
+		line4 = mix(page, text, 0.24)
 	} else {
-		rawBorder := s.Hex(t.Border)
-		line1 = mix(surface, rawBorder, 0.42)
-		line2 = mix(page, rawBorder, 0.56)
-		line3 = mix(page, rawBorder, 0.85)
-		line4 = mix(rawBorder, text, 0.20)
+		line1 = mix(surface, text, 0.06)
+		line2 = mix(page, text, 0.09)
+		line3 = mix(page, text, 0.14)
+		line4 = mix(page, text, 0.22)
 	}
 
 	selection := s.Hex(t.Selection)
@@ -228,9 +220,9 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	if contrast(text, surface) < contrast(text, bg) {
 		bg = surface
 	}
-	// 侧栏、顶栏与页脚直接画在强调色壳层（sidebarSurface / Opaque 主题的 Shell）上，
+	// 侧栏、顶栏与页脚直接画在半透明/混合壳层（sidebarSurface）上，
 	// 次文字需在壳层底色上同样达到 4.5:1，而不只是页面与卡片底色。
-	shellBase := shellBaseFor(sidebar, accent, dark, t.Opaque)
+	shellBase := shellBaseFor(sidebar, accent, dark)
 	muted := ensureContrast(s.Hex(t.Muted), bg, dark)
 	text2 := mix(text, muted, 0.55)
 	if contrast(text2, shellBase) < 4.5 {
@@ -283,7 +275,7 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 		modalBackdrop = s.RGBA(24, 26, 44, 0.28)
 	}
 
-	// Arc 壳层与圆角工作区卡片：经典主题若 Page 与 Sidebar 同色，微调工作区底色以保持层级。
+	// Arc 壳层与圆角工作区卡片：Page 与 Sidebar 亮度接近时微调工作区底色以保持层级。
 	shell := sidebar
 	workspaceBg := page
 	var cardBorder, sidebarActive s.Color
@@ -303,7 +295,6 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 
 	return designTokens{
 		Dark:              dark,
-		Opaque:            t.Opaque,
 		Shell:             shell,
 		WorkspaceBg:       workspaceBg,
 		CardBorder:        cardBorder,
@@ -450,12 +441,8 @@ func sidebarBase(shell, accent s.Color, dark bool) s.Color {
 	return mix(shell, accent, amount)
 }
 
-// shellBaseFor 返回无材质时壳层文字的底色：Opaque 主题实际画在 Shell 上，
-// 其余主题画在强调色混合壳层上（与 shellChrome 的不透明分支一致）。
-func shellBaseFor(shell, accent s.Color, dark, opaque bool) s.Color {
-	if opaque {
-		return shell
-	}
+// shellBaseFor 返回无材质时壳层文字的底色：即 shellChrome 无材质回退的混合壳层。
+func shellBaseFor(shell, accent s.Color, dark bool) s.Color {
 	return sidebarBase(shell, accent, dark)
 }
 
@@ -465,12 +452,9 @@ func sidebarSurface(d designTokens) s.Color {
 }
 
 // shellChrome 返回外层壳层底色：系统材质可用时以低不透明度中性玻璃透出材质（主题色仅轻微染色），
-// 否则回退到不透明的主题壳层。Opaque Glass 等特殊主题保持完全不透明。
+// 否则回退到不透明的主题壳层。
 func shellChrome(d designTokens) s.Color {
 	c := ui.Current()
-	if d.Opaque {
-		return d.Shell
-	}
 	base := sidebarSurface(d)
 	if c.Vibrancy().Peek() {
 		if d.Dark {
@@ -483,12 +467,9 @@ func shellChrome(d designTokens) s.Color {
 
 // workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时以中性半透明玻璃叠在壳层上
 // （Dark 0.58 / Light 0.74，与壳层合成后约 0.67/0.83），仅混入极少量强调色点缀，
-// 让玻璃透出材质同时保证页面文字可读。无材质环境或特殊 Opaque 主题使用不透明 WorkspaceBg。
+// 让玻璃透出材质同时保证页面文字可读。无材质环境使用不透明 WorkspaceBg。
 func workspacePaneBg(d designTokens) s.Color {
 	c := ui.Current()
-	if d.Opaque {
-		return d.WorkspaceBg
-	}
 	if c.Vibrancy().Peek() {
 		amount := float32(0.03)
 		if !d.Dark {
@@ -503,11 +484,11 @@ func workspacePaneBg(d designTokens) s.Color {
 	return d.WorkspaceBg
 }
 
-// tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用且非 Opaque 主题时
-// 只叠加半透明底色，让下层玻璃透出来，无材质环境或特殊主题保持原色不透明。
+// tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用时只叠加半透明底色，
+// 让下层玻璃透出来，无材质环境保持原色不透明。
 func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s.Color {
 	c := ui.Current()
-	if !c.Vibrancy().Peek() || d.Opaque {
+	if !c.Vibrancy().Peek() {
 		return col
 	}
 	alpha := darkAlpha
@@ -520,9 +501,6 @@ func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s
 // settingsGlassBg 是设置页与设置模态专用的玻璃底色：设置内容层级多、容易与下层页面叠层，
 // 因此比普通工作区更实（Dark 0.80 / Light 0.88），保留透明玻璃但不直接穿透。
 func settingsGlassBg(d designTokens) s.Color {
-	if d.Opaque {
-		return d.WorkspaceBg
-	}
 	base := d.WorkspaceBg
 	if !d.Dark {
 		base = d.Panel
@@ -535,22 +513,16 @@ func settingsGlassBg(d designTokens) s.Color {
 }
 
 // modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
-// 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来；Opaque 主题保持完全不透明。
+// 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来。
 func modalGlassBg(d designTokens) s.Color {
-	if d.Opaque {
-		return d.Surface
-	}
 	if d.Dark {
 		return s.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.86)
 	}
 	return s.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.90)
 }
 
-// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色；Opaque 主题保持不透明。
+// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
 func modalSidebarBg(d designTokens) s.Color {
-	if d.Opaque {
-		return d.Shell
-	}
 	if d.Dark {
 		return s.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.86)
 	}

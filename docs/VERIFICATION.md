@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### 移除终端系第三方主题
+
+- 改动：项目定位为 WSL 管理器而非终端软件，外观设置只保留模式（跟随系统/浅色/深色，即 Arc Light/Arc Dark）+ 强调色 + 界面字体；删除 6 套经典主题（`themes_gen.go`、`docs/classic-themes.json`、`internal/theme/gen`）与 10 套额外主题（含 Opaque Glass 两套）及 `Theme.Opaque/Border` 字段与对应玻璃/边框分支；未知或旧主题 ID 由 `theme.Normalize` 回退 Arc Dark，不让设置文件失效。
+- 测试：重写 `internal/theme` 测试（模式校验、旧主题回退、解析与强调色）；更新 `theme_test.go`（默认/跟随系统/持久化/对比度 `TestThemeContrast`/外观模式与窄窗）、`glass_regression_test.go`、`customization_test.go`、`theme_preview_test.go`、`visual_test.go`、`workbench_test.go`、`tern_test.go` 与预览场景，移除 `TestOpaqueGlassThemesStayOpaqueOnAllPages`。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .`、Windows amd64 交叉编译通过；导出并目检外观设置页（仅模式/强调色/字体）。
+- 未验证：真实 Windows 窗口中的外观页渲染与旧 `settings.json` 升级（headless 已断言回退 Arc Dark）。
+
 ### 更新状态内联到版本检查行
 
 - 改动：把检查中、已是最新、下载进度（阶段文字 + 百分比 + `ProgressBar`，总长度未知时不确定动画）、等待/就绪/安装中状态从版本检查行下方移到该行中部空位，与「检查更新」按钮同排显示，避免在常规页向下滚动才能看到进度与「已是最新」提示；下方保留「发现新版本」操作行与错误 notice；进度/阶段仍由绑定信号实时刷新。
