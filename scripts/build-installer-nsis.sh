@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.4.1}"
+version="${version:-0.4.2}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 package_dir="${LITE_WSL_PACKAGE_DIR:-$install_dir}"
 install_mode="${LITE_WSL_INSTALL:-1}"

@@ -291,6 +291,25 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 		a.SettingsQuery = "更新"
 		a.OpenSettings()
 		render(fmt.Sprintf("settings-update-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
+		a = previewApp(t)
+		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		if dark {
+			a.SetLanguage(1)
+		}
+		a.Updates = &fakeUpdates{automatic: true}
+		a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "downloading",
+			Stage: a.t("update.downloadingBytes", "3.0 MiB", "8.0 MiB"), Downloaded: 3 << 20, Total: 8 << 20}
+		a.SettingsQuery = "更新"
+		a.OpenSettings()
+		render(fmt.Sprintf("settings-update-downloading-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
+		a = previewApp(t)
+		a.SetThemeID(map[bool]string{false: "light", true: "one-dark-pro"}[dark])
+		if dark {
+			a.SetLanguage(1)
+		}
+		a.Updates = &fakeUpdates{automatic: true}
+		a.OpenSettings()
+		render(fmt.Sprintf("settings-general-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
 	}
 }
 

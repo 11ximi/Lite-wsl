@@ -126,7 +126,9 @@ func errorBannerTransition() s.Attr {
 // ternSwitch 使用原生 Switch 的可访问行为并保留调用方将布尔值写回业务模型。
 func ternSwitch(key, label string, on *bool, changed ...func(bool)) ui.Element {
 	model := bindBoolModel(on)
-	btn := ui.Switch(model, label).Key(key)
+	// 开关不渲染可见的重复标签：行标题已是同一文案，控件统一贴右对齐；
+	// label 仍作为无障碍名称与测试查找名保留。
+	btn := ui.Switch(model, "").Label(label).Key(key)
 	btn.OnChange(func() {
 		v := model.Peek()
 		*on = v

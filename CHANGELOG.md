@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.2
+
+- 设置页布局：将「升级 WSL」并入「运行偏好」卡片底部（搜索只命中时仍单独显示）；开关不再重复渲染可见标签文字，无障碍名称保留，所有开关与「检查并升级 / 检查更新」按钮统一右对齐；精简各设置项中英文描述小字。
+- 更新下载体验：下载阶段显示状态卡（阶段文字、百分比与进度条，总长度未知时显示不确定动画）；等待/就绪/安装阶段显示对应图标与简短说明；下载进度与阶段文字改由绑定信号驱动，逐字节回调不再重建整个设置页。
+- 新增回归测试 `TestSettingsSwitchesAlignRightWithoutDuplicateLabels`、`TestUpdateDownloadShowsProgressAndSignalsRefresh`，导出并目检 `settings-general-*` 与 `settings-update-downloading-*` 预览。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、重点包 `-race` 与 Windows amd64 交叉编译；未在真实 Windows 上验证安装升级、重启交接、真实下载进度回调与在线更新；详见 [v0.4.2 发行说明](docs/releases/v0.4.2.md)。
+
 ## v0.4.1
 
 - 修复 MyGo 1.0 保留式视图下的选中态与刷新问题：侧栏关闭 List 内建选中底色并改用 `ListRow.Selected()` 绑定（不再残留旧胶囊/蓝色残块）；侧栏行状态点、文字色、工具提示与默认星标随状态刷新；工具提示移到行右侧不再遮挡分组标题。

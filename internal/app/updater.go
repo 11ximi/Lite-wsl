@@ -8,10 +8,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/platform"
 )
 
-const Version = "0.4.1"
+const Version = "0.4.2"
 
 // 检查更新覆盖元数据请求与重试；下载与安装由官方 MyGo 更新器执行并验签。
 const (
@@ -310,6 +311,8 @@ func (u *AutoUpdater) Download() {
 	a.Update.Auto = false
 	a.Update.Kind, a.Update.Stage, a.Update.Error = "downloading", a.t("update.downloading"), ""
 	a.Update.Downloaded, a.Update.Total = 0, 0
+	a.updateProgressSignal().Set(-1)
+	a.updateStageSignal().Set(a.Update.Stage)
 	a.invalidate()
 	report := func(done, total int64) {
 		apply := func() {
@@ -322,7 +325,9 @@ func (u *AutoUpdater) Download() {
 			} else {
 				a.Update.Stage = a.t("update.downloading")
 			}
-			a.invalidate()
+			// 进度只写绑定信号：逐字节重建整个设置页会打断输入与滚动，进度条本身由 ProgressBar 绑定刷新。
+			a.updateProgressSignal().Set(updateProgressRatio(done, total))
+			a.updateStageSignal().Set(a.Update.Stage)
 		}
 		if a.Dispatch != nil {
 			a.Dispatch(apply)
@@ -342,10 +347,14 @@ func (u *AutoUpdater) Download() {
 			a.Update.Kind, a.Update.Stage, a.Update.Auto = "", "", false
 			a.Update.Downloaded, a.Update.Total = 0, 0
 			a.Update.Error = a.t("update.downloadFailed", err.Error())
+			a.updateProgressSignal().Set(-1)
+			a.updateStageSignal().Set("")
 			return
 		}
 		a.Update.Downloaded, a.Update.Total = 0, 0
 		a.Update.Kind, a.Update.Stage = "ready", a.t("update.ready")
+		a.updateProgressSignal().Set(1)
+		a.updateStageSignal().Set(a.Update.Stage)
 		u.beginAutomatic()
 	})
 }
@@ -394,6 +403,37 @@ func (u *AutoUpdater) OpenPage(address string) {
 			a.Update.Error = err.Error()
 		}
 	})
+}
+
+// updateProgressRatio 把已下载字节换算为 0..1；总长度未知时返回负值，让 ProgressBar 显示不确定进度。
+func updateProgressRatio(done, total int64) float32 {
+	if total <= 0 {
+		return -1
+	}
+	r := float32(done) / float32(total)
+	if r < 0 {
+		r = 0
+	}
+	if r > 1 {
+		r = 1
+	}
+	return r
+}
+
+// updateProgressSignal 与 updateStageSignal 让下载进度与阶段文字只驱动更新卡片内的绑定，
+// 不在每次字节回调时重建整个设置页。
+func (a *App) updateProgressSignal() *ui.Signal[float32] {
+	if a.updateProgress == nil {
+		a.updateProgress = ui.NewSignal(updateProgressRatio(a.Update.Downloaded, a.Update.Total))
+	}
+	return a.updateProgress
+}
+
+func (a *App) updateStageSignal() *ui.Signal[string] {
+	if a.updateStage == nil {
+		a.updateStage = ui.NewSignal(a.Update.Stage)
+	}
+	return a.updateStage
 }
 
 // Close invalidates submissions from late network results.
