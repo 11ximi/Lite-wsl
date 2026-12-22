@@ -11,7 +11,7 @@ import (
 	"lite-wsl/internal/update"
 )
 
-const Version = "0.3.11"
+const Version = "0.3.12"
 
 // 检查更新串行经过最新版跳转、SHA256SUMS 与安装包 HEAD；给慢速代理链路留足重试预算。
 const updateCheckTimeout = 90 * time.Second

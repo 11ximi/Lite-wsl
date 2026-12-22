@@ -402,3 +402,13 @@
 - 回归测试：新增 `TestNoRawTransparentSeamsAroundWorkspace` 断言三处间隙 alpha 在 0–254 之间（为强调色半透明玻璃而非完全透明）；既有 `TestAllPagesKeepGlassWithVibrancy`、`TestOpaqueGlassThemesStayOpaqueOnAllPages`、`TestEveryDialogUsesGlassMaterial`、`TestArcGlassRendersTransparentRootWithVibrancy` 继续通过。
 - 验证：`gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、Windows amd64/ARM64 交叉编译通过。
 - 仍未验证：真实 Windows 11 窗口上的最终玻璃观感（本轮只有 headless 像素断言与截图/像素分析；用户在深色背景下观感仍会偏弱，需在亮色或内容丰富的窗口前方观察）。
+
+## v0.3.12：资源采样错误可读化与 WSL 重启确认
+
+- 现象：用户截图显示 `Ubuntu1: 资源采样失败: 命令失败 (exit=4294967295): exit status 0xffffffff`，随后确认是 WSL 崩溃；旧界面直接展示退出码且没有恢复入口。
+- 实现：`internal/app/resource_errors.go` 把资源错误按 WSL 服务异常、发行版内采样执行失败、格式错误、权限/功能/虚拟化/停止态/取消分类，按中英文渲染为可读原因与建议，不展示退出码；连续两次可恢复故障或超时后，通过现有确认弹窗提供「立即重启 WSL」和「稍后手动重启」，同一故障签名稍后不重复弹窗，恢复后重置；立即重启前检查运行中任务，确认后调用 `Backend.Lifecycle(ctx, "shutdown", wsl.Distro{})` 并以只读 `Backend.List` 重新初始化 WSL，不自动启动任何发行版。
+- 不改后端命令语义：未新增自动重启循环；权限、功能未启用、虚拟化、输出格式与停止态错误不会误报为重启可解决。
+- 测试：`TestResourceNoticeClassifiesErrorsWithoutRawExit`、`TestResourceNoticeNonRestartableErrorsDoNotOfferRestart`、`TestRepeatedResourceFailureOffersRestartOnceAndResetsAfterRecovery`、`TestRepeatedSamplingTimeoutOffersRestart`、`TestImmediateWSLRestartChecksBusyTasksAndShutsDown`、`TestWSLRestartFailureDoesNotExposeRawError`，并更新 `TestResourceNoticeLocalizesTimeout`。
+- 验证命令与结果：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部包通过；`go test -race ./internal/app ./internal/wsl ./internal/i18n ./internal/tasks -count=1` 通过；Windows amd64/ARM64 交叉编译通过（临时产物已删除）。
+- 预览：`LITE_WSL_PREVIEW_DIR=/tmp/lite-wsl-restart-previews go test ./internal/app -run TestWSLRestartConfirmPreviews -count=1` 导出并目检 `wsl-restart-{zh,en}-{light,dark}.png`：960×640 最小窗口下标题、说明、受影响发行版列表和两个按钮均可见，无中英文截断。
+- 仍未验证：真实 Windows 上 WSL 崩溃时的恢复流程、真实 `wsl --shutdown` 后只读 `List` 重新初始化时序与系统级异常；本轮仅 fake backend/headless 弹窗与静态交叉编译，未触碰真实 WSL 或用户配置。

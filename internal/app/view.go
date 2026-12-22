@@ -207,10 +207,20 @@ func (a *App) View(c *ui.Context) {
 // isDangerConfirm 标识需要使用危险样式的确认操作。
 func isDangerConfirm(kind string) bool {
 	switch kind {
-	case "unregister", "shutdown", "stop", "restart", "clearglobal", "clearconf", "actiondelete", "discardwslconfig", "reloadwslconfig":
+	case "unregister", "shutdown", "stop", "restart", "restartwsl", "clearglobal", "clearconf", "actiondelete", "discardwslconfig", "reloadwslconfig":
 		return true
 	}
 	return false
+}
+
+func (a *App) confirmDistroList(names []string) string {
+	if len(names) == 0 {
+		return a.t("mon.noRunningDistros")
+	}
+	if len(names) > 3 {
+		return a.t("mon.distroListMore", strings.Join(names[:3], a.t("common.listSep")), len(names))
+	}
+	return strings.Join(names, a.t("common.listSep"))
 }
 
 func (a *App) viewConfirm(c *ui.Context) {
@@ -243,6 +253,8 @@ func (a *App) viewConfirm(c *ui.Context) {
 					title = a.t("actions.deleteTitle")
 				case "discardwslconfig", "reloadwslconfig":
 					title = a.t("wslconf.discardTitle")
+				case "restartwsl":
+					title = a.t("confirm.restartWsl.title")
 				case "manage":
 					if cf.Input == "compact" {
 						title = a.t("manage.compact")
@@ -295,11 +307,17 @@ func (a *App) viewConfirm(c *ui.Context) {
 			body(a.t("quit.busy"))
 		case "discardwslconfig", "reloadwslconfig":
 			body(a.t("wslconf.discardBody"))
+		case "restartwsl":
+			body(a.t("confirm.restartWsl.body", a.confirmDistroList(cf.Names)))
 		}
 		notice(c, cf.Err, true)
 		separator(c)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			actionButton(c, a.t("common.cancel"), "", secondary).OnClick(func() { a.Confirm = nil; a.invalidate() })
+			cancelLabel := a.t("common.cancel")
+			if cf.Kind == "restartwsl" {
+				cancelLabel = a.t("confirm.restartWsl.later")
+			}
+			actionButton(c, cancelLabel, "", secondary).OnClick(func() { a.Confirm = nil; a.invalidate() })
 			label := a.t("common.confirm")
 			if cf.Kind == "unregister" {
 				label = a.t("confirm.unregister.action")
@@ -307,6 +325,8 @@ func (a *App) viewConfirm(c *ui.Context) {
 				label = a.t("actions.deleteConfirm")
 			} else if cf.Kind == "discardwslconfig" || cf.Kind == "reloadwslconfig" {
 				label = a.t("wslconf.discardAction")
+			} else if cf.Kind == "restartwsl" {
+				label = a.t("confirm.restartWsl.now")
 			}
 			kind := primary
 			if danger {

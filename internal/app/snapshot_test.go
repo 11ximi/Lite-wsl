@@ -66,18 +66,20 @@ func TestFetchSnapshotSamplingTimeoutKeepsPartialSnapshot(t *testing.T) {
 	}
 }
 
-// 采样超时文案按当前语言渲染，并与后端原文提示合并。
+// 采样超时文案按当前语言渲染，并与结构化后的原因合并且不暴露退出码。
 func TestResourceNoticeLocalizesTimeout(t *testing.T) {
 	a := &App{Lang: "zh", ResourceNote: "Ubuntu: 资源采样失败: exit=2", ResourceTimeout: true}
-	if got := a.resourceNotice(); got != "Ubuntu: 资源采样失败: exit=2; 采样超时（系统繁忙）" {
-		t.Fatalf("中文提示=%q", got)
+	zh := a.resourceNotice()
+	if !strings.Contains(zh, "Ubuntu") || !strings.Contains(zh, "发行版内的资源采样命令执行失败") || !strings.Contains(zh, "采样超时，系统可能繁忙或无响应") || strings.Contains(zh, "exit=") {
+		t.Fatalf("中文提示=%q", zh)
 	}
 	a.Lang = "en"
-	if got := a.resourceNotice(); got != "Ubuntu: 资源采样失败: exit=2; Sampling timed out (system busy)" {
-		t.Fatalf("英文提示=%q", got)
+	en := a.resourceNotice()
+	if !strings.Contains(en, "Ubuntu") || !strings.Contains(en, "The resource sampling command failed") || !strings.Contains(en, "Sampling timed out") || strings.Contains(en, "exit=") {
+		t.Fatalf("英文提示=%q", en)
 	}
 	a.ResourceTimeout = false
-	if got := a.resourceNotice(); got != "Ubuntu: 资源采样失败: exit=2" {
+	if got := a.resourceNotice(); strings.Contains(got, "Sampling timed out") || strings.Contains(got, "exit=") {
 		t.Fatalf("无超时时不应追加文案=%q", got)
 	}
 }

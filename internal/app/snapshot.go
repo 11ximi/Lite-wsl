@@ -5,7 +5,6 @@ import (
 	"errors"
 	"lite-wsl/internal/wsl"
 	"reflect"
-	"strings"
 	"time"
 )
 
@@ -65,42 +64,37 @@ func (a *App) syncResourceSampling() {
 	}
 }
 
-// resourceNotice 合成当前资源的降级提示：后端原文在前，采样超时文案按当前语言追加。
-func (a *App) resourceNotice() string {
-	var parts []string
-	if s := strings.TrimSpace(a.ResourceNote); s != "" {
-		parts = append(parts, s)
-	}
-	if a.ResourceTimeout {
-		parts = append(parts, a.t("mon.sampleTimeout"))
-	}
-	return strings.Join(parts, "; ")
-}
+// resourceNotice 及故障分类在 resource_errors.go；这里只负责合成快照状态。
 
 // ApplySnapshot 同时更新发行版、默认项和资源，结果未变化时不要求重绘。
 func (a *App) ApplySnapshot(s Snapshot) bool {
-	if reflect.DeepEqual(a.Distros, s.Distros) && reflect.DeepEqual(a.Resources, s.Resources) && a.ResourceNote == s.Note && a.ResourceTimeout == s.SamplingTimeout && a.ListErr == "" {
-		return false
-	}
-	previous, _ := a.SelectedDistro()
-	a.Loading = false
-	a.Distros = s.Distros
-	a.Resources = s.Resources
-	a.recordResourceHistory()
-	a.RebuildResourceLabels()
-	a.ResourceNote = s.Note
-	a.ResourceTimeout = s.SamplingTimeout
-	a.ListErr = ""
-	a.validateSelection()
-	if current, ok := a.SelectedDistro(); ok && identity(previous) != identity(current) {
-		a.LoadDetails()
-	}
-	if a.Page == "distros" && a.DetailTab == 1 && a.ConfigSubTab == 1 {
-		if current, ok := a.SelectedDistro(); ok {
-			a.EnsureDistroConfigLoaded(current)
+	changed := !(reflect.DeepEqual(a.Distros, s.Distros) && reflect.DeepEqual(a.Resources, s.Resources) && a.ResourceNote == s.Note && a.ResourceTimeout == s.SamplingTimeout && a.ListErr == "")
+	if changed {
+		previous, _ := a.SelectedDistro()
+		a.Loading = false
+		a.Distros = s.Distros
+		a.Resources = s.Resources
+		a.recordResourceHistory()
+		a.RebuildResourceLabels()
+		a.ResourceNote = s.Note
+		a.ResourceTimeout = s.SamplingTimeout
+		a.ListErr = ""
+		a.validateSelection()
+		if current, ok := a.SelectedDistro(); ok && identity(previous) != identity(current) {
+			a.LoadDetails()
+		}
+		if a.Page == "distros" && a.DetailTab == 1 && a.ConfigSubTab == 1 {
+			if current, ok := a.SelectedDistro(); ok {
+				a.EnsureDistroConfigLoaded(current)
+			}
 		}
 	}
-	return true
+	// 相同故障提示不会改变资源状态，仍需累计连续失败次数，否则重复失败永远不弹恢复提示。
+	a.trackResourceFailure(s.Note, s.SamplingTimeout)
+	if a.maybeOfferWSLRestart() {
+		changed = true
+	}
+	return changed
 }
 func (a *App) validateSelection() {
 	if a.Selected == "" {

@@ -189,7 +189,6 @@ func init() {
 		"wslconf.reclaim.gradual":    {"渐进回收（推荐）：空闲约 5 分钟后缓慢释放缓存内存，兼顾性能与占用。", "Gradual (recommended): slowly releases cached memory after ~5 min idle."},
 		"wslconf.reclaim.dropcache":  {"立即回收：空闲时立刻释放全部缓存内存，最省内存但再次访问可能变慢。", "Drop cache: immediately frees cached memory when idle; lowest RAM usage, slower warm-up."},
 		"mon.sampling":               {"采样中…", "Sampling…"},
-		"mon.sampleTimeout":          {"采样超时（系统繁忙）", "Sampling timed out (system busy)"},
 		"mon.cores":                  {"%d 逻辑核心 · 负载 %s", "%d logical cores · load %s"},
 		"mon.vmMemSub":               {"虚拟机总占用 %s", "VM total used %s"},
 		"mon.diskFree":               {"根文件系统（df，非 VHDX 文件大小）", "Root filesystem (df, not VHDX file size)"},
@@ -277,6 +276,40 @@ func init() {
 		"diag.kernel":                {"Linux 内核", "Linux kernel"},
 		"diag.windows":               {"Windows 版本", "Windows version"},
 		"backup.importing":           {"校验并导入", "Verify and import"},
+	} {
+		messages[k] = v
+	}
+	for k, v := range map[string][2]string{
+		"mon.sampleTimeout":           {"采样超时，系统可能繁忙或无响应；可稍后重试，持续出现时请重启 WSL。", "Sampling timed out; the system may be busy or unresponsive. Retry later, and restart WSL if this keeps happening."},
+		"mon.sampleIssue":             {"%s：%s。%s", "%s: %s. %s"},
+		"mon.sampleIssueNoName":       {"%s。%s", "%s. %s"},
+		"mon.multipleDistros":         {"%d 个发行版", "%d distributions"},
+		"mon.distroListMore":          {"%s 等共 %d 个发行版", "%s (%d total distributions)"},
+		"mon.noRunningDistros":        {"当前未检测到运行中的发行版", "no running distributions detected"},
+		"mon.issueService":            {"WSL 运行异常或没有响应", "WSL is failing or not responding"},
+		"mon.issueServiceHint":        {"可能发生了崩溃或服务异常，可尝试重启 WSL。", "It may have crashed or its service failed; try restarting WSL."},
+		"mon.issueSample":             {"发行版内的资源采样命令执行失败", "The resource sampling command failed inside the distribution"},
+		"mon.issueSampleHint":         {"可能是 WSL 或发行版暂时异常；若持续出现，可尝试重启 WSL。", "WSL or the distribution may be temporarily unhealthy; restart WSL if this persists."},
+		"mon.issueOther":              {"资源采样暂时无法完成", "Resource sampling could not complete"},
+		"mon.issueOtherHint":          {"请确认发行版可正常运行；持续失败时可尝试重启 WSL。", "Check that the distribution is healthy; restart WSL if the failure persists."},
+		"mon.issueStopped":            {"发行版未运行", "The distribution is not running"},
+		"mon.issueStoppedHint":        {"启动发行版后会自动恢复资源采样。", "Start the distribution to resume resource sampling."},
+		"mon.issueFormat":             {"采样数据无法解析", "The sampling output could not be parsed"},
+		"mon.issueFormatHint":         {"可能是应用与 WSL 输出不兼容，不会修改系统数据；请更新应用或反馈。", "The app may not understand this WSL output; no system data was changed. Update the app or report it."},
+		"mon.issuePermission":         {"当前账户无权访问 WSL", "This account cannot access WSL"},
+		"mon.issuePermissionHint":     {"请检查账户权限或 WSL 服务配置，重启 WSL 通常无法解决。", "Check account permissions or the WSL service configuration; restarting WSL usually will not fix this."},
+		"mon.issueUnavailable":        {"WSL 尚未安装或不可用", "WSL is not installed or unavailable"},
+		"mon.issueUnavailableHint":    {"请先确认已安装并启用适用于 Linux 的 Windows 子系统。", "Check that Windows Subsystem for Linux is installed and enabled."},
+		"mon.issueFeature":            {"Windows 的 WSL 功能未启用", "The Windows WSL feature is not enabled"},
+		"mon.issueFeatureHint":        {"请在 Windows 功能中启用 WSL 后重启系统。", "Enable WSL in Windows Features and restart Windows."},
+		"mon.issueVirtualization":     {"虚拟化不可用", "Virtualization is unavailable"},
+		"mon.issueVirtualizationHint": {"请在固件中启用虚拟化，或检查虚拟机平台功能。", "Enable virtualization in firmware or check the Virtual Machine Platform feature."},
+		"mon.issueCanceled":           {"资源采样已取消", "Resource sampling was canceled"},
+		"mon.issueCanceledHint":       {"操作未完成，可重新刷新资源数据。", "The operation did not finish; refresh the resource data to try again."},
+		"mon.restarting":              {"正在重启 WSL…", "Restarting WSL…"},
+		"mon.restarted":               {"WSL 已重新启动。", "WSL has been restarted."},
+		"mon.restartFailed":           {"重启 WSL 失败：%s", "Failed to restart WSL: %s"},
+		"mon.restartBusy":             {"仍有任务正在运行，请等待任务结束或取消后再重启 WSL。", "A task is still running. Wait for it to finish or cancel it before restarting WSL."},
 	} {
 		messages[k] = v
 	}
