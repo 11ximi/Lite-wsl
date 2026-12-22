@@ -18,6 +18,7 @@ import (
 type Confirm struct {
 	Kind                     string
 	Distro                   wsl.Distro
+	Names                    []string
 	Input                    string
 	Err                      string
 	Text, Original, Identity string
@@ -119,9 +120,12 @@ type App struct {
 	Online    []wsl.Online
 	OnlineErr string
 
-	Resources       map[string]wsl.Resources
-	ResourceNote    string
-	ResourceTimeout bool
+	Resources          map[string]wsl.Resources
+	ResourceNote       string
+	ResourceTimeout    bool
+	ResourceFailure    int
+	ResourcePrompted   string
+	ResourceRestarting bool
 
 	ImportName, ImportDir, ImportArchive string
 	ExportPath, CloneName, CloneDir      string

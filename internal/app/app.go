@@ -211,12 +211,18 @@ func (a *App) ConfirmRun() {
 		c.Err = a.t("confirm.nameMismatch")
 		return
 	}
+	if c.Kind == "restartwsl" && a.Tasks != nil && a.Tasks.BusyAny() {
+		c.Err = a.t("mon.restartBusy")
+		return
+	}
 	a.Confirm = nil
 	switch c.Kind {
 	case "stop", "restart":
 		a.runLifecycle(c.Kind, c.Distro)
 	case "shutdown":
 		a.runLifecycle("shutdown", wsl.Distro{})
+	case "restartwsl":
+		a.restartWSL()
 	case "unregister":
 		a.runLifecycle("unregister", c.Distro)
 	case "actiondelete":
