@@ -285,7 +285,8 @@ func (a *App) configGlobalBool(key, label, hint, section, name string, defaultOn
 			a.commitConfigField(&a.WSLConfigText, &a.WSLConfigErr, section, name, val)
 			a.invalidate()
 		}
-		ui.Switch(sig, label).Key("wsl-" + key).OnChange(apply)
+		// 与设置页一致：开关只显示轨道并贴右对齐，label 作为无障碍名称保留。
+		ui.Switch(sig, "").Label(label).Key("wsl-" + key).OnChange(apply)
 	})
 }
 
@@ -388,6 +389,7 @@ func (a *App) configBool(label, hint, section, key string) {
 			}
 			a.invalidate()
 		}
-		ui.Switch(sig, label).Key("conf-" + section + "-" + key).OnChange(apply)
+		// 与设置页一致：开关只显示轨道并贴右对齐，label 作为无障碍名称保留。
+		ui.Switch(sig, "").Label(label).Key("conf-" + section + "-" + key).OnChange(apply)
 	})
 }
