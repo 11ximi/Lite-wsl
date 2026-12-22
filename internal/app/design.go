@@ -460,7 +460,10 @@ func shellChrome(d designTokens) s.Color {
 		if d.Dark {
 			return s.RGBA(base.R, base.G, base.B, 0.22)
 		}
-		return s.RGBA(base.R, base.G, base.B, 0.36)
+		// 浅色玻璃叠在偏暗的桌面材质上容易显灰：基色向白提亮并提高不透明度，
+		// 在保留轻微透感的同时呈现浅色侧栏。
+		light := mix(base, s.RGB(255, 255, 255), 0.30)
+		return s.RGBA(light.R, light.G, light.B, 0.68)
 	}
 	return base
 }

@@ -83,6 +83,20 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	if !tt.HasText(stage) || !tt.HasText("25%") {
 		t.Fatalf("下载进度描述或百分比缺失: %s", texts(tt))
 	}
+	// 下载中不再在下方重复一行「发现新版本 x」（标题栏入口按钮不计入文本节点）。
+	countText := func(label string) int {
+		n := 0
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleText && node.Name == label {
+				n++
+			}
+		}
+		return n
+	}
+	availableLabel := a.t("update.available") + " 0.4.2"
+	if countText(availableLabel) != 0 {
+		t.Fatalf("下载阶段不应重复显示发现新版本行: %d", countText(availableLabel))
+	}
 	bar, ok := tt.AccessByRole(ui.RoleProgress, a.t("update.progressLabel"))
 	if !ok || bar.Bounds.W <= 0 {
 		t.Fatal("缺少下载进度条")
@@ -122,5 +136,18 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("update.installRestart")); !ok {
 		t.Fatal("就绪阶段缺少重启并更新按钮")
+	}
+	if countText(availableLabel) != 0 {
+		t.Fatalf("就绪阶段不应重复显示发现新版本行: %d", countText(availableLabel))
+	}
+	// 刚发现更新（未下载）时「发现新版本 x」只在版本检查行出现一次，下方仅保留操作按钮。
+	a.Update = UpdateInfo{Available: true, Version: "0.4.2"}
+	a.invalidate()
+	tt.Frame()
+	if countText(availableLabel) != 1 {
+		t.Fatalf("发现新版本提示应只出现一次，实际 %d: %s", countText(availableLabel), texts(tt))
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("update.download")); !ok {
+		t.Fatal("发现新版本后缺少下载并安装按钮")
 	}
 }

@@ -336,9 +336,10 @@ func (a *App) viewUpdates() {
 		a.updateCheckStatus(d, progress, stage, current)
 		actionButton(a.t("update.check"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
 	})
-	if a.Update.Available {
+	if a.Update.Available && (a.Update.Kind == "" || a.Update.Kind == "ready" || a.Update.Kind == "waiting") {
 		insetSeparator()
-		settingRow(a.t("update.available")+" "+a.Update.Version, "", func() {
+		// 状态与「发现新版本 x」已在版本检查行内显示，这里只放右对齐操作按钮，避免重复文案。
+		ui.Row().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 			switch a.Update.Kind {
 			case "":
 				actionButton(a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
@@ -362,8 +363,10 @@ func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], st
 	if a.Update.Available {
 		kind := a.Update.Kind
 		if kind == "" {
-			// 「发现新版本」行在下方（带操作按钮），这里保留占位不重复提示。
-			ui.Box().Style(s.Grow(1))
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+				ui.Text(a.t("update.available")+" "+a.Update.Version).Style(s.FontSize(captionSize), s.TextColor(d.Accent), s.SingleLine(true))
+			})
 			return
 		}
 		stageText := a.Update.Stage
