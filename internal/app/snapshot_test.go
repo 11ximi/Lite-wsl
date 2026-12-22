@@ -158,6 +158,7 @@ func TestResourceSamplingScopeFollowsVisiblePage(t *testing.T) {
 	}
 
 	a.Page = "settings"
+	a.invalidate()
 	tt.Frame()
 	if a.NeedsResourceSample() {
 		t.Fatal("设置页不应采样资源详情")
@@ -167,17 +168,20 @@ func TestResourceSamplingScopeFollowsVisiblePage(t *testing.T) {
 	}
 
 	a.Page = "distros"
+	a.invalidate()
 	tt.Frame()
 	if !a.NeedsResourceSample() || refreshes != 1 {
 		t.Fatalf("回到资源页应立即刷新一次: enabled=%v refreshes=%d", a.NeedsResourceSample(), refreshes)
 	}
 
 	a.DetailTab = 1
+	a.invalidate()
 	tt.Frame()
 	if a.NeedsResourceSample() {
 		t.Fatal("配置页不应采样资源详情")
 	}
 	a.DetailTab = 0
+	a.invalidate()
 	tt.Frame()
 	if !a.NeedsResourceSample() || refreshes != 2 {
 		t.Fatalf("回到资源监视标签应再次立即刷新: enabled=%v refreshes=%d", a.NeedsResourceSample(), refreshes)

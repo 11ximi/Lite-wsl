@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/config"
 )
@@ -160,61 +161,44 @@ func (a *App) ApplyWSLConfigTemplate() {
 	a.invalidate()
 }
 
-func (a *App) viewWSLConfigTemplates(c *ui.Context) {
-	d := design(c)
+func (a *App) viewWSLConfigTemplates() {
+	d := design()
 	preview := a.activeTemplatePreview()
-	panel(c).Gap(10).Children(func() {
-		sectionHeading(c, a.t("template.title"), a.t("template.hint"), "")
-		ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
+	panel().Style(s.Gap(10)).Children(func() {
+		sectionHeading(a.t("template.title"), a.t("template.hint"), "")
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 			for _, tpl := range wslConfigTemplates {
 				active := preview != nil && preview.TemplateID == tpl.ID
-				btn := ui.ButtonBase(c.Key("wsl-template-"+tpl.ID)).Label(a.t(tpl.NameKey)).
-					Height(controlHeight).Padding(0, 12).Radius(controlRadius).TextColor(d.Text)
 				bg, bd := d.FieldBg, d.Line2
 				if active {
 					bg, bd = d.AccentSoft, d.Accent
-				} else if btn.Hovered() {
-					bg, bd = d.HoverSurface, d.Line3
 				}
-				btn.Background(hoverColor(btn, "tpl-bg-"+tpl.ID, bg, active || btn.Hovered())).
-					Border(1, hoverColor(btn, "tpl-bd-"+tpl.ID, bd, active || btn.Hovered())).
-					AccessSelected(active).Tooltip(a.t(tpl.DescKey)).Children(func() {
-					ui.Text(c, a.t(tpl.NameKey)).FontSize(bodySize).SingleLine()
-				}).OnClick(func() {
-					a.PreviewWSLConfigTemplate(tpl.ID)
-					a.invalidate()
-				})
+				ui.ButtonBase().Key("wsl-template-"+tpl.ID).Label(a.t(tpl.NameKey)).AccessSelected(active).Tooltip(a.t(tpl.DescKey)).Style(s.Height(controlHeight), s.Padding(0, 12), s.Radius(controlRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(bd), s.TextColor(d.Text), s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3))).Children(func() {
+					ui.Text(a.t(tpl.NameKey)).Style(s.FontSize(bodySize), s.SingleLine(true))
+				}).OnClick(func() { a.PreviewWSLConfigTemplate(tpl.ID); a.invalidate() })
 			}
 		})
 		if preview != nil {
 			tpl, _ := findWSLConfigTemplate(preview.TemplateID)
-			ui.Column(c).FillWidth().Gap(8).Padding(10, 12).Radius(rowRadius).
-				Background(d.SubtleFill).Border(1, d.Line1).Children(func() {
-				ui.Text(c, a.t(tpl.NameKey)).FontSize(metaSize).FontWeight(600).TextColor(d.Text)
-				ui.Text(c, a.t(tpl.DescKey)).FontSize(captionSize).TextColor(d.Text3).LineHeight(1.35)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12), s.Radius(rowRadius), s.Background(d.SubtleFill), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+				ui.Text(a.t(tpl.NameKey)).Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text))
+				ui.Text(a.t(tpl.DescKey)).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 				for _, change := range preview.Changes {
 					old := change.Old
 					if old == "" {
 						old = a.t("template.unset")
 					}
-					ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, change.Section+"."+change.Key).Font(monoFont).FontSize(captionSize).
-							TextColor(d.Text3).Width(210).Shrink(0).SingleLine()
-						ui.Text(c, old).Font(monoFont).FontSize(captionSize).TextColor(d.Text3).
-							SingleLine().MaxWidth(110)
-						ui.Text(c, "→").FontSize(captionSize).TextColor(d.Text4).Shrink(0)
-						ui.Text(c, change.New).Font(monoFont).FontSize(captionSize).TextColor(d.Success).
-							SingleLine().Grow(1).MinWidth(0)
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Text(change.Section+"."+change.Key).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text3), s.Width(210), s.NoShrink(true), s.SingleLine(true))
+						ui.Text(old).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true), s.MaxWidth(110))
+						ui.Text("→").Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.NoShrink(true))
+						ui.Text(change.New).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Success), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 					})
 				}
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-					ui.Text(c, a.t("template.draftOnly")).FontSize(captionSize).TextColor(d.Text3).Grow(1).MinWidth(160)
-					actionButton(c.Key("wsl-template-cancel"), a.t("common.cancel"), "", ghost).OnClick(func() {
-						a.CancelWSLConfigTemplate()
-					})
-					actionButton(c.Key("wsl-template-apply"), a.t("template.apply"), "check", primary).OnClick(func() {
-						a.ApplyWSLConfigTemplate()
-					})
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Text(a.t("template.draftOnly")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Grow(1), s.MinWidth(160))
+					actionButton(a.t("common.cancel"), "", ghost).Key("template-cancel").OnClick(func() { a.CancelWSLConfigTemplate() })
+					actionButton(a.t("template.apply"), "check", primary).Key("template-apply").OnClick(func() { a.ApplyWSLConfigTemplate() })
 				})
 			})
 		}

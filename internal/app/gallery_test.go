@@ -76,7 +76,7 @@ func TestGalleryAtDeviceScales(t *testing.T) {
 							scene.apply(a)
 						}
 						opts := ui.TesterOptions{Dark: theme.IsDark(cfg.theme, false), Preferences: ui.Preferences{ReduceMotion: reduced}}
-						tt := ui.NewTesterWith(a.View, scene.w, scene.h, opts)
+						tt := ui.NewTesterWith(a.View, float32(scene.w), float32(scene.h), opts)
 						tt.SetScale(scale)
 						tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 						tt.Frame()

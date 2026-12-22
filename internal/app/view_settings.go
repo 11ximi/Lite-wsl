@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/theme"
 )
 
@@ -41,38 +41,30 @@ func (a *App) settingsDirty() bool {
 	return a.Settings.CloseToTray != a.SettingsBaseline.CloseToTray ||
 		a.Settings.Notifications != a.SettingsBaseline.Notifications ||
 		a.Settings.TerminalCommand != a.SettingsBaseline.TerminalCommand ||
-		a.Settings.IDEPath != a.SettingsBaseline.IDEPath ||
-		a.Lang != a.SettingsBaseline.Language ||
-		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic || a.autoInstallEnabled() != a.SettingsBaselineAutoInstall
+		a.Settings.IDEPath != a.SettingsBaseline.IDEPath || a.Lang != a.SettingsBaseline.Language ||
+		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic ||
+		a.autoInstallEnabled() != a.SettingsBaselineAutoInstall
 }
 
-// viewSettingsModal 使用双栏设置窗，保留工作台上下文。
-func (a *App) viewSettingsModal(c *ui.Context) {
-	open := a.SettingsOpen
-	ui.DialogBase(c.Key("settings-modal"), &open, func(backdrop, p ui.Element) {
-		d := design(c)
-		_, height := c.Size()
-		backdrop.Background(d.ModalBackdrop).Transition(backdropTransition())
-		modalH := min(float32(600), max(float32(420), height-60))
-		p.Width(780).MaxWidthPercent(92).Height(modalH).MaxHeightPercent(88).
-			Radius(dialogRadius).Clip().
-			Material(glass.Blur{Radius: 24}).Background(settingsGlassBg(d)).
-			Border(1, d.Line2).Shadow(0, 20, 52, -8, ui.RGBA(0, 0, 0, 0.48)).
-			Transition(modalTransition())
+func (a *App) viewSettingsModal() {
+	beginPageSignals(a)
+	open := pageChoiceSignal(a, &a.SettingsOpen)
+	ui.DialogBase(open, func(backdrop, p ui.Element) {
+		d := design()
+		c := ui.Current()
+		modalH := func() float32 { return min(float32(600), max(float32(420), c.Size().Get().Height-60)) }
+		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
+		p.Key("settings-modal").Material(glass.Blur{Radius: 24}).Style(s.Width(780), s.MaxWidth(s.Percent(92)), s.Height(modalH), s.MaxHeight(s.Percent(88)),
+			s.Radius(dialogRadius), s.Overflow(s.Clip), s.Background(settingsGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
+			s.Shadow(s.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}), modalTransition())
 		if d.Dark {
-			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
+			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}
-		a.viewSettingsTwoPane(c, true)
+		a.viewSettingsTwoPane(true)
 	})
-	if !open {
-		a.CloseSettings()
-	}
 }
 
-// viewSettingsEmbedded 在直接切换 a.Page == "settings" 时呈现同一套 Tern 双栏设置界面。
-func (a *App) viewSettingsEmbedded(c *ui.Context) {
-	a.viewSettingsTwoPane(c, false)
-}
+func (a *App) viewSettingsEmbedded() { beginPageSignals(a); a.viewSettingsTwoPane(false) }
 
 func (a *App) settingsMatchesQuery(parts ...string) bool {
 	q := strings.ToLower(strings.TrimSpace(a.SettingsQuery))
@@ -87,10 +79,11 @@ func (a *App) settingsMatchesQuery(parts ...string) bool {
 	return false
 }
 
-func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
-	d := design(c)
+func (a *App) viewSettingsTwoPane(isModal bool) {
+	c := ui.Current()
+	d := design()
 	a.ensureSettingsBaseline()
-	width, _ := c.Size()
+	width := c.Size().Peek().Width
 	availableWidth := width
 	if isModal {
 		availableWidth = min(float32(780), width*0.92)
@@ -108,283 +101,194 @@ func (a *App) viewSettingsTwoPane(c *ui.Context, isModal bool) {
 	} else if width < 820 {
 		pathInputWidth = 180
 	}
-
-	leftBg := d.WellBg
-	rightBg := d.WorkspaceBg
+	leftBg, rightBg := d.WellBg, d.WorkspaceBg
 	if isModal {
-		// 模态面板本身已经绘制 settingsGlassBg + glass.Blur；内层右栏必须透明，
-		// 否则两层半透明叠加成近乎不透明，设置窗里的磨砂玻璃会消失。
-		leftBg = tintedSurface(c, d, d.Shell, 0.35, 0.45)
-		rightBg = ui.Transparent
-	} else if c.Vibrancy() && !d.Opaque {
-		// 工作区卡片本身已切换为 settingsGlassBg；内层右栏透明避免再叠一层，只让左栏加轻微主题色。
-		leftBg = tintedSurface(c, d, d.WellBg, 0.42, 0.52)
-		rightBg = ui.Transparent
+		leftBg = tintedSurface(d, d.Shell, 0.35, 0.45)
+		rightBg = s.Transparent
+	} else if c.Vibrancy().Peek() && !d.Opaque {
+		leftBg = tintedSurface(d, d.WellBg, 0.42, 0.52)
+		rightBg = s.Transparent
 	}
-
-	ui.Row(c).Fill().MinHeight(0).Background(rightBg).AlignItems(ui.Stretch).Children(func() {
-		// 左栏：Tern 设置导航 + 实时搜索框 + 底部版本与 settings.json 标识。
+	query := pageSignal(a, &a.SettingsQuery)
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Background(rightBg), s.Align(s.Stretch)).Children(func() {
 		navW := float32(184)
 		if compactNav {
 			navW = 152
 		}
-		ui.Column(c).Width(navW).Shrink(0).FillHeight().Padding(12, 10, 0, 10).Gap(8).
-			Background(leftBg).BorderWidth(0, 1, 0, 0).BorderColor(d.Line1).Children(func() {
-			ui.Text(c, a.t("page.settings")).FontSize(cardTitleSize).FontWeight(600).Padding(2, 6).SingleLine()
-
-			sbox := ui.Row(c.Key("settings-search-box")).FillWidth().Height(controlHeight).
-				Padding(0, 5, 0, 8).Gap(6).Radius(controlRadius).Background(d.FieldBg).Border(1, d.Line1)
-			if sbox.FocusWithin() {
-				sbox.Border(1, d.Accent)
-			}
-			sbox.Children(func() {
-				ui.Icon(c, icons["search"]).FontSize(iconXs).TextColor(d.Text3).Shrink(0)
-				inp := ui.TextInputBase(c.Key("settings-search"), &a.SettingsQuery).Grow(1).MinWidth(0).
-					FontSize(bodySize).Label(a.t("settings.search")).Placeholder(a.t("settings.search"))
-				if a.SettingsOpen && c.Shortcut(ui.Cmd, ui.KeyK) {
-					inp.Focus()
-				}
-				if inp.Focused() {
-					sbox.Border(1, d.Accent)
-				}
-				if a.SettingsQuery != "" {
-					clr := ui.ButtonBase(c.Key("settings-search-clear")).Label(a.t("filter.clearSearch")).
-						Size(16, 16).Center().Radius(4).TextColor(d.Text3).Shrink(0)
-					if clr.Hovered() {
-						clr.Background(d.HoverSidebar).TextColor(d.Text)
-					}
-					clr.Children(func() { ui.Icon(c, icons["close"]).FontSize(11) }).OnClick(func() {
-						a.SettingsQuery = ""
-						a.invalidate()
-					})
-				}
-			})
-
-			ui.Column(c).Grow(1).FillWidth().Gap(2).Children(func() {
-				type catItem struct {
-					tab   int
-					icon  string
-					label string
-				}
-				cats := []catItem{
-					{0, "sliders", a.t("settings.catGeneral")},
-					{2, "palette", a.t("settings.appearance")},
-					{3, "wrench", a.t("settings.launchers")},
-					{4, "info", a.t("settings.catDiagnostics")},
-				}
-				for _, cat := range cats {
-					active := a.SettingsTab == cat.tab
-					btn := ui.ButtonBase(c.Key("settings-cat-"+cat.icon)).Label(cat.label).
-						Height(navItemHeight).FillWidth().Radius(controlRadius).Padding(0, 8).Gap(7).
-						Justify(ui.Start).AlignItems(ui.Center).AccessSelected(active)
-					bg, fg := ui.Transparent, d.Text3
-					if active {
-						bg, fg = d.NavSelected, d.Text
-					} else if btn.Hovered() {
-						bg, fg = d.HoverSidebar, d.Text2
-					}
-					btn.Background(hoverColor(btn, "scat-bg", bg, active || btn.Hovered())).
-						TextColor(hoverColor(btn, "scat-fg", fg, active || btn.Hovered()))
-					applyPressScale(c, btn)
-					btn.Children(func() {
-						ic := ui.Icon(c, icons[cat.icon]).FontSize(iconSm).Shrink(0)
-						if active {
-							ic.TextColor(d.Accent)
-						}
-						txt := ui.Text(c, cat.label).FontSize(bodySize).SingleLine().Grow(1).MinWidth(0)
-						if active {
-							txt.FontWeight(500)
-						}
-					}).OnClick(func() {
-						a.SettingsTab = cat.tab
-						a.SettingsQuery = ""
-						a.invalidate()
-					})
-				}
-			})
-
-			ui.Column(c).Shrink(0).FillWidth().Gap(0).Children(func() {
-				ui.Box(c).Height(1).FillWidth().Background(d.Line1)
-				ui.Row(c).Height(34).FillWidth().Padding(0, 4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, a.t("settings.versionTag")).Font(monoFont).
-						FontSize(10).TextColor(d.Text4).SingleLine()
-				})
-			})
-		})
-
-		// 右栏保留固定标题和关闭入口，内容与底部操作分开滚动。
-		ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-			sectionTitle := a.t("settings.catGeneral")
-			switch a.SettingsTab {
-			case 1:
-				sectionTitle = a.t("settings.global")
-			case 2:
-				sectionTitle = a.t("settings.appearance")
-			case 3:
-				sectionTitle = a.t("settings.launchers")
-			case 4:
-				sectionTitle = a.t("settings.catDiagnostics")
-			}
-
-			ui.Row(c).Shrink(0).FillWidth().Padding(14, 22).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, sectionTitle).FontSize(sectionSize).FontWeight(600).LetterSpacing(titleTrack).Grow(1).MinWidth(0).SingleLine()
+		ui.Column().Style(s.Width(navW), s.NoShrink(true), s.Height(s.Fill), s.Padding(12, 10, 0, 10), s.Gap(8), s.Background(leftBg), s.BorderWidth(0, 1, 0, 0), s.BorderColor(d.Line1)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(a.t("page.settings")).Style(s.FontSize(cardTitleSize), s.FontWeight(600), s.Padding(2, 6), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 				if isModal {
-					iconButton(c.Key("settings-close"), a.t("common.close"), "close").OnClick(func() {
-						a.CloseSettings()
-						a.invalidate()
-					})
+					iconButton(a.t("common.close"), "close").Key("settings-close").Style(s.Width(24), s.Height(24)).OnClick(func() { a.CloseSettings(); a.invalidate() })
 				}
 			})
-			ui.Scroll(c.Key("settings-scroll")).Grow(1).Children(func() {
-				ui.Column(c).FillWidth().Padding(4, 22, 24, 22).Gap(16).Children(func() {
-					notice(c, a.Toast, false)
-					searching := strings.TrimSpace(a.SettingsQuery) != ""
-
-					if a.SettingsTab == 1 && !searching {
-						a.viewSettingsGlobalSection(c)
-						return
-					}
-					if a.SettingsTab == 4 && !searching {
-						a.viewDiagnosticsSection(c)
-						return
-					}
-
-					matched := 0
-					showAppearance := searching || a.SettingsTab == 2
-					showGeneral := searching || a.SettingsTab == 0
-					showTools := searching || a.SettingsTab == 3
-					showDiagnostics := searching || a.SettingsTab == 4
-
-					if showAppearance && a.settingsMatchesQuery(
-						a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"),
-						a.t("settings.accent"), a.t("settings.accentHint"), a.t("settings.font"), a.t("settings.fontHint"),
-						"theme", "light", "dark", "arc", "tern", "one dark", "nord", "dracula", "tokyo", "gruvbox", "catppuccin",
-						"accent", "color", "font", "opaque glass", "latte", "everforest", "kanagawa", "rose pine", "ayu", "solarized", "github",
-					) {
-						matched++
-						a.viewSettingsAppearanceSection(c, themeColumns)
-					}
-
-					if showGeneral && a.settingsMatchesQuery(a.t("common.language"), a.t("settings.languageHint"), "language", "english", "中文") {
-						matched++
-						settingGroup(c).Children(func() {
-							settingRow(c, a.t("common.language"), a.t("settings.languageHint"), func() {
-								tabsChanged(c, "language", &a.LangIdx, func(i int) { a.SetLanguage(i); a.invalidate() }, "中文", "English")
-							})
-						})
-					}
-
-					if showGeneral && a.settingsMatchesQuery(
-						a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.trayHint"),
-						a.t("settings.notifications"), a.t("settings.notificationsHint"),
-						a.t("settings.poll"), a.t("settings.pollHint"), "tray", "poll", "notification", "通知",
-					) {
-						matched++
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							settingGroupLabel(c, a.t("settings.behavior"))
-							settingGroup(c).Children(func() {
-								settingRow(c, a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
-									ternSwitch(c, "close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray)
-								})
-								insetSeparator(c)
-								settingRow(c, a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
-									ternSwitch(c, "notifications", a.t("settings.notifications"), &a.Settings.Notifications)
-								})
-								insetSeparator(c)
-								settingRow(c, a.t("settings.poll"), a.t("settings.pollHint"), func() {
-									compactInput(c, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
-									ui.Text(c, a.t("settings.secondsUnit")).FontSize(metaSize).TextColor(d.Text3)
-								})
-							})
-						})
-					}
-
-					if showGeneral && a.settingsMatchesQuery(
-						a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新",
-					) {
-						matched++
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							settingGroup(c).Children(func() {
-								running := false
-								if a.Tasks != nil {
-									for _, task := range a.Tasks.Snapshot() {
-										if task.Kind == "wsl-update" && (task.State == tasks.Pending || task.State == tasks.Running) {
-											running = true
-										}
-									}
-								}
-								settingRow(c, a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
-									if running {
-										ui.Icon(c, icons["refresh"]).FontSize(iconSm).TextColor(d.Accent).Shrink(0)
-										ui.Text(c, a.t("wslUpdate.running")).FontSize(metaSize).TextColor(d.Text3).SingleLine()
-										return
-									}
-									actionButton(c.Key("wsl-update"), a.t("wslUpdate.action"), "download", secondary).OnClick(func() {
-										a.UpdateWSL()
-										a.invalidate()
-									})
-								})
-							})
-						})
-					}
-
-					if showDiagnostics && a.settingsMatchesQuery(
-						a.t("settings.catDiagnostics"), a.t("diag.title"), a.t("diag.hint"), "diagnostic", "health", "诊断", "日志",
-					) {
-						matched++
-						a.viewDiagnosticsSection(c)
-					}
-
-					if showTools && a.settingsMatchesQuery(
-						a.t("settings.launchers"), a.t("settings.terminalLabel"), a.t("settings.terminalHint"),
-						a.t("settings.ideLabel"), a.t("settings.ideHint"), "terminal", "ide", "code", "wt", "cmd",
-					) {
-						matched++
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							settingGroup(c).Children(func() {
-								settingRow(c, a.t("settings.terminalLabel"), a.t("settings.terminalHint"), func() {
-									compactInput(c, "terminal", a.t("settings.terminalLabel"), &a.Settings.TerminalCommand, pathInputWidth)
-								})
-								insetSeparator(c)
-								settingRow(c, a.t("settings.ideLabel"), a.t("settings.ideHint"), func() {
-									compactInput(c, "ide", a.t("settings.ideLabel"), &a.Settings.IDEPath, pathInputWidth)
-								})
-							})
-						})
-					}
-
-					if searching && a.settingsMatchesQuery(
-						a.t("update.title"), a.t("update.description"), a.t("update.autoInstall"), a.t("update.autoInstallDesc"),
-						"update", "GitHub", "自动更新", "检查更新", "自动下载", "自动安装", "重启", "install", "restart",
-					) {
-						matched++
-						a.viewUpdates(c)
-					}
-					if showGeneral && !searching && a.Updates != nil {
-						a.viewUpdates(c)
-					}
-					if searching && matched == 0 {
-						ui.Column(c).FillWidth().Padding(32, 16).Center().Gap(6).Children(func() {
-							ui.Icon(c, icons["search"]).FontSize(22).TextColor(d.Text4)
-							ui.Text(c, a.t("settings.noMatch")).FontSize(bodySize).TextColor(d.Text3)
-						})
-					}
+			sbox := ui.Row().Key("settings-search-box")
+			sbox.Style(s.Width(s.Fill), s.Height(controlHeight), s.Padding(0, 5, 0, 8), s.Gap(6), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Focused(s.BorderColor(d.Accent)))
+			var inp ui.Element
+			sbox.Children(func() {
+				ui.Icon(icons["search"]).Style(s.FontSize(iconXs), s.TextColor(d.Text3), s.NoShrink(true))
+				inp = ui.TextInputBase(query).Placeholder(a.t("settings.search")).Key("settings-search").Style(s.Grow(1), s.MinWidth(0), s.FontSize(bodySize)).Label(a.t("settings.search"))
+				ui.Show(func() bool { return query.Get() != "" }, func() {
+					ui.ButtonBase().Key("settings-search-clear").Label(a.t("filter.clearSearch")).Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.Radius(4), s.TextColor(d.Text3), s.NoShrink(true)).OnClick(func() { query.Set(""); a.SettingsQuery = ""; a.invalidate() }).Children(func() { ui.Icon(icons["close"]).Style(s.FontSize(11)) })
 				})
 			})
-
-			a.viewSettingsStickyBar(c, isModal)
+			ui.Shortcut(ui.Cmd, ui.KeyK, func() { inp.Focus() })
+			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
+			ui.Spacer()
+			ui.Text(a.t("settings.versionTag")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true), s.Padding(2, 6, 12, 8))
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+					ui.Dynamic(func() {
+						_ = a.revisionSignal().Get()
+						_ = query.Get()
+						a.settingsSections(d, themeColumns, pathInputWidth)
+					})
+				})
+			})
+			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.viewSettingsStickyBar(isModal) })
 		})
 	})
 }
 
-func (a *App) viewUpdates(c *ui.Context) {
-	d := design(c)
+func (a *App) settingsCategories(d designTokens) {
+	cats := []struct {
+		tab         int
+		icon, label string
+	}{
+		{0, "sliders", a.t("settings.catGeneral")}, {2, "palette", a.t("settings.appearance")},
+		{3, "wrench", a.t("settings.launchers")}, {4, "info", a.t("settings.catDiagnostics")},
+	}
+	for _, cat := range cats {
+		active := a.SettingsTab == cat.tab
+		btn := ui.ButtonBase().Key("settings-cat-" + cat.icon).Label(cat.label).AccessSelected(active)
+		bg, fg := s.Transparent, d.Text3
+		if active {
+			bg, fg = d.NavSelected, d.Text
+		} else {
+			bg, fg = s.Transparent, d.Text3
+		}
+		btn.Style(s.Height(navItemHeight), s.Width(s.Fill), s.Radius(controlRadius), s.Padding(0, 8), s.Gap(7), s.Justify(s.Start), s.Align(s.Center), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text2)))
+		btn.Children(func() {
+			ui.Icon(icons[cat.icon]).Style(s.FontSize(iconSm), s.NoShrink(true), s.TextColor(fg))
+			ui.Text(cat.label).Style(s.FontSize(bodySize), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		}).OnClick(func() { a.SettingsTab = cat.tab; a.SettingsQuery = ""; a.invalidate() })
+	}
+	if a.SettingsTab == 1 {
+		_ = cats
+	}
+}
+
+func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth float32) {
+	searching := strings.TrimSpace(a.SettingsQuery) != ""
+	if a.SettingsTab == 1 {
+		a.viewSettingsGlobalSection()
+		return
+	}
+	matched := 0
+	showAppearance := searching || a.SettingsTab == 2
+	showGeneral := searching || a.SettingsTab == 0
+	showTools := searching || a.SettingsTab == 3
+	showDiagnostics := searching || a.SettingsTab == 4
+	if showAppearance && a.settingsMatchesQuery(a.t("settings.appearance"), a.t("settings.mode"), a.t("theme.classic"), a.t("settings.accent"), a.t("settings.accentHint"), a.t("settings.font"), a.t("settings.fontHint"), "theme", "light", "dark", "accent", "color", "font", "opaque glass") {
+		matched++
+		a.viewSettingsAppearanceSection(themeColumns)
+	}
+	if showGeneral && a.settingsMatchesQuery(a.t("common.language"), a.t("settings.languageHint"), "language", "english", "中文") {
+		matched++
+		settingGroup().Children(func() {
+			settingRow(a.t("common.language"), a.t("settings.languageHint"), func() {
+				lang := pageChoiceSignal(a, &a.LangIdx)
+				ui.Segmented(lang, "中文", "English").Label(a.t("common.language")).OnChange(func() { a.SetLanguage(lang.Get()); a.invalidate() })
+			})
+		})
+	}
+	if showGeneral && a.settingsMatchesQuery(a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.notifications"), a.t("settings.poll"), "tray", "poll", "notification", "通知") {
+		matched++
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			settingGroupLabel(a.t("settings.behavior"))
+			settingGroup().Children(func() {
+				settingRow(a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
+					ternSwitch("close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
+				})
+				insetSeparator()
+				settingRow(a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
+					ternSwitch("notifications", a.t("settings.notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
+				})
+				insetSeparator()
+				settingRow(a.t("settings.poll"), a.t("settings.pollHint"), func() {
+					settingsInput(a, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
+					ui.Text(a.t("settings.secondsUnit")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+				})
+			})
+		})
+	}
+	if showGeneral && a.settingsMatchesQuery(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新") {
+		matched++
+		settingGroup().Children(func() {
+			settingRow(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
+				running := false
+				if a.Tasks != nil {
+					for _, task := range a.Tasks.Snapshot() {
+						if task.Kind == "wsl-update" && (task.State == "pending" || task.State == "running") {
+							running = true
+						}
+					}
+				}
+				if running {
+					ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+					ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+					return
+				}
+				actionButton(a.t("wslUpdate.action"), "download", secondary).Key("wsl-update-action").OnClick(func() { a.UpdateWSL(); a.invalidate() })
+			})
+		})
+	}
+	if showDiagnostics && a.settingsMatchesQuery(a.t("settings.catDiagnostics"), a.t("diag.title"), a.t("diag.hint"), "diagnostic", "health", "诊断", "日志") {
+		matched++
+		a.viewDiagnosticsSection()
+	}
+	if showTools && a.settingsMatchesQuery(a.t("settings.launchers"), a.t("settings.terminalLabel"), a.t("settings.ideLabel"), "terminal", "ide", "code", "wt", "cmd") {
+		matched++
+		settingGroup().Children(func() {
+			settingRow(a.t("settings.terminalLabel"), a.t("settings.terminalHint"), func() {
+				settingsInput(a, "terminal", a.t("settings.terminalLabel"), &a.Settings.TerminalCommand, pathInputWidth)
+			})
+			insetSeparator()
+			settingRow(a.t("settings.ideLabel"), a.t("settings.ideHint"), func() { settingsInput(a, "ide", a.t("settings.ideLabel"), &a.Settings.IDEPath, pathInputWidth) })
+		})
+	}
+	if (searching && a.settingsMatchesQuery(a.t("update.title"), a.t("update.description"), "update", "GitHub", "更新", "install", "restart")) || (showGeneral && !searching && a.Updates != nil) {
+		matched++
+		if a.Updates != nil {
+			a.viewUpdates()
+		}
+	}
+	if searching && matched == 0 {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+			ui.Icon(icons["search"]).Style(s.FontSize(22), s.TextColor(d.Text4))
+			ui.Text(a.t("settings.noMatch")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
+		})
+	}
+}
+
+// settingsInput keeps edits local to the mounted field. The draft is updated
+// through pageSignal's watch, while the sticky bar observes the same signal.
+func settingsInput(a *App, key, label string, value *string, width float32) {
+	d := design()
+	sig := pageSignal(a, value)
+	ui.TextInputBase(sig).Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
+}
+
+func (a *App) viewUpdates() {
+	d := design()
 	current, arch, automatic, autoInstall := a.Updates.Interfaces()
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("update.title"))
-		settingGroup(c).Children(func() {
-			settingRow(c, a.t("update.autoTitle"), a.t("update.description"), func() {
-				ternSwitch(c, "updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroupLabel(a.t("update.title"))
+		settingGroup().Children(func() {
+			settingRow(a.t("update.autoTitle"), a.t("update.description"), func() {
+				ternSwitch("updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
 					if err := a.Updates.SetAutomatic(enabled); err != nil {
 						a.SettingsErr = err.Error()
 					} else {
@@ -393,9 +297,9 @@ func (a *App) viewUpdates(c *ui.Context) {
 					a.invalidate()
 				})
 			})
-			insetSeparator(c)
-			settingRow(c, a.t("update.autoInstallTitle"), a.t("update.autoInstallDesc"), func() {
-				ternSwitch(c, "updates-auto-install", a.t("update.autoInstall"), &autoInstall, func(enabled bool) {
+			insetSeparator()
+			settingRow(a.t("update.autoInstallTitle"), a.t("update.autoInstallDesc"), func() {
+				ternSwitch("updates-auto-install", a.t("update.autoInstall"), &autoInstall, func(enabled bool) {
 					if err := a.Updates.SetAutoInstall(enabled); err != nil {
 						a.SettingsErr = err.Error()
 					} else {
@@ -404,323 +308,242 @@ func (a *App) viewUpdates(c *ui.Context) {
 					a.invalidate()
 				})
 			})
-			insetSeparator(c)
-			settingRow(c, a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
-				actionButton(c, a.t("update.check"), "refresh", ghost).Disabled(a.Update.Checking).OnClick(func() {
-					a.Updates.Check()
-					a.invalidate()
-				})
+			insetSeparator()
+			settingRow(a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
+				actionButton(a.t("update.check"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
 			})
 			if a.Update.Checking {
-				ui.Box(c).Padding(4, 10).Children(func() {
-					ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Radius(rowRadius).
-						Background(d.SubtleFill).Border(1, d.Line1).Children(func() {
-						ui.Icon(c, icons["refresh"]).FontSize(iconSm).TextColor(d.Text3).Shrink(0)
-						ui.Text(c, a.t("update.checking")).FontSize(metaSize).TextColor(d.Text2).SingleLine()
-					})
+				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SubtleFill), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+					ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3))
+					ui.Text(a.t("update.checking")).Style(s.FontSize(metaSize), s.TextColor(d.Text2))
 				})
 			} else if !a.Update.Available && a.Update.UpToDate && a.Update.Error == "" {
-				ui.Box(c).Padding(4, 10).Children(func() {
-					ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Radius(rowRadius).
-						Background(d.SuccessSoft).Border(1, mix(d.SuccessSoft, d.Success, 0.22)).Children(func() {
-						ui.Icon(c, icons["check"]).FontSize(iconSm).TextColor(d.Success).Shrink(0)
-						ui.Text(c, fmt.Sprintf(a.t("update.upToDate"), current)).FontSize(metaSize).TextColor(d.Success).SingleLine()
-					})
+				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SuccessSoft), s.BorderWidth(1), s.BorderColor(mix(d.SuccessSoft, d.Success, 0.22))).Children(func() {
+					ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
+					ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(metaSize), s.TextColor(d.Success))
 				})
 			}
 			if a.Update.Available {
-				insetSeparator(c)
-				settingRow(c, a.t("update.available")+" "+a.Update.Version, "", func() {
+				insetSeparator()
+				settingRow(a.t("update.available")+" "+a.Update.Version, "", func() {
 					switch a.Update.Kind {
 					case "":
-						actionButton(c, a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
-						actionButton(c, a.t("update.download"), "download", primary).OnClick(func() { a.Updates.Download(); a.invalidate() })
+						actionButton(a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
+						actionButton(a.t("update.download"), "download", primary).Key("update-download").OnClick(func() { a.Updates.Download(); a.invalidate() })
 					case "ready":
-						actionButton(c, a.t("update.installRestart"), "check", primary).OnClick(func() {
-							a.Updates.Install(a.Update.Auto)
-							a.invalidate()
-						})
+						actionButton(a.t("update.installRestart"), "check", primary).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
 					case "waiting":
-						actionButton(c, a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
+						actionButton(a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
 					}
 				})
 				if a.Update.Kind == "downloading" || a.Update.Kind == "waiting" || a.Update.Kind == "installing" {
-					ui.Text(c, a.Update.Stage).FontSize(metaSize).TextColor(d.Text3).Padding(0, 14)
+					ui.Text(a.Update.Stage).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.Padding(0, 14))
 				}
 			}
 			if a.Update.Error != "" {
-				ui.Box(c).Padding(4, 10).Children(func() { notice(c, a.Update.Error, true) })
+				ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
 			}
 		})
 	})
 }
 
-func (a *App) viewAccentSetting(c *ui.Context) {
-	d := design(c)
+func (a *App) viewAccentSetting() {
+	d := design()
 	current := theme.NormalizeAccent(a.Settings.AccentColor)
-	ui.Column(c).FillWidth().Padding(11, 14).Gap(8).Children(func() {
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			ui.Text(c, a.t("settings.accent")).FontSize(bodySize).FontWeight(500)
-			ui.Text(c, a.t("settings.accentHint")).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text(a.t("settings.accent")).Style(s.FontSize(bodySize), s.FontWeight(500))
+			ui.Text(a.t("settings.accentHint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 		})
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			for _, hex := range theme.AccentPresets {
-				color := ui.Hex(hex)
+				color := s.Hex(hex)
 				selected := strings.EqualFold(current, hex)
-				swatch := ui.ButtonBase(c.Key("accent-"+hex)).Label(a.t("settings.accentPreset", hex)).Tooltip(hex).
-					Size(24, 24).Radius(pillRadius).Background(color).Border(2, d.Line2).AccessSelected(selected).Center()
+				swatch := ui.ButtonBase().Key("accent-" + hex).Label(a.t("settings.accentPreset", hex)).Tooltip(hex).AccessSelected(selected)
+				swatch.Style(s.Width(24), s.Height(24), s.Radius(pillRadius), s.Background(color), s.BorderWidth(2), s.BorderColor(d.Line2), s.Align(s.Center), s.Justify(s.Center), s.When(selected, s.BorderColor(d.Text)))
 				if selected {
-					swatch.Border(2, d.Text)
-					swatch.Children(func() { ui.Icon(c, icons["check"]).FontSize(12).TextColor(readableOn(color)) })
+					swatch.Children(func() { ui.Icon(icons["check"]).Style(s.FontSize(12), s.TextColor(readableOn(color))) })
 				}
-				applyPressScale(c, swatch)
 				swatch.OnClick(func() { a.SetAccentColor(hex); a.invalidate() })
 			}
-			compactInput(c, "accent-hex", a.t("settings.accentHex"), &a.AccentDraft, 96)
-			actionButton(c.Key("accent-apply"), a.t("settings.apply"), "check", secondary).OnClick(func() {
-				a.SetAccentColor(a.AccentDraft)
-				a.invalidate()
-			})
+			settingsInput(a, "accent-hex", a.t("settings.accentHex"), &a.AccentDraft, 96)
+			actionButton(a.t("settings.apply"), "check", secondary).Key("apply-accent").OnClick(func() { a.SetAccentColor(a.AccentDraft); a.invalidate() })
 			if current != "" {
-				actionButton(c.Key("accent-reset"), a.t("settings.restoreDefault"), "refresh", ghost).OnClick(func() {
-					a.SetAccentColor("")
-					a.invalidate()
-				})
+				actionButton(a.t("settings.restoreDefault"), "refresh", ghost).Key("restore-accent").OnClick(func() { a.SetAccentColor(""); a.invalidate() })
 			}
 		})
 	})
 }
 
-func (a *App) viewFontSetting(c *ui.Context) {
-	settingRow(c, a.t("settings.font"), a.t("settings.fontHint"), func() {
-		ui.Combobox(c.Key("font-family"), &a.FontDraft, a.fontChoices()).
-			Label(a.t("settings.font")).Placeholder(a.t("settings.fontDefault")).Width(190).Height(controlHeight)
-		actionButton(c.Key("font-apply"), a.t("settings.apply"), "check", secondary).
-			Label(a.t("settings.apply") + " " + a.t("settings.font")).OnClick(func() {
-			a.SetFontFamily(a.FontDraft)
-			a.invalidate()
-		})
+func (a *App) viewFontSetting() {
+	settingRow(a.t("settings.font"), a.t("settings.fontHint"), func() {
+		font := pageSignal(a, &a.FontDraft)
+		ui.Combobox(font, a.fontChoices()).Placeholder(a.t("settings.fontDefault")).Key("font-family").Label(a.t("settings.font")).Style(s.Width(190), s.Height(controlHeight))
+		actionButton(a.t("settings.apply"), "check", secondary).Label(a.t("settings.apply") + " " + a.t("settings.font")).Key("apply-font").OnClick(func() { a.SetFontFamily(a.FontDraft); a.invalidate() })
 		if a.Settings.FontFamily != "" {
-			actionButton(c.Key("font-reset"), a.t("settings.restoreDefault"), "refresh", ghost).
-				Label(a.t("settings.restoreDefault") + " " + a.t("settings.font")).OnClick(func() {
-				a.SetFontFamily("")
-				a.invalidate()
-			})
+			actionButton(a.t("settings.restoreDefault"), "refresh", ghost).Label(a.t("settings.restoreDefault") + " " + a.t("settings.font")).Key("restore-font").OnClick(func() { a.SetFontFamily(""); a.invalidate() })
 		}
 	})
 }
 
-func (a *App) viewSettingsAppearanceSection(c *ui.Context, columns int) {
-	d := design(c)
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroup(c).Children(func() {
-			settingRow(c, a.t("settings.mode"), a.t("settings.modeHint"), func() {
-				ui.Row(c.Key("appearance-mode")).Height(controlHeight).Gap(2).Padding(2).Radius(controlRadius).
-					Background(d.TrackBg).Border(1, d.Line2).Shrink(0).Children(func() {
+func (a *App) viewSettingsAppearanceSection(columns int) {
+	d := design()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		settingGroup().Children(func() {
+			settingRow(a.t("settings.mode"), a.t("settings.modeHint"), func() {
+				mode := pageChoiceSignal(a, &a.ThemeIdx)
+				modeBox := ui.Row().Key("appearance-mode")
+				modeBox.Style(s.Height(controlHeight), s.Gap(2), s.Padding(2), s.Radius(controlRadius), s.Background(d.TrackBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.NoShrink(true))
+				modeBox.Children(func() {
 					modeIcons := [3]string{"system", "sun", "moon"}
 					for i, name := range []string{"system", "light", "dark"} {
+						i, name, icon := i, name, modeIcons[i]
 						selected := a.ThemeIdx == i
-						e := ui.ButtonBase(c.Key(name)).Label(a.t("theme."+name)).Height(controlHeight-6).Padding(0, 8).Gap(5).
-							Radius(4).FontSize(metaSize).AccessSelected(selected)
-						bg, fg := ui.Transparent, d.Text3
+						e := ui.ButtonBase().Key(name).Label(a.t("theme." + name)).AccessSelected(selected)
+						bg, fg := s.Transparent, d.Text3
 						if selected {
-							bg = d.Surface
+							bg, fg = d.Surface, d.Text
 							if d.Dark {
 								bg = d.Inset
 							}
-							fg = d.Text
-						} else if e.Hovered() {
-							bg, fg = d.HoverSurface, d.Text
 						}
-						e.Background(hoverColor(e, "mode-bg", bg, selected || e.Hovered())).
-							TextColor(hoverColor(e, "mode-fg", fg, selected || e.Hovered()))
+						e.Style(s.Height(controlHeight-6), s.Padding(0, 8), s.Gap(5), s.Radius(4), s.FontSize(metaSize), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
 						e.Children(func() {
-							ui.Icon(c, icons[modeIcons[i]]).FontSize(iconXs)
-							txt := ui.Text(c, a.t("theme."+name)).SingleLine()
-							if selected {
-								txt.FontWeight(600)
-							}
-						}).OnClick(func() {
-							a.SetTheme(i)
-							a.SettingsBaseline.Theme = a.Settings.Theme
-							a.invalidate()
+							ui.Icon(icons[icon]).Style(s.FontSize(iconXs))
+							ui.Text(a.t("theme."+name)).Style(s.SingleLine(true), s.When(selected, s.FontWeight(600)))
 						})
+						e.OnClick(func() { mode.Set(i); a.SetTheme(i); a.SettingsBaseline.Theme = a.Settings.Theme; a.invalidate() })
 					}
 				})
 			})
-
-			insetSeparator(c)
-			a.viewAccentSetting(c)
-			insetSeparator(c)
-			a.viewFontSetting(c)
-			insetSeparator(c)
-
-			// 主题卡按可用空间排为两列或三列，并提供完整名称提示。
-			ui.Column(c).FillWidth().Padding(11, 14).Gap(9).Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, a.t("theme.classic")).FontSize(bodySize).FontWeight(500)
-					ui.Text(c, a.t("theme.classicHint")).FontSize(metaSize).TextColor(d.Text3).SingleLine()
+			insetSeparator()
+			a.viewAccentSetting()
+			insetSeparator()
+			a.viewFontSetting()
+			insetSeparator()
+			ui.Column().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(9)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Baseline)).Children(func() {
+					ui.Text(a.t("theme.classic")).Style(s.FontSize(bodySize), s.FontWeight(500))
+					ui.Text(a.t("theme.classicHint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
 				})
 				type swatchItem struct {
-					id   string
-					name string
-					th   theme.Theme
-					dark bool
+					id, name string
+					th       theme.Theme
+					dark     bool
 				}
-				swatches := []swatchItem{
-					{id: "dark", name: theme.Dark.Name, th: theme.Dark, dark: true},
-					{id: "light", name: theme.Light.Name, th: theme.Light, dark: false},
-				}
+				swatches := []swatchItem{{"dark", theme.Dark.Name, theme.Dark, true}, {"light", theme.Light.Name, theme.Light, false}}
 				for _, id := range theme.Classic {
 					if t, ok := theme.Lookup(id); ok {
-						swatches = append(swatches, swatchItem{id: t.ID, name: t.Name, th: t, dark: t.Appearance == "dark"})
+						swatches = append(swatches, swatchItem{t.ID, t.Name, t, t.Appearance == "dark"})
 					}
 				}
 				for _, t := range theme.Extra {
-					swatches = append(swatches, swatchItem{id: t.ID, name: t.Name, th: t, dark: t.Appearance == "dark"})
+					swatches = append(swatches, swatchItem{t.ID, t.Name, t, t.Appearance == "dark"})
 				}
-				ui.Grid(c).Key("classic-themes").Columns(columns).Gap(8).Children(func() {
+				ui.Box().Key("classic-themes").Style(s.Columns(s.Repeat(columns, s.Fr(1))), s.Gap(8)).Children(func() {
 					for _, sw := range swatches {
 						thumb := tokensFor(sw.th, sw.dark)
 						selected := a.Settings.Theme == sw.id
-						card := ui.ButtonBase(c.Key("swatch-"+sw.id)).Label(sw.name).Tooltip(sw.name).Column().AlignItems(ui.Stretch).Justify(ui.Start).
-							Gap(6).Padding(8, 9).Radius(rowRadius).Background(thumb.Canvas).AccessSelected(selected)
+						card := ui.ButtonBase().Key("swatch-" + sw.id).Label(sw.name).Tooltip(sw.name).AccessSelected(selected)
 						bd := thumb.Line2
 						bdW := float32(1)
 						if selected {
-							bd = d.Accent
-							bdW = 1.5
-						} else if card.Hovered() {
-							bd = thumb.Line4
+							bd, bdW = d.Accent, 1.5
 						}
-						card.Border(bdW, hoverColor(card, "tc-bd", bd, selected || card.Hovered()))
-						applyPressScale(c, card)
+						card.Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(6), s.Padding(8, 9), s.Radius(rowRadius), s.Background(thumb.Canvas), s.BorderWidth(bdW), s.BorderColor(bd), s.Hover(s.BorderColor(thumb.Line4)))
 						card.Children(func() {
-							ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-								txt := ui.Text(c, sw.name).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(thumb.Text).SingleLine()
+							ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+								ui.Text(sw.name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(metaSize), s.TextColor(thumb.Text), s.SingleLine(true), s.When(selected, s.FontWeight(600)))
 								if selected {
-									txt.FontWeight(600)
-									ui.Icon(c, icons["check"]).FontSize(11).TextColor(thumb.Accent).Shrink(0)
+									ui.Icon(icons["check"]).Style(s.FontSize(11), s.TextColor(thumb.Accent), s.NoShrink(true))
 								}
 							})
-							ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-								for _, dot := range []ui.Color{thumb.Accent, thumb.Success, thumb.Warning, thumb.Danger, thumb.Text, thumb.Inset} {
-									ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
+							ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+								for _, dot := range []s.Color{thumb.Accent, thumb.Success, thumb.Warning, thumb.Danger, thumb.Text, thumb.Inset} {
+									ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
 								}
 							})
-
-						}).OnClick(func() {
-							a.SetThemeID(sw.id)
-							a.SettingsBaseline.Theme = a.Settings.Theme
-							a.invalidate()
-						})
+						}).OnClick(func() { a.SetThemeID(sw.id); a.SettingsBaseline.Theme = a.Settings.Theme; a.invalidate() })
 					}
 				})
 			})
-
 		})
 	})
 }
 
-func (a *App) viewSettingsGlobalSection(c *ui.Context) {
-	d := design(c)
+func (a *App) viewSettingsGlobalSection() {
+	d := design()
 	dirty := a.wslConfigDirty()
-	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		// 文件入口卡片：点击路径或「直接编辑文件」按钮以平滑弹出层打开原始 INI 编辑器。
-		panel(c).Gap(10).Children(func() {
-			sectionHeading(c, a.t("settings.wslTitle"), a.t("settings.wslHint"), "")
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-				entry := ui.ButtonBase(c.Key("wslconfig-file-entry")).Label(a.WSLConfigPath).
-					Grow(1).MinWidth(180).Height(34).Padding(0, 12).Gap(8).Radius(controlRadius).
-					Justify(ui.Start).AlignItems(ui.Center).Tooltip(a.t("wslconf.editFile"))
-				bg, bd := d.FieldBg, d.Line2
-				if entry.Hovered() {
-					bg, bd = d.HoverSurface, d.Line3
-				}
-				entry.Background(hoverColor(entry, "wce-bg", bg, entry.Hovered())).
-					Border(1, hoverColor(entry, "wce-bd", bd, entry.Hovered()))
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+		panel().Style(s.Gap(10)).Children(func() {
+			sectionHeading(a.t("settings.wslTitle"), a.t("settings.wslHint"), "")
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				entry := ui.ButtonBase().Key("wslconfig-file-entry").Label(a.WSLConfigPath).Tooltip(a.t("wslconf.editFile"))
+				entry.Style(s.Grow(1), s.MinWidth(180), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Radius(controlRadius), s.Justify(s.Start), s.Align(s.Center), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)))
 				entry.Children(func() {
-					ui.Icon(c, icons["file-text"]).FontSize(iconSm).TextColor(d.Accent).Shrink(0)
-					ui.Text(c, a.WSLConfigPath).Grow(1).MinWidth(0).Font(monoFont).
-						FontSize(metaSize).TextColor(d.Text).SingleLine()
+					ui.Icon(icons["file-text"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+					ui.Text(a.WSLConfigPath).Style(s.Grow(1), s.MinWidth(0), s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text), s.SingleLine(true))
 					if dirty {
-						ui.Box(c).Size(6, 6).Radius(3).Background(d.Warning).Shrink(0)
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning), s.NoShrink(true))
 					}
-				}).OnClick(func() {
-					a.OpenWSLConfigEditor()
-					a.invalidate()
-				})
-				actionButton(c.Key("wslconfig-open-editor"), a.t("wslconf.editFile"), "code", secondary).OnClick(func() {
-					a.OpenWSLConfigEditor()
-					a.invalidate()
-				})
-				a.pathPicker(c, "global-config", &a.WSLConfigPath, "open-config")
+				}).OnClick(func() { a.OpenWSLConfigEditor(); a.invalidate() })
+				actionButton(a.t("wslconf.editFile"), "code", secondary).Key("wslconfig-open-editor").OnClick(func() { a.OpenWSLConfigEditor(); a.invalidate() })
+				a.pathPicker("global-config", &a.WSLConfigPath, "open-config")
 			})
-			notice(c, a.WSLConfigErr, true)
-			notice(c, a.WSLConfigMsg, false)
+			notice(a.WSLConfigErr, true)
+			notice(a.WSLConfigMsg, false)
 		})
-
-		a.viewWSLConfigTemplates(c)
-
-		a.viewStructuredGlobal(c)
+		a.viewWSLConfigTemplates()
+		a.viewStructuredGlobal()
 	})
 }
 
-func (a *App) viewWSLConfigStickyBar(c *ui.Context, barBg ui.Color) {
-	d := design(c)
-	ui.Row(c.Key("wslconfig-sticky-bar")).Shrink(0).FillWidth().Height(34).Padding(0, 18).Gap(8).AlignItems(ui.Center).
-		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
-		wslDirty := a.wslConfigDirty()
-		statusText := a.WSLConfigPath
-		statusColor := d.Text3
-		if a.WSLConfigErr != "" {
-			statusText, statusColor = a.WSLConfigErr, d.Danger
-		} else if wslDirty {
-			statusText, statusColor = a.t("wslconf.unsaved"), d.Text
-		} else if a.WSLConfigMsg != "" {
-			statusText, statusColor = a.WSLConfigMsg, d.Success
-		}
-		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-			if wslDirty && a.WSLConfigErr == "" {
-				ui.Box(c).Size(6, 6).Radius(3).Background(d.Warning).Shrink(0)
-			}
-			ui.Text(c, statusText).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(statusColor).SingleLine().Tooltip(statusText)
-		})
-		actionButton(c.Key("sticky-wsl-load"), a.t("settings.loadWsl"), "refresh", secondary).OnClick(func() { a.RequestReloadWSLConfig(); a.invalidate() })
-		actionButton(c.Key("sticky-wsl-save"), a.t("settings.saveWsl"), "check", primary).Disabled(a.WSLConfig == nil || a.WSLConfigErr != "").OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
+func (a *App) viewWSLConfigStickyBar(barBg s.Color) {
+	d := design()
+	statusText, statusColor := a.WSLConfigPath, d.Text3
+	if a.WSLConfigErr != "" {
+		statusText, statusColor = a.WSLConfigErr, d.Danger
+	} else if a.wslConfigDirty() {
+		statusText, statusColor = a.t("wslconf.unsaved"), d.Text
+	} else if a.WSLConfigMsg != "" {
+		statusText, statusColor = a.WSLConfigMsg, d.Success
+	}
+	ui.Row().Key("wslconfig-sticky-bar").Style(s.NoShrink(true), s.Width(s.Fill), s.Height(34), s.Padding(0, 18), s.Gap(8), s.Align(s.Center), s.Background(barBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1)).Children(func() {
+		ui.Text(statusText).Style(s.Grow(1), s.MinWidth(0), s.FontSize(metaSize), s.TextColor(statusColor), s.SingleLine(true)).Tooltip(statusText)
+		actionButton(a.t("settings.loadWsl"), "refresh", secondary).Key("wslconfig-reload").OnClick(func() { a.RequestReloadWSLConfig(); a.invalidate() })
+		actionButton(a.t("settings.saveWsl"), "check", primary).Key("wslconfig-save").Disabled(a.WSLConfig == nil || a.WSLConfigErr != "").OnClick(func() { a.SaveWSLConfig(); a.invalidate() })
 	})
 }
 
-func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
-	d := design(c)
+func (a *App) viewSettingsStickyBar(isModal bool) {
+	d := design()
 	dirty := a.settingsDirty()
 	barBg := d.Sidebar
 	if isModal {
 		barBg = modalSidebarBg(d)
 	}
 	if a.SettingsTab == 1 {
-		a.viewWSLConfigStickyBar(c, barBg)
+		a.viewWSLConfigStickyBar(barBg)
 		return
 	}
-	ui.Row(c.Key("settings-sticky-bar")).Shrink(0).FillWidth().Height(34).Padding(0, 18).Gap(8).AlignItems(ui.Center).
-		Background(barBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Key("settings-sticky-bar").Style(s.NoShrink(true), s.Width(s.Fill), s.Height(34), s.Padding(0, 18), s.Gap(8), s.Align(s.Center), s.Background(barBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			switch {
 			case a.SettingsErr != "":
-				ui.Icon(c, icons["alert"]).FontSize(iconSm).TextColor(d.Danger).Shrink(0)
-				ui.Text(c, a.SettingsErr).FontSize(metaSize).TextColor(d.Danger).SingleLine().Grow(1).MinWidth(0)
+				ui.Icon(icons["alert"]).Style(s.FontSize(iconSm), s.TextColor(d.Danger))
+				ui.Text(a.SettingsErr).Style(s.FontSize(metaSize), s.TextColor(d.Danger), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			case dirty:
-				ui.Box(c).Size(6, 6).Radius(3).Background(d.Warning).Shrink(0)
-				ui.Text(c, a.t("settings.unsaved")).FontSize(metaSize).FontWeight(500).TextColor(d.Text).SingleLine()
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning))
+				ui.Text(a.t("settings.unsaved")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text))
 			case a.SettingsMsg != "":
-				ui.Icon(c, icons["check"]).FontSize(iconSm).TextColor(d.Success).Shrink(0)
-				ui.Text(c, a.SettingsMsg).FontSize(metaSize).TextColor(d.Success).SingleLine()
+				ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
+				ui.Text(a.SettingsMsg).Style(s.FontSize(metaSize), s.TextColor(d.Success))
 			default:
-				ui.Text(c, a.t("settings.savedStatus")).FontSize(metaSize).TextColor(d.Text3).SingleLine()
+				ui.Text(a.t("settings.savedStatus")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
 			}
 		})
 		if dirty {
-			actionButton(c, a.t("settings.reset"), "", ghost).OnClick(func() {
+			actionButton(a.t("settings.reset"), "", ghost).Key("settings-reset").OnClick(func() {
 				a.Settings.CloseToTray = a.SettingsBaseline.CloseToTray
 				a.Settings.Notifications = a.SettingsBaseline.Notifications
 				a.Settings.TerminalCommand = a.SettingsBaseline.TerminalCommand
@@ -738,9 +561,7 @@ func (a *App) viewSettingsStickyBar(c *ui.Context, isModal bool) {
 				a.SettingsErr = ""
 				a.invalidate()
 			})
-		}
-		if dirty {
-			actionButton(c, a.t("settings.save"), "check", primary).OnClick(func() {
+			actionButton(a.t("settings.save"), "check", primary).Key("settings-save").OnClick(func() {
 				a.SaveSettings()
 				if a.SettingsErr == "" {
 					a.SettingsBaseline = a.Settings

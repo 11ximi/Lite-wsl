@@ -208,7 +208,7 @@ func TestCollapsedSidebarHoverFlyoutAndEsc(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 
-	tt.Move(2, 200)
+	tt.MoveTo(ui.Point{X: 2, Y: 200})
 	tt.Frame()
 	if !a.SidebarHoverOpen {
 		t.Fatal("悬停窗口左缘未滑出折叠侧边栏")
@@ -218,9 +218,9 @@ func TestCollapsedSidebarHoverFlyoutAndEsc(t *testing.T) {
 	if a.SidebarHoverOpen {
 		t.Fatalf("Esc 未收起悬停侧边栏: dismissed=%v", a.SidebarHoverDismissed)
 	}
-	tt.Move(400, 200)
+	tt.MoveTo(ui.Point{X: 400, Y: 200})
 	tt.Frame()
-	tt.Move(2, 200)
+	tt.MoveTo(ui.Point{X: 2, Y: 200})
 	tt.Frame()
 	if !a.SidebarHoverOpen {
 		t.Fatal("移出左缘后再次悬停未重新滑出侧边栏")

@@ -57,11 +57,11 @@ func TestCommandPaletteStartsOnSelectionAndPointerDoesNotSnapBack(t *testing.T) 
 	if len(items) < 2 || items[a.CommandIndex].label != "Debian" {
 		t.Fatalf("打开时高亮未跟随当前发行版: idx=%d items=%+v", a.CommandIndex, items)
 	}
-	access, ok := tt.Access("Ubuntu")
+	access, ok := tt.AccessNamed("Ubuntu")
 	if !ok {
 		t.Fatal("找不到 Ubuntu 命令项")
 	}
-	tt.Move(access.Bounds.X+access.Bounds.W/2, access.Bounds.Y+access.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: access.Bounds.X + access.Bounds.W/2, Y: access.Bounds.Y + access.Bounds.H/2})
 	tt.Frame()
 	if items[a.CommandIndex].label != "Ubuntu" {
 		t.Fatalf("悬停未更新高亮: %s", items[a.CommandIndex].label)
@@ -106,7 +106,7 @@ func TestBackupChooseIndependentDistroAndStyledTabs(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到目标发行版选择器")
 	}
-	tt.ClickAt(popup.Bounds.X+popup.Bounds.W/2, popup.Bounds.Y+popup.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: popup.Bounds.X + popup.Bounds.W/2, Y: popup.Bounds.Y + popup.Bounds.H/2})
 	tt.Frame()
 	if a.BackupTab != 1 {
 		t.Fatal(a.BackupTab)
@@ -150,7 +150,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 		t.Fatal("manual check not called")
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "自动检查更新"); ok {
-		tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	} else {
 		t.Fatal("找不到自动检查开关")
 	}
@@ -159,7 +159,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 		t.Fatal("automatic toggle did not make settings dirty")
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "自动下载、安装并重启"); ok {
-		tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	} else {
 		t.Fatal("找不到自动安装开关")
 	}
@@ -185,6 +185,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 		t.Fatal("release page not opened")
 	}
 	a.Update.Kind = "ready"
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "重启并更新")
 	if updates.installed != 1 || updates.installAutomatic {
@@ -206,7 +207,7 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			a.OpenSettings()
 			long := "# Lite WSL v0.2.4\n\n" + strings.Repeat("这是一段很长的发行说明，绝不应该撑满整个设置卡片。", 120) + "\n\n- 更多条目"
 			a.Update = UpdateInfo{Available: true, Version: "0.2.4", Notes: long, PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.4"}
-			tt := ui.NewTesterWith(a.View, size[0], size[1], ui.TesterOptions{Dark: true})
+			tt := ui.NewTesterWith(a.View, float32(size[0]), float32(size[1]), ui.TesterOptions{Dark: true})
 			tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 			tt.Frame()
 			if len(tt.Texts()) > 500 {
@@ -219,7 +220,7 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			if btn.Bounds.Y < 0 || btn.Bounds.Y+btn.Bounds.H > float32(size[1]) || btn.Bounds.X+btn.Bounds.W > float32(size[0]) {
 				t.Fatalf("下载按钮超出窗口: %+v", btn.Bounds)
 			}
-			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			tt.Frame()
 			if updates.downloaded != 1 {
 				t.Fatalf("下载按钮点击未触发: %d", updates.downloaded)
@@ -330,7 +331,7 @@ func TestUpdateEntryFitsTitleBarAtMinimumWidth(t *testing.T) {
 		a.Lang = "en"
 		a.Updates = &fakeUpdates{automatic: true}
 		a.Update = UpdateInfo{Available: true, Version: "0.2.3"}
-		tt := ui.NewTesterWith(a.View, width, 720, ui.TesterOptions{Dark: true})
+		tt := ui.NewTesterWith(a.View, float32(width), 720, ui.TesterOptions{Dark: true})
 		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 		tt.Frame()
 		nativeLeft := float32(width) - 138
@@ -359,11 +360,11 @@ func TestSettingsBottomFootersShareBaseline(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	left, ok := tt.Access(a.t("settings.versionTag"))
+	left, ok := tt.AccessNamed(a.t("settings.versionTag"))
 	if !ok {
 		t.Fatal("找不到设置版本页脚")
 	}
-	right, ok := tt.Access(a.t("settings.savedStatus"))
+	right, ok := tt.AccessNamed(a.t("settings.savedStatus"))
 	if !ok {
 		t.Fatal("找不到设置保存状态")
 	}
@@ -392,6 +393,7 @@ func TestUpdateSettingsShowsCheckingAndUpToDateStatus(t *testing.T) {
 		t.Fatalf("check button should be disabled while checking: %+v", btn)
 	}
 	a.Update = UpdateInfo{Checked: true, UpToDate: true}
+	a.invalidate()
 	tt.Frame()
 	if !tt.HasText(fmt.Sprintf("已是最新版本（当前 %s）", Version)) {
 		t.Fatalf("missing up-to-date status: %s", texts(tt))

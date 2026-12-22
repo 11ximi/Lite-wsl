@@ -34,7 +34,7 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 			for _, lang := range []string{"zh", "en"} {
 				a := previewApp(t)
 				a.Lang = lang
-				tt := ui.NewTesterWith(a.View, width, 800, ui.TesterOptions{Dark: dark})
+				tt := ui.NewTesterWith(a.View, float32(width), 800, ui.TesterOptions{Dark: dark})
 				tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 
 				// 检查无任何节点侵入右上角 Windows 原生三键安全区。
@@ -48,7 +48,7 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 				if !ok || drag.Bounds.X+drag.Bounds.W > nativeLeft || drag.Bounds.Y < 0 || drag.Bounds.Y+drag.Bounds.H > applicationTitleBarHeight {
 					t.Fatalf("拖动区越界或侵占原生按钮区: %+v", drag.Bounds)
 				}
-				cmd, ok := tt.Access(a.t("cmd.trigger"))
+				cmd, ok := tt.AccessNamed(a.t("cmd.trigger"))
 				if !ok || cmd.Bounds.Y < 0 || cmd.Bounds.Y+cmd.Bounds.H > applicationTitleBarHeight || cmd.Bounds.X+cmd.Bounds.W > nativeLeft {
 					t.Fatalf("命令栏入口位置异常：%v %+v", ok, cmd.Bounds)
 				}
@@ -65,7 +65,7 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 				}
 				for _, key := range keys {
 					label := a.t(key)
-					node, ok := tt.Access(label)
+					node, ok := tt.AccessNamed(label)
 					if !ok {
 						t.Fatalf("缺少控制顶栏按钮 %s", label)
 					}

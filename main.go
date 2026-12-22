@@ -148,7 +148,7 @@ func main() {
 			}
 		}
 		a.CopyText = func(text string) { mygo.Clipboard.WriteText(text) }
-		trayRefresh := func() { a.Refresh(); win.Invalidate() }
+		trayRefresh := func() { a.Refresh() }
 		trayQuit := func() { a.RequestQuit() }
 		setupTray := func() {
 			tr, err := a.SetupTray(showWindow, trayRefresh, trayQuit)
@@ -175,7 +175,7 @@ func main() {
 				win.Show()
 				win.Focus()
 				a.Confirm = &app.Confirm{Kind: "quit"}
-				win.Invalidate()
+				a.NotifyChanged()
 			}
 		})
 		a.OnQuitConfirmed = func() { quitting.Store(true); mygo.App.Quit() }
@@ -200,9 +200,9 @@ func main() {
 			e.PreventDefault()
 			showWindow()
 			a.Confirm = &app.Confirm{Kind: "quit"}
-			win.Invalidate()
+			a.NotifyChanged()
 		})
-		mygo.App.OnQuitCanceled(func() { quitting.Store(false); a.Confirm = nil; win.Invalidate() })
+		mygo.App.OnQuitCanceled(func() { quitting.Store(false); a.Confirm = nil; a.NotifyChanged() })
 		win.OnClosed(func() {
 			alive.Store(false)
 			cancelApp()
@@ -256,7 +256,7 @@ func main() {
 				}
 				if changed {
 					a.SyncTray(tray, showWindow, trayRefresh, trayQuit)
-					win.Invalidate()
+					a.NotifyChanged()
 				}
 			})
 		})
@@ -337,7 +337,6 @@ func main() {
 		if os.Getenv("LITE_WSL_STARTUP_LOG") != "" {
 			_ = os.WriteFile(os.Getenv("LITE_WSL_STARTUP_LOG"), []byte(fmt.Sprintf("main_start=%s window_ready=%s elapsed_ms=%.1f endpoint=window_content_created\n", processStarted.Format(time.RFC3339Nano), time.Now().Format(time.RFC3339Nano), float64(time.Since(processStarted).Microseconds())/1000)), 0600)
 		}
-		a.DistroList.Selected = &a.ListIndex
 		poller.Start(appContext)
 		if updater != nil {
 			updater.CheckAuto()

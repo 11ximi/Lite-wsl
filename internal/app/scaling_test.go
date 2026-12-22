@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,9 +13,9 @@ func TestHairlinesSurviveFractionalScaling(t *testing.T) {
 	for _, scale := range []float32{1, 1.25, 1.5, 2} {
 		a := previewApp(t)
 		a.SetThemeID("dark")
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.configureDesign(c)
-			ui.Column(c).Padding(0).Children(func() { panel(c).Height(60).FillWidth() })
+		tt := ui.NewTester(func() {
+			a.configureDesign()
+			ui.Column().Style(s.Padding(0)).Children(func() { panel().Style(s.Height(60), s.Width(s.Fill)) })
 		}, 200, 80)
 		tt.SetScale(scale)
 		tt.Frame()

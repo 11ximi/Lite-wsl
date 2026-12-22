@@ -83,7 +83,7 @@ func TestExportPreviews(t *testing.T) {
 			if scene.name == "confirm-dark" {
 				a.AskLifecycle("unregister", a.Distros[1])
 			}
-			tt := ui.NewTesterWith(a.View, int(scene.width), int(scene.height), ui.TesterOptions{Dark: theme.IsDark(scene.themeID, false)})
+			tt := ui.NewTesterWith(a.View, float32(scene.width), float32(scene.height), ui.TesterOptions{Dark: theme.IsDark(scene.themeID, false)})
 			tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 			if !tt.HasText("Lite WSL") {
 				t.Fatal("应用未渲染")
@@ -282,7 +282,7 @@ func TestNarrowWindowDefaultsToListAndHasBackButton(t *testing.T) {
 	if !a.DetailOpen {
 		t.Fatal("点击详情未打开")
 	}
-	closeBtn, ok := tt.Access("返回发行版")
+	closeBtn, ok := tt.AccessNamed("返回发行版")
 	if !ok {
 		t.Fatal("工作区缺少返回目录入口")
 	}
@@ -304,7 +304,7 @@ func TestDangerConfirmButtonStaysDangerOnHover(t *testing.T) {
 	a.AskLifecycle("unregister", a.Distros[1])
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
-	btn, ok := tt.Access("确认注销")
+	btn, ok := tt.AccessNamed("确认注销")
 	if !ok {
 		t.Fatal("未找到危险确认按钮")
 	}
@@ -316,7 +316,7 @@ func TestDangerConfirmButtonStaysDangerOnHover(t *testing.T) {
 	if normal != tok.Danger {
 		t.Fatalf("危险确认按钮默认颜色错误: got=%+v want=%+v", normal, tok.Danger)
 	}
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
 	hovered := pixel(t, tt, sampleX, sampleY)
 	if hovered != tok.DangerHover {
@@ -331,14 +331,15 @@ func TestSettingsSaveButtonOnlyWhenDirty(t *testing.T) {
 	for _, size := range [][2]int{{800, 600}, {1200, 840}} {
 		a := previewApp(t)
 		a.Page = "settings"
-		tt := ui.NewTesterWith(a.View, size[0], size[1], ui.TesterOptions{Dark: true})
+		tt := ui.NewTesterWith(a.View, float32(size[0]), float32(size[1]), ui.TesterOptions{Dark: true})
 		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 		if tt.HasText("保存设置") {
 			t.Fatalf("%dx%d 干净状态不应显示保存操作", size[0], size[1])
 		}
 		a.SettingsPoll = "12"
+		a.invalidate()
 		tt.Frame()
-		save, ok := tt.Access("保存设置")
+		save, ok := tt.AccessNamed("保存设置")
 		if !ok || !tt.HasText("有未保存的修改") || !tt.HasText("还原") {
 			t.Fatalf("%dx%d 修改后缺少保存或还原", size[0], size[1])
 		}
@@ -378,7 +379,7 @@ func TestExportPreviewsV3(t *testing.T) {
 	}
 	save := func(t *testing.T, name string, a *App, w, h int, dark bool) {
 		t.Helper()
-		tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(a.View, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 		f, err := os.Create(filepath.Join(dir, name+".png"))
 		if err != nil {

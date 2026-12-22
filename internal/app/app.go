@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
 	"lite-wsl/internal/actions"
 	"lite-wsl/internal/backups"
 	"lite-wsl/internal/config"
@@ -73,10 +75,48 @@ func (a *App) applySettingsFields() {
 }
 
 func (a *App) t(key string, args ...any) string { return i18n.T(a.Lang, key, args...) }
-func (a *App) invalidate() {
-	if a.Invalidate != nil {
-		a.invalidateNow()
+func (a *App) revisionSignal() *ui.Signal[uint64] {
+	if a.revision == nil {
+		a.revision = ui.NewSignal[uint64](0)
 	}
+	return a.revision
+}
+
+// NotifyChanged lets the window host (package main) request a UI refresh.
+func (a *App) NotifyChanged() { a.invalidate() }
+
+func (a *App) setPost(fn func(func())) {
+	a.postMu.Lock()
+	a.Post = fn
+	a.postMu.Unlock()
+}
+
+func (a *App) getPost() func(func()) {
+	a.postMu.RLock()
+	fn := a.Post
+	a.postMu.RUnlock()
+	return fn
+}
+
+func (a *App) invalidate() {
+	apply := func() {
+		a.revisionSignal().Update(func(v uint64) uint64 { return v + 1 })
+		if a.Invalidate != nil {
+			a.invalidateNow()
+		}
+	}
+	// Native UI signals live on the window's main thread. A real window
+	// dispatches invalidations there; testers use Context.Post to reach the next frame.
+	if a.Dispatch != nil {
+		a.Dispatch(apply)
+		return
+	}
+	if post := a.getPost(); post != nil {
+		post(apply)
+		return
+	}
+	// A detached task has no view to wake; its state is visible on the next
+	// mount. Writing the reactive graph from that goroutine is unsafe.
 }
 func (a *App) invalidateNow() { a.Invalidate() }
 
@@ -169,12 +209,16 @@ func (a *App) AskLifecycle(op string, d wsl.Distro) {
 	switch op {
 	case "stop":
 		a.Confirm = &Confirm{Kind: "stop", Distro: d}
+		a.invalidate()
 	case "restart":
 		a.Confirm = &Confirm{Kind: "restart", Distro: d}
+		a.invalidate()
 	case "shutdown":
 		a.Confirm = &Confirm{Kind: "shutdown"}
+		a.invalidate()
 	case "unregister":
 		a.Confirm = &Confirm{Kind: "unregister", Distro: d}
+		a.invalidate()
 	default:
 		a.runLifecycle(op, d)
 	}
@@ -410,6 +454,7 @@ func (a *App) ReadConf() {
 	a.ConfErr, a.ConfMsg = "", ""
 	if d.State != wsl.Running {
 		a.Confirm = &Confirm{Kind: "readconf", Distro: d}
+		a.invalidate()
 		return
 	}
 	a.doReadConf(d)
@@ -458,10 +503,12 @@ func (a *App) WriteConf() {
 	}
 	if strings.TrimSpace(a.ConfText) == "" {
 		a.Confirm = &Confirm{Kind: "clearconf", Distro: d, Text: a.ConfText, Original: a.ConfOriginal, Identity: a.ConfIdentity}
+		a.invalidate()
 		return
 	}
 	if d.State != wsl.Running {
 		a.Confirm = &Confirm{Kind: "writeconf", Distro: d, Text: a.ConfText, Original: a.ConfOriginal, Identity: a.ConfIdentity}
+		a.invalidate()
 		return
 	}
 	a.doWriteConf(d)
@@ -591,6 +638,7 @@ func (a *App) CloseWSLConfigEditor() {
 func (a *App) RequestReloadWSLConfig() {
 	if a.wslConfigDirty() {
 		a.Confirm = &Confirm{Kind: "reloadwslconfig"}
+		a.invalidate()
 		return
 	}
 	a.LoadWSLConfig()
@@ -603,6 +651,7 @@ func (a *App) RequestSwitchWSLConfigPath(path string) {
 	}
 	if a.wslConfigDirty() {
 		a.Confirm = &Confirm{Kind: "discardwslconfig", Input: path}
+		a.invalidate()
 		return
 	}
 	a.WSLConfigPath = path
@@ -616,6 +665,7 @@ func (a *App) RequestClearWSLConfig() {
 		return
 	}
 	a.Confirm = &Confirm{Kind: "clearglobal", Input: a.WSLConfigPath, Original: a.WSLConfigOriginal}
+	a.invalidate()
 }
 
 func (a *App) SaveWSLConfig() { a.saveWSLConfig(false) }
@@ -628,6 +678,7 @@ func (a *App) saveWSLConfig(allowClear bool) {
 	}
 	if !allowClear && strings.TrimSpace(a.WSLConfigText) == "" && strings.TrimSpace(a.WSLConfigOriginal) != "" {
 		a.Confirm = &Confirm{Kind: "clearglobal", Input: a.WSLConfigPath, Original: a.WSLConfigOriginal}
+		a.invalidate()
 		return
 	}
 	if a.WSLConfig == nil {
@@ -775,6 +826,7 @@ func (a *App) DeleteAction(id string) {
 func (a *App) RunAction(a1 actions.Action, d wsl.Distro) {
 	if a1.Confirm {
 		a.Confirm = &Confirm{Kind: "action", Distro: d, Input: a1.ID}
+		a.invalidate()
 		return
 	}
 	a.execAction(a1, d)

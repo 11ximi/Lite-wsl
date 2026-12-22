@@ -36,7 +36,8 @@ func themeIndex(id string) int {
 }
 
 // systemDark 返回系统外观；真实应用注入 mygo 的读数，测试沿用 tester 的 Dark。
-func (a *App) systemDark(c *ui.Context) bool {
+func (a *App) systemDark() bool {
+	c := ui.Current()
 	if a.SystemDark != nil {
 		return a.SystemDark()
 	}
@@ -44,8 +45,8 @@ func (a *App) systemDark(c *ui.Context) bool {
 }
 
 // currentTheme 解析当前主题；system 跟随系统，经典主题固定外观。
-func (a *App) currentTheme(c *ui.Context) theme.Theme {
-	t := theme.Resolve(a.Settings.Theme, a.systemDark(c))
+func (a *App) currentTheme() theme.Theme {
+	t := theme.Resolve(a.Settings.Theme, a.systemDark())
 	if accent := theme.NormalizeAccent(a.Settings.AccentColor); accent != "" {
 		t.Accent = accent
 	}
@@ -77,17 +78,21 @@ func (a *App) SetTheme(idx int) {
 	}
 	a.ThemeIdx = idx
 	a.Settings.Theme = opts[idx].ID
+	a.ThemeSetting = a.Settings.Theme
 	a.ApplyTheme()
 	a.persistTheme()
+	a.invalidate()
 }
 
 // SetThemeID 按 ID 选择主题；未知 ID 回退默认主题。
 func (a *App) SetThemeID(id string) {
 	id = theme.Normalize(id)
 	a.Settings.Theme = id
+	a.ThemeSetting = id
 	a.ThemeIdx = themeIndex(id)
 	a.ApplyTheme()
 	a.persistTheme()
+	a.invalidate()
 }
 
 // persistTheme 在切换后立即写入设置；失败时保留内存选择并提示。
@@ -107,6 +112,7 @@ func (a *App) SetAccentColor(value string) {
 	if a.SettingsErr == "" {
 		a.ApplyTheme()
 	}
+	a.invalidate()
 }
 
 // fontChoices 缓存并返回本机已安装字体列表（以及当前设置值），供设置页直接选择。
@@ -167,6 +173,7 @@ func (a *App) SetFontFamily(value string) {
 	if a.SettingsErr == "" {
 		a.ApplyTheme()
 	}
+	a.invalidate()
 }
 
 func (a *App) persistTheme() {
@@ -182,10 +189,37 @@ func (a *App) persistTheme() {
 	a.SettingsErr = ""
 }
 
-func (a *App) configureDesign(c *ui.Context) {
-	t := a.currentTheme(c)
-	d := tokensFor(t, t.Appearance == "dark")
-	designStore.Store(c, d)
+type designKey struct {
+	tokens designTokens
+	font   string
+}
+
+func (a *App) designKey() designKey {
+	c := ui.Current()
+	t := a.currentTheme()
+	_ = c.Theme().Dark // 跟随系统外观变化；主题变更由 revision 触发。
+	return designKey{tokens: tokensFor(t, t.Appearance == "dark"), font: a.currentUIFont()}
+}
+
+func (a *App) configureDesign(_ ...*ui.Context) {
+	c := ui.Current()
+	applied := a.designKey()
+	applyDesign(c, a, applied)
+	// Effect 监听 revision 与窗口主题，但仅在派生令牌变化时重设主题，避免自触发循环。
+	ui.Effect(func() {
+		a.revisionSignal().Get()
+		next := a.designKey()
+		if next == applied {
+			return
+		}
+		applied = next
+		applyDesign(c, a, next)
+	})
+}
+
+func applyDesign(c *ui.Context, a *App, state designKey) {
+	d := state.tokens
+	designStore.Store(c, designState{tokens: d, app: a})
 	base := ui.LightTheme()
 	if d.Dark {
 		base = ui.DarkTheme()
@@ -199,6 +233,6 @@ func (a *App) configureDesign(c *ui.Context) {
 	base.Success, base.Danger, base.Warning, base.Focus = d.Success, d.Danger, d.Warning, d.Accent
 	base.Selection = d.Selection
 	base.FontSize, base.Radius, base.Spacing = bodySize, controlRadius, 4
-	base.Font = a.currentUIFont()
+	base.Font = state.font
 	c.SetTheme(base)
 }

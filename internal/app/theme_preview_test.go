@@ -33,7 +33,7 @@ func TestExportThemePreviews(t *testing.T) {
 				a := fixture(t)
 				a.SetThemeID(id)
 				name := fmt.Sprintf("theme-%s-%dx%d", id, size[0], size[1])
-				tt := ui.NewTesterWith(a.View, size[0], size[1], ui.TesterOptions{Dark: true})
+				tt := ui.NewTesterWith(a.View, float32(size[0]), float32(size[1]), ui.TesterOptions{Dark: true})
 				tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 				f, err := os.Create(filepath.Join(dir, name+".png"))
 				if err != nil {

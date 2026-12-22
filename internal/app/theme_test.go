@@ -6,15 +6,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/settings"
 	"lite-wsl/internal/theme"
 )
 
-func pixel(t *testing.T, tt *ui.Tester, x, y int) ui.Color {
+func pixel(t *testing.T, tt *ui.Tester, x, y int) style.Color {
 	t.Helper()
 	r, g, b, _ := tt.Image().RGBAAt(x, y).RGBA()
-	return ui.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+	return style.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 }
 
 func TestOneDarkProIsDefaultAndSystemFollowsAppearance(t *testing.T) {
@@ -92,7 +93,7 @@ func TestCoreUsageColorFollowsPercentage(t *testing.T) {
 	for _, th := range append(append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...), theme.Extra...) {
 		d := tokensFor(th, th.Appearance == "dark")
 		steps := []float32{0, 0.25, 0.5, 0.75, 1}
-		colors := make([]ui.Color, len(steps))
+		colors := make([]style.Color, len(steps))
 		for i, ratio := range steps {
 			colors[i] = usageColor(d, ratio)
 			if i > 0 && colors[i] == colors[i-1] {
@@ -111,7 +112,7 @@ func TestCoreUsageColorFollowsPercentage(t *testing.T) {
 func TestClassicThemeContrast(t *testing.T) {
 	for _, th := range append(append(append([]theme.Theme{}, theme.Light, theme.Dark), theme.Themes...), theme.Extra...) {
 		d := tokensFor(th, th.Appearance == "dark")
-		for name, pair := range map[string][2]ui.Color{
+		for name, pair := range map[string][2]style.Color{
 			"text/page": {d.Text, d.Canvas}, "muted/page": {d.Muted, d.Canvas},
 			"muted/surface": {d.Muted, d.Surface}, "success/page": {d.Success, d.Canvas},
 			"warning/page": {d.Warning, d.Canvas}, "danger/page": {d.Danger, d.Canvas},
@@ -165,11 +166,13 @@ func TestThemePickerShowsSixCardsAndSwitches(t *testing.T) {
 	}
 	before := pixel(t, tt, 5, 5)
 	click(t, tt, "Nord")
+	tt.Frame()
 	if a.Settings.Theme != "nord" {
 		t.Fatalf("点击 Nord 未切换: %q", a.Settings.Theme)
 	}
-	if pixel(t, tt, 5, 5) == before {
-		t.Fatal("切换主题后实际渲染未变化")
+	after := pixel(t, tt, 5, 5)
+	if after == before {
+		t.Fatalf("切换主题后实际渲染未变化 before=%+v after=%+v", before, after)
 	}
 	if b, _ := os.ReadFile(a.Store.Path); !contains(string(b), `"theme": "nord"`) {
 		t.Fatal("切换后未立即持久化")
@@ -183,7 +186,7 @@ func TestThemePickerFitsNarrowWindow(t *testing.T) {
 	tt := ui.NewTester(a.View, 800, 600)
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 	for _, th := range theme.Themes {
-		n, ok := tt.Access(th.Name)
+		n, ok := tt.AccessNamed(th.Name)
 		if !ok {
 			t.Fatalf("窄窗缺少主题卡片 %q", th.Name)
 		}

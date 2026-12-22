@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/tasks"
@@ -141,42 +142,46 @@ func (a *App) copyDiagnosticReport() {
 	a.invalidate()
 }
 
-func (a *App) viewDiagnosticsSection(c *ui.Context) {
-	d := design(c)
-	rows, _ := a.diagnosticReport()
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		panel(c).Gap(12).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-				ui.Column(c).Grow(1).MinWidth(200).Gap(2).Children(func() {
-					ui.Text(c, a.t("diag.title")).FontSize(sectionSize).FontWeight(600)
-					ui.Text(c, a.t("diag.hint")).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+func (a *App) viewDiagnosticsSection() {
+	d := design()
+	rev := a.revisionSignal()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+		panel().Style(s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(2)).Children(func() {
+					ui.Text(a.t("diag.title")).Style(s.FontSize(sectionSize), s.FontWeight(600))
+					ui.Text(a.t("diag.hint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 				})
-				actionButton(c.Key("diag-refresh"), a.t("diag.refresh"), "refresh", ghost).OnClick(func() {
+				actionButton(a.t("diag.refresh"), "refresh", ghost).OnClick(func() {
 					a.Refresh()
 					if _, ok := a.SelectedDistro(); ok {
 						a.LoadDetails()
 					}
 					a.invalidate()
 				})
-				actionButton(c.Key("diag-copy"), a.t("diag.copy"), "file-text", secondary).OnClick(func() {
+				actionButton(a.t("diag.copy"), "file-text", secondary).OnClick(func() {
 					a.copyDiagnosticReport()
 				})
 			})
-			separator(c)
-			for _, row := range rows {
-				dot := d.Success
-				if row.Level == 1 {
-					dot = d.Warning
-				} else if row.Level == 2 {
-					dot = d.Danger
+			separator()
+			ui.Dynamic(func() {
+				rev.Get()
+				rows, _ := a.diagnosticReport()
+				for _, row := range rows {
+					dot := d.Success
+					if row.Level == 1 {
+						dot = d.Warning
+					} else if row.Level == 2 {
+						dot = d.Danger
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
+						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(dot), s.NoShrink(true), s.Margin(5, 0, 0, 0))
+						ui.Text(row.Label).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.Width(118), s.NoShrink(true))
+						ui.Text(row.Value).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0)).Tooltip(row.Value)
+					})
 				}
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(4).Background(dot).Shrink(0).Margin(5, 0, 0, 0)
-					ui.Text(c, row.Label).FontSize(metaSize).TextColor(d.Text3).Width(118).Shrink(0)
-					ui.Text(c, row.Value).FontSize(metaSize).TextColor(d.Text2).Grow(1).MinWidth(0).Wrap().Tooltip(row.Value)
-				})
-			}
+			})
 		})
-		ui.Text(c, a.t("diag.readonlyHint")).FontSize(captionSize).TextColor(d.Text3)
+		ui.Text(a.t("diag.readonlyHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 	})
 }

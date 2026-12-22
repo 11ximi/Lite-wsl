@@ -302,7 +302,7 @@ func TestBackupHistoryAndArchiveVerification(t *testing.T) {
 	if verify == nil {
 		t.Fatal("history verify button missing")
 	}
-	tt.ClickAt(verify.Bounds.X+verify.Bounds.W/2, verify.Bounds.Y+verify.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: verify.Bounds.X + verify.Bounds.W/2, Y: verify.Bounds.Y + verify.Bounds.H/2})
 	tt.Frame()
 	if !strings.Contains(a.ArchiveVerifyMsg, "校验通过") {
 		t.Fatalf("UI verify failed: %q / %q", a.ArchiveVerifyMsg, a.ArchiveVerifyErr)
@@ -339,7 +339,7 @@ func TestExtensionPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	render := func(name string, a *App, dark bool, w, h int) {
-		tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(a.View, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 		tt.Frame()
 		f, err := os.Create(filepath.Join(dir, name+".png"))

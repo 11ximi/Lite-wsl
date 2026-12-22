@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -54,271 +55,293 @@ func (a *App) openManageModal(op, initial string) {
 	a.SidebarHoverOpen = false
 }
 
-func manageRow(c *ui.Context, iconName string, iconColor ui.Color, title, desc, meta string, action func()) {
-	d := design(c)
-	ui.Row(c).FillWidth().Padding(12, 16).Gap(14).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.Box(c).Size(34, 34).Radius(controlRadius).Background(mix(d.Surface, iconColor, 0.13)).Center().Shrink(0).Children(func() {
-			ui.Icon(c, icons[iconName]).FontSize(iconSm).TextColor(iconColor)
+func manageRow(iconName string, iconColor s.Color, title, desc, meta string, action func()) {
+	d := design()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(14), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Box().Style(s.Width(34), s.Height(34), s.Radius(controlRadius), s.Background(mix(d.Surface, iconColor, 0.13)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Icon(icons[iconName]).Style(s.FontSize(iconSm), s.TextColor(iconColor))
 		})
-		ui.Column(c).Grow(1).MinWidth(180).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(bodySize).FontWeight(600).TextColor(d.Text)
+		ui.Column().Style(s.Grow(1), s.MinWidth(180), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(600), s.TextColor(d.Text))
 			if desc != "" {
-				ui.Text(c, desc).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+				ui.Text(desc).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 			}
 			if meta != "" {
-				ui.Text(c, meta).Font(monoFont).FontSize(captionSize).TextColor(d.Text2).SingleLine().Tooltip(meta)
+				ui.Text(meta).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true)).Tooltip(meta)
 			}
 		})
-		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(action)
+		ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(action)
 	})
 }
 
 // viewManagement 采用按职责分组的直观操作行布局：
 // 存储与位置 / 环境设置 / 备份与迁移 / 危险操作；每项点击后弹出专属参数弹窗并二次确认。
-func (a *App) viewManagement(c *ui.Context, d wsl.Distro) {
-	tok := design(c)
-	if a.DetailBusy {
-		ui.Text(c, a.t("status.loading")).FontSize(metaSize).TextColor(tok.Muted)
-		return
-	}
-	caps := a.DetailCaps
-	path := d.Path
-	if path == "" {
-		path = a.DetailInfo.Path
-	}
-	pathMeta := ""
-	if path != "" {
-		pathMeta = fmt.Sprintf(a.t("manage.currentPath"), path)
-	}
-	vhdMeta := ""
-	if a.DetailInfo.VHDKnown {
-		capText := "—"
-		if a.DetailInfo.VHDCapacityKnown {
-			capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
+func (a *App) viewManagement(d wsl.Distro) {
+	tok := design()
+	rev := a.revisionSignal()
+	ui.Show(func() bool { rev.Get(); return a.DetailBusy }, func() {
+		ui.Text(a.t("status.loading")).Style(s.FontSize(metaSize), s.TextColor(tok.Muted))
+	}, func() {
+		caps := a.DetailCaps
+		path := d.Path
+		if path == "" {
+			path = a.DetailInfo.Path
 		}
-		vhdMeta = fmt.Sprintf(a.t("manage.vhdMeta"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
-	}
-	diskMeta := vhdMeta
-	if a.DetailInfo.DiskUsage.Known {
-		diskMeta = fmt.Sprintf(a.t("manage.diskUsageMeta"),
-			formatBytesIEC(a.DetailInfo.DiskUsage.UsedBytes),
-			formatBytesIEC(a.DetailInfo.DiskUsage.TotalBytes),
-			formatBytesIEC(a.DetailInfo.DiskUsage.AvailableBytes))
-		if vhdMeta != "" {
-			diskMeta += " · " + vhdMeta
+		pathMeta := ""
+		if path != "" {
+			pathMeta = fmt.Sprintf(a.t("manage.currentPath"), path)
 		}
-	}
+		vhdMeta := ""
+		if a.DetailInfo.VHDKnown {
+			capText := "—"
+			if a.DetailInfo.VHDCapacityKnown {
+				capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
+			}
+			vhdMeta = fmt.Sprintf(a.t("manage.vhdMeta"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
+		}
+		diskMeta := vhdMeta
+		if a.DetailInfo.DiskUsage.Known {
+			diskMeta = fmt.Sprintf(a.t("manage.diskUsageMeta"),
+				formatBytesIEC(a.DetailInfo.DiskUsage.UsedBytes),
+				formatBytesIEC(a.DetailInfo.DiskUsage.TotalBytes),
+				formatBytesIEC(a.DetailInfo.DiskUsage.AvailableBytes))
+			if vhdMeta != "" {
+				diskMeta += " · " + vhdMeta
+			}
+		}
 
-	notice(c, a.DetailErr, true)
+		notice(a.DetailErr, true)
 
-	// 1. 存储与位置
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("manage.groupStorage"))
-		settingGroup(c).Children(func() {
-			manageRow(c, "disk", tok.Accent, a.t("manage.diskAnalysis"), a.t("manage.diskAnalysisDesc"), diskMeta, func() {
-				actionButton(c.Key("manage-btn-refresh-disk"), a.t("manage.refreshAnalysis"), "refresh", ghost).OnClick(func() {
-					a.LoadDetails()
-					a.invalidate()
+		// 1. 存储与位置
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			settingGroupLabel(a.t("manage.groupStorage"))
+			settingGroup().Children(func() {
+				manageRow("disk", tok.Accent, a.t("manage.diskAnalysis"), a.t("manage.diskAnalysisDesc"), diskMeta, func() {
+					actionButton(a.t("manage.refreshAnalysis"), "refresh", ghost).OnClick(func() {
+						a.LoadDetails()
+						a.invalidate()
+					})
 				})
-			})
-			insetSeparator(c)
-			manageRow(c, "disk", tok.Success, a.t("manage.compact"), a.t("manage.compactDesc"), "", func() {
-				if d.Version != 2 {
-					badge(c, a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				if !caps.Compact {
-					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				if d.State != wsl.Stopped {
-					badge(c, a.t("manage.requiresStopped"), tok.Warning, tok.WarningSoft)
-					return
-				}
-				actionButton(c.Key("manage-btn-compact"), a.t("manage.compactBtn"), "disk", secondary).OnClick(func() {
-					a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: "compact"}
-					a.invalidate()
+				insetSeparator()
+				manageRow("disk", tok.Success, a.t("manage.compact"), a.t("manage.compactDesc"), "", func() {
+					if d.Version != 2 {
+						badge(a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					if !caps.Compact {
+						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					if d.State != wsl.Stopped {
+						badge(a.t("manage.requiresStopped"), tok.Warning, tok.WarningSoft)
+						return
+					}
+					actionButton(a.t("manage.compactBtn"), "disk", secondary).OnClick(func() {
+						a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: "compact"}
+						a.invalidate()
+					})
 				})
-			})
-			insetSeparator(c)
-			manageRow(c, "folder", tok.Accent, a.t("manage.move"), a.t("manage.moveDesc"), pathMeta, func() {
-				if !caps.Move {
-					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				actionButton(c.Key("manage-btn-move"), a.t("manage.moveBtn"), "move", secondary).OnClick(func() {
-					a.openManageModal("move", "")
-					a.invalidate()
+				insetSeparator()
+				manageRow("folder", tok.Accent, a.t("manage.move"), a.t("manage.moveDesc"), pathMeta, func() {
+					if !caps.Move {
+						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					actionButton(a.t("manage.moveBtn"), "move", secondary).OnClick(func() {
+						a.openManageModal("move", "")
+						a.invalidate()
+					})
 				})
-			})
-			insetSeparator(c)
-			manageRow(c, "disk", tok.Accent, a.t("manage.resize"), a.t("manage.resizeDesc"), vhdMeta, func() {
-				if !caps.Resize {
-					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				if d.Version != 2 {
-					badge(c, a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				actionButton(c.Key("manage-btn-resize"), a.t("manage.resizeBtn"), "plus", secondary).OnClick(func() {
-					a.openManageModal("resize", "")
-					a.invalidate()
+				insetSeparator()
+				manageRow("disk", tok.Accent, a.t("manage.resize"), a.t("manage.resizeDesc"), vhdMeta, func() {
+					if !caps.Resize {
+						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					if d.Version != 2 {
+						badge(a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					actionButton(a.t("manage.resizeBtn"), "plus", secondary).OnClick(func() {
+						a.openManageModal("resize", "")
+						a.invalidate()
+					})
 				})
 			})
 		})
-	})
 
-	// 2. 环境设置
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		settingGroupLabel(c, a.t("manage.groupEnv"))
-		settingGroup(c).Children(func() {
-			manageRow(c, "user", tok.Success, a.t("manage.user"), a.t("manage.userDesc"), "", func() {
-				if !caps.DefaultUser {
-					badge(c, a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
-					return
-				}
-				actionButton(c.Key("manage-btn-user"), a.t("manage.userBtn"), "user", secondary).OnClick(func() {
-					a.openManageModal("user", "")
-					a.invalidate()
+		// 2. 环境设置
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			settingGroupLabel(a.t("manage.groupEnv"))
+			settingGroup().Children(func() {
+				manageRow("user", tok.Success, a.t("manage.user"), a.t("manage.userDesc"), "", func() {
+					if !caps.DefaultUser {
+						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						return
+					}
+					actionButton(a.t("manage.userBtn"), "user", secondary).OnClick(func() {
+						a.openManageModal("user", "")
+						a.invalidate()
+					})
 				})
-			})
-			insetSeparator(c)
-			manageRow(c, "star", tok.Warning, a.t("manage.defaultTitle"), a.t("manage.defaultDesc"), "", func() {
-				if d.Default {
-					badge(c, a.t("manage.isDefault"), tok.Accent, tok.AccentSoft)
-					return
-				}
-				actionButton(c.Key("manage-btn-default"), a.t("distro.setDefault"), "star", secondary).OnClick(func() {
-					a.runLifecycle("default", d)
-					a.invalidate()
+				insetSeparator()
+				manageRow("star", tok.Warning, a.t("manage.defaultTitle"), a.t("manage.defaultDesc"), "", func() {
+					if d.Default {
+						badge(a.t("manage.isDefault"), tok.Accent, tok.AccentSoft)
+						return
+					}
+					actionButton(a.t("distro.setDefault"), "star", secondary).OnClick(func() {
+						a.runLifecycle("default", d)
+						a.invalidate()
+					})
 				})
 			})
 		})
-	})
 
-	// 3. 危险操作
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, a.t("detail.dangerZone")).FontSize(captionSize).FontWeight(600).TextColor(tok.Danger).Padding(0, 4)
-		ui.Column(c).FillWidth().Radius(cardRadius).Background(tok.DangerSoft).
-			Border(1, mix(tok.DangerSoft, tok.Danger, 0.25)).Children(func() {
-			manageRow(c, "trash", tok.Danger, a.t("confirm.unregister.title"), a.t("detail.dangerHint"), "", func() {
-				actionButton(c.Key("manage-btn-unregister"), a.t("distro.unregister"), "trash", dangerSolid).OnClick(func() {
-					a.AskLifecycle("unregister", d)
-					a.invalidate()
+		// 3. 危险操作
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(a.t("detail.dangerZone")).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(tok.Danger), s.Padding(0, 4))
+			ui.Column().Style(s.Width(s.Fill), s.Radius(cardRadius), s.Background(tok.DangerSoft), s.BorderWidth(1), s.BorderColor(mix(tok.DangerSoft, tok.Danger, 0.25))).Children(func() {
+				manageRow("trash", tok.Danger, a.t("confirm.unregister.title"), a.t("detail.dangerHint"), "", func() {
+					actionButton(a.t("distro.unregister"), "trash", dangerSolid).OnClick(func() {
+						a.AskLifecycle("unregister", d)
+						a.invalidate()
+					})
 				})
 			})
 		})
 	})
 }
 
-func (a *App) viewManageModal(c *ui.Context) {
-	d, ok := a.SelectedDistro()
-	if !ok {
-		a.ManageModalOp = ""
-		return
-	}
-	op := a.ManageModalOp
-	open := true
-	ui.DialogBase(c.Key("manage-modal-"+op), &open, func(backdrop, p ui.Element) {
-		tok := design(c)
-		backdrop.Background(tok.ModalBackdrop).Transition(backdropTransition())
-		p.Width(480).MaxWidthPercent(92).Padding(20, 22).Gap(14).Radius(dialogRadius).
-			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(tok)).
-			Border(1, tok.Line2).Shadow(0, 18, 48, -8, ui.RGBA(0, 0, 0, 0.45)).
-			Transition(modalTransition())
+func (a *App) viewManageModal() {
+	rev := a.revisionSignal()
+	open := ui.NewSignal(a.ManageModalOp != "")
+	ui.Watch(func() bool {
+		rev.Get()
+		return a.ManageModalOp != ""
+	}, func(v, _ bool) {
+		if open.Peek() != v {
+			open.Set(v)
+		}
+	})
+	ui.Watch(open.Get, func(v, _ bool) {
+		if !v && a.ManageModalOp != "" {
+			a.ManageModalOp = ""
+			a.ManageValue = ""
+			a.invalidate()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, p ui.Element) {
+		tok := design()
+		backdrop.Style(s.Background(tok.ModalBackdrop), backdropTransition())
+		p.Key("manage-modal-"+a.ManageModalOp).Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20, 22), s.Gap(14), s.Radius(dialogRadius),
+			s.Background(modalGlassBg(tok)), s.BorderWidth(1), s.BorderColor(tok.Line2),
+			s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.45)}), modalTransition()).
+			Material(glass.Blur{Radius: 24})
 		if tok.Dark {
-			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
+			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}
+		ui.DynamicOn(func() string {
+			rev.Get()
+			d, ok := a.SelectedDistro()
+			if !ok || a.ManageModalOp == "" {
+				return ""
+			}
+			return fmt.Sprintf("%s|%s|%+v|%+v|%s|%s|%d|%v", a.ManageModalOp, a.ManageValue, a.DetailInfo, a.DetailCaps, d.Name, d.Path, d.Version, d.Default)
+		}, func(key string) {
+			if key == "" {
+				return
+			}
+			d, ok := a.SelectedDistro()
+			if !ok || a.ManageModalOp == "" {
+				return
+			}
+			op := a.ManageModalOp
+			title, desc, iconName, reqBadge := "", "", "wrench", ""
+			switch op {
+			case "move":
+				title, desc, iconName, reqBadge = a.t("manage.move"), a.t("manage.moveDesc"), "folder", a.t("manage.requiresStopped")
+			case "resize":
+				title, desc, iconName, reqBadge = a.t("manage.resize"), a.t("manage.resizeDesc"), "disk", a.t("manage.requiresShutdown")
+			case "user":
+				title, desc, iconName = a.t("manage.user"), a.t("manage.userDesc"), "user"
+			}
 
-		title, desc, iconName, reqBadge := "", "", "wrench", ""
-		switch op {
-		case "move":
-			title, desc, iconName, reqBadge = a.t("manage.move"), a.t("manage.moveDesc"), "folder", a.t("manage.requiresStopped")
-		case "resize":
-			title, desc, iconName, reqBadge = a.t("manage.resize"), a.t("manage.resizeDesc"), "disk", a.t("manage.requiresShutdown")
-		case "user":
-			title, desc, iconName = a.t("manage.user"), a.t("manage.userDesc"), "user"
-		}
-
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(34, 34).Radius(controlRadius).Background(tok.AccentSoft).Center().Shrink(0).Children(func() {
-				ui.Icon(c, icons[iconName]).FontSize(iconSm).TextColor(tok.Accent)
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(sectionSize).FontWeight(600).SingleLine()
-					badge(c, d.Name, tok.Text2, tok.SubtleFill)
+			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(34), s.Height(34), s.Radius(controlRadius), s.Background(tok.AccentSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Icon(icons[iconName]).Style(s.FontSize(iconSm), s.TextColor(tok.Accent))
 				})
-				if reqBadge != "" {
-					ui.Text(c, reqBadge).FontSize(captionSize).TextColor(tok.Warning)
-				}
-			})
-			iconButton(c.Key("manage-modal-close"), a.t("common.close"), "close").OnClick(func() {
-				a.ManageModalOp = ""
-				a.ManageValue = ""
-				a.invalidate()
-			})
-		})
-
-		ui.Text(c, desc).FontSize(metaSize).TextColor(tok.Text3).LineHeight(1.4)
-
-		switch op {
-		case "move":
-			if cur := d.Path; cur != "" {
-				ui.Text(c, fmt.Sprintf(a.t("manage.currentPath"), cur)).Font(monoFont).FontSize(captionSize).TextColor(tok.Text2)
-			}
-			a.pathField(c, "manage-move-input", "manage-directory", title, a.t("manage.movePlaceholder"), &a.ManageValue, "new-directory")
-		case "resize":
-			if a.DetailInfo.VHDKnown {
-				capText := "—"
-				if a.DetailInfo.VHDCapacityKnown {
-					capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
-				}
-				ui.Text(c, fmt.Sprintf(a.t("manage.currentVhd"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)).
-					Font(monoFont).FontSize(captionSize).TextColor(tok.Text2)
-			}
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				ui.Text(c, a.t("manage.presets")).FontSize(captionSize).FontWeight(500).TextColor(tok.Text3)
-				ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
-					for _, preset := range []string{"64GB", "128GB", "256GB", "512GB", "1TB"} {
-						pVal := preset
-						selected := strings.EqualFold(strings.TrimSpace(a.ManageValue), pVal)
-						kind := secondary
-						if selected {
-							kind = primary
-						}
-						actionButton(c.Key("preset-"+pVal), pVal, "", kind).Height(compactControlHeight).OnClick(func() {
-							a.ManageValue = pVal
-							a.invalidate()
-						})
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600), s.SingleLine(true))
+						badge(d.Name, tok.Text2, tok.SubtleFill)
+					})
+					if reqBadge != "" {
+						ui.Text(reqBadge).Style(s.FontSize(captionSize), s.TextColor(tok.Warning))
 					}
 				})
+				iconButton(a.t("common.close"), "close").OnClick(func() {
+					a.ManageModalOp = ""
+					a.ManageValue = ""
+					a.invalidate()
+				})
 			})
-			field(c, "manage-resize-input", title, a.t("manage.resizePlaceholder"), &a.ManageValue)
-		case "user":
-			field(c, "manage-user-input", title, a.t("manage.userPlaceholder"), &a.ManageValue)
-		}
 
-		separator(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			actionButton(c, a.t("common.cancel"), "", secondary).OnClick(func() {
-				a.ManageModalOp = ""
-				a.ManageValue = ""
-				a.invalidate()
-			})
-			val := strings.TrimSpace(a.ManageValue)
-			actionButton(c, a.t("common.confirm"), "check", primary).Disabled(val == "").OnClick(func() {
-				a.ManageModalOp = ""
-				a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: op, Text: val}
-				a.invalidate()
+			ui.Text(desc).Style(s.FontSize(metaSize), s.TextColor(tok.Text3), s.LineHeight(1.4))
+
+			switch op {
+			case "move":
+				if cur := d.Path; cur != "" {
+					ui.Textf(a.t("manage.currentPath"), cur).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(tok.Text2))
+				}
+				a.pathField("manage-move-input", "manage-directory", title, a.t("manage.movePlaceholder"), &a.ManageValue, "new-directory")
+			case "resize":
+				if a.DetailInfo.VHDKnown {
+					capText := "—"
+					if a.DetailInfo.VHDCapacityKnown {
+						capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
+					}
+					ui.Textf(a.t("manage.currentVhd"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText).
+						Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(tok.Text2))
+				}
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Text(a.t("manage.presets")).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(tok.Text3))
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+						for _, preset := range []string{"64GB", "128GB", "256GB", "512GB", "1TB"} {
+							pVal := preset
+							selected := strings.EqualFold(strings.TrimSpace(a.ManageValue), pVal)
+							kind := secondary
+							if selected {
+								kind = primary
+							}
+							actionButton(pVal, "", kind).Style(s.Height(compactControlHeight)).OnClick(func() {
+								a.ManageValue = pVal
+								a.invalidate()
+							})
+						}
+					})
+				})
+				field("manage-resize-input", title, a.t("manage.resizePlaceholder"), &a.ManageValue)
+			case "user":
+				field("manage-user-input", title, a.t("manage.userPlaceholder"), &a.ManageValue)
+			}
+
+			separator()
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				actionButton(a.t("common.cancel"), "", secondary).OnClick(func() {
+					a.ManageModalOp = ""
+					a.ManageValue = ""
+					a.invalidate()
+				})
+				val := strings.TrimSpace(a.ManageValue)
+				actionButton(a.t("common.confirm"), "check", primary).Disabled(val == "").OnClick(func() {
+					a.ManageModalOp = ""
+					a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: op, Text: val}
+					a.invalidate()
+				})
 			})
 		})
 	})
-	if !open {
-		a.ManageModalOp = ""
-		a.ManageValue = ""
-	}
 }
 
 func (a *App) runManagement(d wsl.Distro, op, value string) {

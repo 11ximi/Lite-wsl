@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/theme"
@@ -29,15 +30,16 @@ func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 	if err != nil || v.AccentColor != "#2DB7A3" || v.FontFamily != "Microsoft YaHei UI" {
 		t.Fatalf("custom appearance not persisted: %+v %v", v, err)
 	}
-	var accent ui.Color
+	var accent s.Color
 	var font string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		a.configureDesign(c)
-		accent = design(c).Accent
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		a.configureDesign()
+		accent = design().Accent
 		font = c.Theme().Font
 	}, 100, 60, ui.TesterOptions{})
 	tt.Frame()
-	if accent != ui.Hex("#2DB7A3") {
+	if accent != s.Hex("#2DB7A3") {
 		t.Fatalf("custom accent not resolved into design tokens: %+v", accent)
 	}
 	if !strings.HasPrefix(font, "Microsoft YaHei UI, ") || !strings.Contains(font, "Segoe UI") {
@@ -63,12 +65,12 @@ func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
 	a := previewApp(t)
 	a.Settings.Theme = "opaque-glass"
 	a.ThemeIdx = themeIndex("opaque-glass")
-	var shell, pane, modal, side, settings ui.Color
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		a.configureDesign(c)
-		d := design(c)
-		shell = shellChrome(c, d)
-		pane = workspacePaneBg(c, d)
+	var shell, pane, modal, side, settings s.Color
+	tt := ui.NewTesterWith(func() {
+		a.configureDesign()
+		d := design()
+		shell = shellChrome(d)
+		pane = workspacePaneBg(d)
 		modal = modalGlassBg(d)
 		side = modalSidebarBg(d)
 		settings = settingsGlassBg(d)
@@ -76,7 +78,7 @@ func TestOpaqueGlassThemeStaysOpaqueWithVibrancy(t *testing.T) {
 	tt.SetVibrancy(true)
 	tt.Frame()
 	th, _ := theme.Lookup("opaque-glass")
-	if shell != ui.Hex(th.Sidebar) || pane != ui.Hex(th.Page) || settings.A != 255 || modal.A != 255 || side.A != 255 || shell.A != 255 {
+	if shell != s.Hex(th.Sidebar) || pane != s.Hex(th.Page) || settings.A != 255 || modal.A != 255 || side.A != 255 || shell.A != 255 {
 		t.Fatalf("opaque 特殊主题应保持完全不透明: shell=%+v pane=%+v settings=%+v modal=%+v side=%+v", shell, pane, settings, modal, side)
 	}
 }
@@ -90,12 +92,16 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		a := previewApp(t)
 		a.SetThemeID(name)
 		var d designTokens
-		var shell, pane ui.Color
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			a.configureDesign(c)
-			d = design(c)
-			shell = shellChrome(c, d)
-			pane = workspacePaneBg(c, d)
+		var shell, pane s.Color
+		tt := ui.NewTesterWith(func() {
+			a.configureDesign()
+			vibrancy := ui.Current().Vibrancy()
+			ui.Effect(func() {
+				_ = vibrancy.Get()
+				d = design()
+				shell = shellChrome(d)
+				pane = workspacePaneBg(d)
+			})
 		}, 100, 60, ui.TesterOptions{Dark: dark})
 		tt.Frame()
 		// 没有系统材质时壳层与工作区都必须保持不透明，避免不可读；壳层为强调色混合。
@@ -183,7 +189,7 @@ func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到字体下拉选择框")
 	}
-	tt.ClickAt(combo.Bounds.X+combo.Bounds.W/2, combo.Bounds.Y+combo.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: combo.Bounds.X + combo.Bounds.W/2, Y: combo.Bounds.Y + combo.Bounds.H/2})
 	tt.Frame()
 	if !tt.HasText("Microsoft YaHei UI") {
 		t.Fatalf("字体下拉未列出本机字体: %v", tt.Texts())
@@ -192,7 +198,7 @@ func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到 Microsoft YaHei UI 选项")
 	}
-	tt.ClickAt(opt.Bounds.X+opt.Bounds.W/2, opt.Bounds.Y+opt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: opt.Bounds.X + opt.Bounds.W/2, Y: opt.Bounds.Y + opt.Bounds.H/2})
 	tt.Frame()
 	if a.FontDraft != "Microsoft YaHei UI" {
 		t.Fatalf("选择字体未更新草稿: %q", a.FontDraft)
@@ -237,7 +243,7 @@ func TestAppearanceUIHasExtraThemesAccentAndFont(t *testing.T) {
 	if !ok {
 		t.Fatal("accent preset button missing")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
 	if a.Settings.AccentColor != "#2DB7A3" || a.AccentDraft != "#2DB7A3" {
 		t.Fatalf("accent preset did not apply: %q draft=%q", a.Settings.AccentColor, a.AccentDraft)
@@ -269,7 +275,7 @@ func TestCustomizationPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	render := func(name string, a *App, w, h int, dark bool) {
-		tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(a.View, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 		tt.Frame()
 		f, err := os.Create(filepath.Join(dir, name+".png"))

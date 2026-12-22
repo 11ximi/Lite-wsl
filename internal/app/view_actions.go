@@ -4,151 +4,163 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/actions"
 )
 
-func (a *App) viewActions(c *ui.Context) {
-	d := design(c)
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
-		pageHeader(c, a.t("page.actions"), a.t("desc.actions"), func() {
-			actionButton(c, a.t("actions.add"), "plus", primary).OnClick(func() {
+func (a *App) viewActions() {
+	beginPageSignals(a)
+	d := design()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+		pageHeader(a.t("page.actions"), a.t("desc.actions"), func() {
+			actionButton(a.t("actions.add"), "plus", primary).OnClick(func() {
 				a.EditingActionID = ""
 				a.ActionDraft = actions.Action{Scope: "all"}
 				a.ActionDistrosText = ""
 				a.ActionEditorOpen = true
+				a.invalidate()
 			})
 		})
-		notice(c, a.ActionMsg, false)
-		if !a.ActionEditorOpen {
-			notice(c, a.ActionErr, true)
-		}
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 4).Children(func() {
-				ui.Text(c, a.t("actions.library")).FontSize(captionSize).FontWeight(600).TextColor(d.Text3)
-				ui.Spacer(c)
-				selected, hasSelected := a.SelectedDistro()
-				if hasSelected {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, a.t("backup.target")).FontSize(captionSize).TextColor(d.Text3)
-						badge(c, selected.Name, d.Accent, d.AccentSoft)
-					})
-				} else {
-					ui.Text(c, a.t("actions.noTarget")).FontSize(captionSize).TextColor(d.Text3)
-				}
-			})
-			selected, hasSelected := a.SelectedDistro()
-			settingGroup(c).Children(func() {
-				list := a.Actions.List()
-				if len(list) == 0 {
-					ui.Column(c).Padding(28, 16).Center().Gap(8).Children(func() {
-						ui.Box(c).Size(44, 44).Radius(cardRadius).Background(d.SubtleFill).Center().Children(func() {
-							ui.Icon(c, icons["code"]).FontSize(20).TextColor(d.Text3)
-						})
-						ui.Text(c, a.t("actions.empty")).FontSize(bodySize).TextColor(d.Text3)
-					})
-					return
-				}
-				shown := 0
-				for _, act := range list {
-					if hasSelected && !actions.Match(act, selected) {
-						continue
-					}
-					i := shown
-					shown++
-					if i > 0 {
-						insetSeparator(c)
-					}
-					ui.Row(c.Key(act.ID)).Padding(10, 14).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(160).Gap(2).Children(func() {
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, act.Name).FontSize(bodySize).FontWeight(600).Grow(1).MinWidth(0).SingleLine().Tooltip(act.Name)
-								badge(c, act.Scope, d.Text3, d.SubtleFill)
-							})
-							ui.Text(c, act.Command).Font(monoFont).FontSize(metaSize).TextColor(d.Text3).SingleLine()
-						})
-						actionButton(c, a.t("actions.run"), "play", secondary).Label(a.t("actions.run") + " " + act.Name).Height(compactControlHeight).Disabled(!hasSelected).OnClick(func() { a.RunAction(act, selected); a.invalidate() })
-						iconButton(c, a.t("actions.edit")+" "+act.Name, "edit").OnClick(func() {
-							a.EditingActionID = act.ID
-							a.ActionDraft = act
-							a.ActionDistrosText = strings.Join(act.Distros, ",")
-							a.ActionEditorOpen = true
-						})
-						dangerIconButton(c, a.t("actions.delete")+" "+act.Name, "trash").Size(compactControlHeight, compactControlHeight).OnClick(func() {
-							a.Confirm = &Confirm{Kind: "actiondelete", Input: act.ID, Text: act.Name}
-							a.invalidate()
-						})
-					})
-				}
-			})
-			ui.Text(c, a.t("actions.libraryHint")).FontSize(captionSize).TextColor(d.Text3).Padding(2, 4)
-		})
-
-		panel(c).Children(func() {
-			sectionHeading(c, a.t("actions.transfer"), a.t("actions.transferHint"), "")
-			field(c, "actions-path", a.t("actions.path"), a.t("actions.pathHint"), &a.ActionsPath)
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				a.pathPicker(c, "actions-json-input", &a.ActionsPath, "open-json")
-				a.pathPicker(c, "actions-json-output", &a.ActionsPath, "save-json")
-			})
-			separator(c)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				actionButton(c, a.t("actions.import"), "install", secondary).OnClick(func() {
-					if a.ActionsPath != "" {
-						a.ImportActions(a.ActionsPath)
-					}
-					a.invalidate()
-				})
-				actionButton(c, a.t("actions.export"), "backup", secondary).OnClick(func() { a.SaveActionsExport(a.ActionsPath); a.invalidate() })
-			})
-		})
+		ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.viewActionsContent(d) })
 	})
-	if a.ActionEditorOpen {
-		a.viewActionEditor(c)
-	}
 }
 
-func (a *App) viewActionEditor(c *ui.Context) {
-	ui.DialogBase(c.Key("action-editor"), &a.ActionEditorOpen, func(backdrop, p ui.Element) {
-		d := design(c)
-		_, height := c.Size()
-		backdrop.Background(d.ModalBackdrop).Transition(backdropTransition())
-		p.Width(580).MaxWidthPercent(92).MaxHeight(height-56).Padding(18, 20).Gap(14).Radius(dialogRadius).
-			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(d)).
-			Border(1, d.Line2).Shadow(0, 18, 48, -8, ui.RGBA(0, 0, 0, 0.38)).Transition(modalTransition())
-		if d.Dark {
-			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
-		}
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.t("actions.new")).FontSize(sectionSize).FontWeight(600)
-			ui.Spacer(c)
-			iconButton(c, a.t("common.close"), "close").OnClick(func() { a.ActionEditorOpen = false })
-		})
-		ui.Scroll(c).MaxHeight(height - 200).Children(func() {
-			ui.Column(c).Gap(12).Children(func() {
-				ui.Grid(c).Columns(2).Gap(12).Children(func() {
-					field(c, "act-id", a.t("actions.id"), "", &a.ActionDraft.ID)
-					field(c, "act-name", a.t("actions.name"), "", &a.ActionDraft.Name)
+func (a *App) viewActionsContent(d designTokens) {
+	notice(a.ActionMsg, false)
+	if !a.ActionEditorOpen {
+		notice(a.ActionErr, true)
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 4)).Children(func() {
+			ui.Text(a.t("actions.library")).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(d.Text3))
+			ui.Spacer()
+			selected, hasSelected := a.SelectedDistro()
+			if hasSelected {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(a.t("backup.target")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+					badge(selected.Name, d.Accent, d.AccentSoft)
 				})
-				field(c, "act-command", a.t("actions.command"), "", &a.ActionDraft.Command)
-				field(c, "act-scope", a.t("actions.scope"), a.t("actions.scopeHint"), &a.ActionDraft.Scope)
-				field(c, "act-distros", a.t("actions.distros"), "", &a.ActionDistrosText)
-				field(c, "act-pattern", a.t("actions.pattern"), "", &a.ActionDraft.Pattern)
-				separator(c)
-				ui.Checkbox(c, &a.ActionDraft.RunInTerminal, a.t("actions.runInTerminal"))
-				ui.Checkbox(c, &a.ActionDraft.Confirm, a.t("actions.confirm"))
-				ui.Checkbox(c, &a.ActionDraft.RequiresStopped, a.t("actions.requiresStopped"))
-				ui.Checkbox(c, &a.ActionDraft.RequiresSudo, a.t("actions.requiresSudo"))
-				notice(c, a.ActionErr, true)
+			} else {
+				ui.Text(a.t("actions.noTarget")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+			}
+		})
+		selected, hasSelected := a.SelectedDistro()
+		settingGroup().Children(func() {
+			list := a.Actions.List()
+			if len(list) == 0 {
+				ui.Column().Style(s.Padding(28, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+					ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(icons["code"]).Style(s.FontSize(20), s.TextColor(d.Text3))
+					})
+					ui.Text(a.t("actions.empty")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
+				})
+				return
+			}
+			shown := 0
+			for _, act := range list {
+				if hasSelected && !actions.Match(act, selected) {
+					continue
+				}
+				if shown > 0 {
+					insetSeparator()
+				}
+				shown++
+				ui.Row().Key(act.ID).Style(s.Padding(10, 14), s.Gap(10), s.Wrap(true), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(2)).Children(func() {
+						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Text(act.Name).Style(s.FontSize(bodySize), s.FontWeight(600), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(act.Name)
+							badge(act.Scope, d.Text3, d.SubtleFill)
+						})
+						ui.Text(act.Command).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
+					})
+					actionButton(a.t("actions.run"), "play", secondary).Label(a.t("actions.run") + " " + act.Name).Style(s.Height(compactControlHeight)).Disabled(!hasSelected).OnClick(func() { a.RunAction(act, selected); a.invalidate() })
+					iconButton(a.t("actions.edit")+" "+act.Name, "edit").OnClick(func() {
+						a.EditingActionID = act.ID
+						a.ActionDraft = act
+						a.ActionDistrosText = strings.Join(act.Distros, ",")
+						a.ActionEditorOpen = true
+						a.invalidate()
+					})
+					dangerIconButton(a.t("actions.delete")+" "+act.Name, "trash").Style(s.Width(compactControlHeight), s.Height(compactControlHeight)).OnClick(func() {
+						a.Confirm = &Confirm{Kind: "actiondelete", Input: act.ID, Text: act.Name}
+						a.invalidate()
+					})
+				})
+			}
+		})
+		ui.Text(a.t("actions.libraryHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Padding(2, 4))
+	})
+	panel().Children(func() {
+		sectionHeading(a.t("actions.transfer"), a.t("actions.transferHint"), "")
+		field("actions-path", a.t("actions.path"), a.t("actions.pathHint"), &a.ActionsPath)
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			a.pathPicker("actions-json-input", &a.ActionsPath, "open-json")
+			a.pathPicker("actions-json-output", &a.ActionsPath, "save-json")
+		})
+		separator()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			actionButton(a.t("actions.import"), "install", secondary).OnClick(func() {
+				if a.ActionsPath != "" {
+					a.ImportActions(a.ActionsPath)
+				}
+				a.invalidate()
+			})
+			actionButton(a.t("actions.export"), "backup", secondary).OnClick(func() { a.SaveActionsExport(a.ActionsPath); a.invalidate() })
+		})
+	})
+}
+
+func (a *App) viewActionEditor() {
+	beginPageSignals(a)
+	open := pageChoiceSignal(a, &a.ActionEditorOpen)
+	ui.DialogBase(open, func(backdrop, p ui.Element) {
+		d := design()
+		c := ui.Current()
+		height := func() float32 { return max(float32(200), c.Size().Get().Height-56) }
+		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
+		p.Style(s.Width(580), s.MaxWidth(s.Percent(92)), s.MaxHeight(height), s.Padding(18, 20), s.Gap(14), s.Radius(dialogRadius),
+			s.Background(modalGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
+			s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.38)}), modalTransition())
+		if d.Dark {
+			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
+		}
+		p.Material(glass.Blur{Radius: 24})
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Text(a.t("actions.new")).Style(s.FontSize(sectionSize), s.FontWeight(600))
+			ui.Spacer()
+			iconButton(a.t("common.close"), "close").OnClick(func() { a.ActionEditorOpen = false; open.Set(false); a.invalidate() })
+		})
+		ui.ScrollView().Style(s.MaxHeight(func() float32 { return max(float32(160), height()-200) })).Children(func() {
+			ui.Column().Style(s.Gap(12)).Children(func() {
+				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(12)).Children(func() {
+					field("act-id", a.t("actions.id"), "", &a.ActionDraft.ID)
+					field("act-name", a.t("actions.name"), "", &a.ActionDraft.Name)
+				})
+				field("act-command", a.t("actions.command"), "", &a.ActionDraft.Command)
+				field("act-scope", a.t("actions.scope"), a.t("actions.scopeHint"), &a.ActionDraft.Scope)
+				field("act-distros", a.t("actions.distros"), "", &a.ActionDistrosText)
+				field("act-pattern", a.t("actions.pattern"), "", &a.ActionDraft.Pattern)
+				separator()
+				runSig := pageSignal(a, &a.ActionDraft.RunInTerminal)
+				ui.Checkbox(runSig, a.t("actions.runInTerminal")).OnChange(func() { a.ActionDraft.RunInTerminal = runSig.Get() })
+				confirmSig := pageSignal(a, &a.ActionDraft.Confirm)
+				ui.Checkbox(confirmSig, a.t("actions.confirm")).OnChange(func() { a.ActionDraft.Confirm = confirmSig.Get() })
+				stoppedSig := pageSignal(a, &a.ActionDraft.RequiresStopped)
+				ui.Checkbox(stoppedSig, a.t("actions.requiresStopped")).OnChange(func() { a.ActionDraft.RequiresStopped = stoppedSig.Get() })
+				sudoSig := pageSignal(a, &a.ActionDraft.RequiresSudo)
+				ui.Checkbox(sudoSig, a.t("actions.requiresSudo")).OnChange(func() { a.ActionDraft.RequiresSudo = sudoSig.Get() })
+				notice(a.ActionErr, true)
 			})
 		})
-		separator(c)
-		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			actionButton(c, a.t("common.cancel"), "", secondary).OnClick(func() { a.ActionEditorOpen = false })
-			actionButton(c, a.t("actions.save"), "check", primary).OnClick(func() {
+		separator()
+		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			actionButton(a.t("common.cancel"), "", secondary).OnClick(func() { a.ActionEditorOpen = false; open.Set(false); a.invalidate() })
+			actionButton(a.t("actions.save"), "check", primary).OnClick(func() {
 				a.AddAction()
 				if a.ActionErr == "" {
 					a.ActionEditorOpen = false
+					open.Set(false)
 				}
 				a.invalidate()
 			})

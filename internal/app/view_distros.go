@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -33,24 +34,63 @@ func (a *App) clearSelection() {
 }
 
 // viewDistros 在宽窗直接展示当前工作区，窄窗在目录与工作区之间切换。
-func (a *App) viewDistros(c *ui.Context) {
-	width, _ := c.Size()
-	if width < workbenchBreakpoint && !a.DetailOpen {
-		a.viewDistroDirectory(c, true)
-		return
+func (a *App) viewDistros() {
+	c := ui.Current()
+	width := c.Size()
+	rev := a.revisionSignal()
+	selectedKey := func() string {
+		rev.Get()
+		x, ok := a.SelectedDistro()
+		if !ok {
+			return ""
+		}
+		return identity(x)
 	}
-	if a.Loading && len(a.Distros) == 0 {
-		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, a.t("status.loading")).TextColor(design(c).Text3)
+	ui.Show(func() bool { return width.Get().Width < workbenchBreakpoint }, func() {
+		ui.Show(func() bool {
+			rev.Get()
+			return a.DetailOpen
+		}, func() {
+			ui.DynamicOn(selectedKey, func(key string) {
+				if key == "" {
+					ui.Dynamic(func() {
+						rev.Get()
+						notice(a.ListErr, true)
+						a.emptyState(len(a.Distros) > 0)
+					})
+					return
+				}
+				if x, ok := a.SelectedDistro(); ok {
+					a.viewDistroWorkspace(x, true)
+				}
+			})
+		}, func() {
+			a.viewDistroDirectory(true)
 		})
-		return
-	}
-	if x, ok := a.SelectedDistro(); ok {
-		a.viewDistroWorkspace(c, x, width < workbenchBreakpoint)
-	} else {
-		notice(c, a.ListErr, true)
-		a.emptyState(c, len(a.Distros) > 0)
-	}
+	}, func() {
+		ui.Show(func() bool {
+			rev.Get()
+			return a.Loading && len(a.Distros) == 0
+		}, func() {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Text(a.t("status.loading")).Style(s.TextColor(design().Text3))
+			})
+		}, func() {
+			ui.DynamicOn(selectedKey, func(key string) {
+				if key == "" {
+					ui.Dynamic(func() {
+						rev.Get()
+						notice(a.ListErr, true)
+						a.emptyState(len(a.Distros) > 0)
+					})
+					return
+				}
+				if x, ok := a.SelectedDistro(); ok {
+					a.viewDistroWorkspace(x, false)
+				}
+			})
+		})
+	})
 }
 
 // compactCardMetric 为概览资源条压缩数值，完整含义由相邻说明与提示保留。
@@ -74,8 +114,9 @@ func compactCardMetric(s string) string {
 
 // viewDistroConfig 在工作区内显示当前发行版的配置内容。运行中的发行版自动读取，
 // 停止态仅提示并在用户点击读取时确认启动。
-func (a *App) viewDistroConfig(c *ui.Context, x wsl.Distro) {
-	d := design(c)
+func (a *App) viewDistroConfig(x wsl.Distro) {
+	d := design()
+	rev := a.revisionSignal()
 	running := x.State == wsl.Running
 	hint := a.t("detail.configAutoHint")
 	readLabel := a.t("settings.reloadConf")
@@ -83,71 +124,82 @@ func (a *App) viewDistroConfig(c *ui.Context, x wsl.Distro) {
 		hint = a.t("detail.configStoppedHint")
 		readLabel = a.t("settings.readConf")
 	}
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.4)
-		actionButton(c, readLabel, "refresh", secondary).Disabled(a.ConfBusy).OnClick(func() { a.ReadConf() })
+	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Text(hint).Style(s.Grow(1), s.MinWidth(0), s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.4))
+		actionButton(readLabel, "refresh", secondary).Disabled(func() bool { rev.Get(); return a.ConfBusy }).OnClick(func() { a.ReadConf(); a.invalidate() })
 	})
-	a.viewStructuredDistro(c)
-	ui.Row(c).Children(func() {
-		actionButton(c, a.t("conf.advanced"), "code", ghost).OnClick(func() { a.ConfAdvanced = !a.ConfAdvanced })
+	a.viewStructuredDistro()
+	ui.Row().Children(func() {
+		actionButton(a.t("conf.advanced"), "code", ghost).OnClick(func() { a.ConfAdvanced = !a.ConfAdvanced; a.invalidate() })
 	})
-	if a.ConfAdvanced {
-		editor(c, "wslconf-"+identity(x), a.t("settings.distroConfig"), &a.ConfText, 200)
-	}
-	notice(c, a.ConfErr, true)
-	notice(c, a.ConfMsg, false)
+	ui.Show(func() bool { rev.Get(); return a.ConfAdvanced }, func() {
+		editor("wslconf-"+identity(x), a.t("settings.distroConfig"), &a.ConfText, 200)
+	}, nil)
+	notice(a.ConfErr, true)
+	notice(a.ConfMsg, false)
 }
 
 // viewConfigTabs 使用更宽松的等高校验分段控件替代旧紧凑标签。
-func (a *App) viewConfigTabs(c *ui.Context, x wsl.Distro) {
-	d := design(c)
+func (a *App) viewConfigTabs(x wsl.Distro) {
+	d := design()
+	rev := a.revisionSignal()
 	labels := []string{a.t("conf.tabGlobal"), a.t("conf.tabDistro")}
-	seg := ui.SegmentedBase(c.Key("workspace-config-tabs"), &a.ConfigSubTab, len(labels))
-	seg.Track.Label(a.t("detail.configuration")).Height(36).Padding(3).Gap(4).Radius(controlRadius).
-		Background(d.WellBg).Border(1, d.Line2).AlignSelf(ui.Start).Children(func() {
+	selectedTab := ui.NewSignal(a.ConfigSubTab)
+	ui.Watch(func() int {
+		rev.Get()
+		return a.ConfigSubTab
+	}, func(v, _ int) {
+		if selectedTab.Peek() != v {
+			selectedTab.Set(v)
+		}
+	})
+	seg := ui.SegmentedBase(selectedTab)
+	seg.Group.Key("workspace-config-tabs")
+	seg.Group.Label(a.t("detail.configuration")).Style(s.Height(36), s.Padding(3), s.Gap(4), s.Radius(controlRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
 		for i, label := range labels {
-			selected := a.ConfigSubTab == i
-			item := seg.Segment(i).Label(label).Height(30).Padding(0, 14).Radius(chipRadius).FontSize(bodySize).Center()
-			bg, fg, bd := ui.Transparent, d.Text3, ui.Transparent
-			if selected {
-				bg, fg, bd = d.Surface, d.Text, d.Line2
-			} else if item.Hovered() {
-				bg, fg = d.HoverSurface, d.Text
+			idx := i
+			item := seg.Segment().Label(label).Style(s.Height(30), s.Padding(0, 14), s.Radius(chipRadius), s.FontSize(bodySize), s.Align(s.Center), s.Justify(s.Center)).
+				Style(s.Dynamic(func() s.Attr {
+					if selectedTab.Get() == idx {
+						return s.Of(s.Background(d.Surface), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(d.Line2))
+					}
+					return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3), s.BorderWidth(1), s.BorderColor(s.Transparent))
+				}), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+			weight := s.Weight(500)
+			if i == a.ConfigSubTab {
+				weight = 600
 			}
-			item.Background(hoverColor(item, "config-tab-bg", bg, selected || item.Hovered())).TextColor(fg).
-				Border(1, bd).Children(func() {
-				weight := 500
-				if selected {
-					weight = 600
-				}
-				ui.Text(c, label).SingleLine().FontWeight(weight)
+			item.Children(func() {
+				ui.Text(label).Style(s.SingleLine(true), s.FontWeight(weight))
 			})
 		}
 	})
-	if seg.Track.Changed() {
+	seg.Group.OnChange(func() {
+		a.ConfigSubTab = selectedTab.Peek()
 		if a.ConfigSubTab == 1 {
 			a.EnsureDistroConfigLoaded(x)
 		}
-	}
+		a.invalidate()
+	})
 }
 
-func (a *App) emptyState(c *ui.Context, search bool) {
-	d := design(c)
-	ui.Column(c).Grow(1).Center().Gap(10).Padding(28).Children(func() {
+func (a *App) emptyState(search bool) {
+	d := design()
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(28)).Children(func() {
 		title, body := a.t("empty.title"), a.t("empty.body")
 		if search {
 			title, body = a.t("empty.search"), a.t("empty.searchBody")
 		}
-		ui.Box(c).Size(44, 44).Radius(cardRadius).Background(d.SubtleFill).Center().Children(func() {
-			ui.Icon(c, icons["distros"]).FontSize(22).TextColor(d.Text3)
+		ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Icon(icons["distros"]).Style(s.FontSize(22), s.TextColor(d.Text3))
 		})
-		ui.Text(c, title).FontSize(sectionSize).FontWeight(600)
-		ui.Text(c, body).FontSize(bodySize).TextColor(d.Text3)
-		ui.Box(c).Height(2)
+		ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600))
+		ui.Text(body).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
+		ui.Box().Style(s.Height(2))
 		if search {
-			actionButton(c, a.t("filter.clear"), "refresh", secondary).OnClick(func() { a.Query = ""; a.FilterIdx = 0 })
+			actionButton(a.t("filter.clear"), "refresh", secondary).OnClick(func() { a.Query = ""; a.FilterIdx = 0; a.invalidate() })
 		} else {
-			actionButton(c, a.t("header.install"), "plus", primary).OnClick(func() { a.Page = "install" })
+			actionButton(a.t("header.install"), "plus", primary).OnClick(func() { a.Page = "install"; a.invalidate() })
 		}
 	})
 }

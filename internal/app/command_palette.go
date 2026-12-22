@@ -2,8 +2,10 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
 )
@@ -241,149 +243,197 @@ func (a *App) buildPaletteItems() []paletteItem {
 	return filtered
 }
 
-func (a *App) viewCommandPalette(c *ui.Context) {
-	open := a.CommandPaletteOpen
-	ui.DialogBase(c.Key("command-palette"), &open, func(backdrop, p ui.Element) {
-		d := design(c)
-		_, height := c.Size()
-		items := a.buildPaletteItems()
-		if a.CommandIndex >= len(items) {
-			a.CommandIndex = max(len(items)-1, 0)
+func (a *App) viewCommandPalette() {
+	c := ui.Current()
+	open := ui.NewSignal(a.CommandPaletteOpen)
+	ui.Watch(func() bool { return open.Get() }, func(isOpen, _ bool) {
+		if !isOpen && a.CommandPaletteOpen {
+			a.CloseCommandPalette()
+			a.invalidate()
 		}
-		if a.CommandIndex < 0 {
-			a.CommandIndex = 0
-		}
+	})
 
-		runSelected := func() {
-			if len(items) == 0 {
+	ui.DialogBase(open, func(backdrop, p ui.Element) {
+		d := design()
+		// Declare the panel's glass material before the long callback body so
+		// the modal-style regression check finds it beside the dialog root.
+		p.Material(glass.Blur{Radius: 24}).Style(s.Background(modalGlassBg(d)))
+		height := c.Size().Peek().Height
+		maxH := min(float32(460), max(float32(280), height-100))
+
+		itemsAtMount := a.buildPaletteItems()
+		if a.CommandIndex >= len(itemsAtMount) {
+			a.CommandIndex = max(len(itemsAtMount)-1, 0)
+			if a.CommandIndex < 0 {
+				a.CommandIndex = 0
+			}
+		}
+		query := ui.NewSignal(a.CommandQuery)
+		index := ui.NewSignal(a.CommandIndex)
+		rows := ui.NewSignalFunc([]paletteEntry(nil), nil)
+		refs := map[string]*ui.Element{}
+
+		refresh := func(q string, resetIndex bool) {
+			a.CommandQuery = q
+			if resetIndex {
+				a.CommandIndex = 0
+				index.Set(0)
+			}
+			all := a.buildPaletteItems()
+			entries := make([]paletteEntry, 0, len(all)+8)
+			lastGroup := ""
+			for i, item := range all {
+				if item.group != lastGroup {
+					lastGroup = item.group
+					entries = append(entries, paletteEntry{key: "group:" + item.group, header: item.group})
+				}
+				entries = append(entries, paletteEntry{key: item.id, item: item, index: i})
+			}
+			rows.Set(entries)
+		}
+		refresh(a.CommandQuery, false)
+
+		pick := func(idx int) {
+			items := a.buildPaletteItems()
+			if idx < 0 || idx >= len(items) {
 				return
 			}
-			chosen := items[a.CommandIndex]
+			chosen := items[idx]
 			a.CloseCommandPalette()
 			chosen.run()
 			a.invalidate()
 		}
-		revealSelection := false
-		if p.OverlayShortcut(0, ui.KeyDown) && len(items) > 0 {
-			a.CommandIndex = (a.CommandIndex + 1) % len(items)
-			revealSelection = true
-		} else if p.OverlayShortcut(0, ui.KeyUp) && len(items) > 0 {
-			a.CommandIndex = (a.CommandIndex - 1 + len(items)) % len(items)
-			revealSelection = true
-		} else if p.OverlayShortcut(0, ui.KeyEnter) && len(items) > 0 {
-			runSelected()
-			return
+		runSelected := func() { pick(index.Peek()) }
+		move := func(delta int) {
+			items := a.buildPaletteItems()
+			if len(items) == 0 {
+				return
+			}
+			idx := (index.Peek() + delta + len(items)) % len(items)
+			index.Set(idx)
+			a.CommandIndex = idx
+			if ref := refs[items[idx].id]; ref != nil {
+				ref.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
 		}
 
-		backdrop.Background(d.ModalBackdrop).Transition(backdropTransition())
-		maxH := min(float32(460), max(float32(280), height-100))
-		p.Width(540).MaxWidthPercent(92).MaxHeight(maxH).Radius(dialogRadius).Clip().
-			Material(glass.Blur{Radius: 24}).Background(modalGlassBg(d)).
-			Border(1, d.Line2).Shadow(0, 20, 56, -8, ui.RGBA(0, 0, 0, 0.50)).
-			Transition(paletteTransition())
+		p.OverlayShortcut(0, ui.KeyDown, func() { move(1) })
+		p.OverlayShortcut(0, ui.KeyUp, func() { move(-1) })
+		p.OverlayShortcut(0, ui.KeyEnter, runSelected)
+
+		backdrop.Style(
+			s.Background(d.ModalBackdrop),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}, ExitDuration: 140 * time.Millisecond}),
+			s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
+		)
+		shadow := s.BoxShadow{X: 0, Y: 20, Blur: 56, Spread: -8, Color: s.RGBA(0, 0, 0, 0.50)}
+		panelStyle := s.Of(
+			s.Width(540), s.MaxWidth(s.Percent(92)), s.MaxHeight(maxH), s.Radius(dialogRadius),
+			s.Overflow(s.Clip), s.Background(modalGlassBg(d)),
+			s.BorderWidth(1), s.BorderColor(d.Line2), s.Shadow(shadow),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}, ExitDuration: 110 * time.Millisecond}),
+			s.Enter(s.Y(-8), s.Scale(0.98), s.Opacity(0)),
+			s.Exit(s.Y(-4), s.Opacity(0)),
+		)
 		if d.Dark {
-			p.InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
+			panelStyle = s.Of(panelStyle, s.Shadow(shadow, s.BoxShadow{X: 0, Y: 1, Blur: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}
+		p.Key("command-palette").Style(panelStyle)
 
-		ui.Column(c).FillWidth().Children(func() {
-			// 搜索输入行
-			ui.Row(c).FillWidth().Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(d.Line1).Children(func() {
-				ui.Icon(c, icons["search"]).FontSize(iconMd).TextColor(d.Text3).Shrink(0)
-				inp := ui.TextInputBase(c.Key("command-palette-input"), &a.CommandQuery).
-					Grow(1).MinWidth(0).FontSize(copySize).
-					Label(a.t("cmd.placeholder")).Placeholder(a.t("cmd.placeholder"))
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(46), s.Padding(0, 14), s.Gap(10), s.Align(s.Center),
+				s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Icon(icons["search"]).Style(s.FontSize(iconMd), s.TextColor(d.Text3), s.NoShrink(true))
+				inp := ui.TextInput(query)
+				inp.Placeholder(a.t("cmd.placeholder")).Key("command-palette-input").Label(a.t("cmd.placeholder"))
+				inp.OnChange(func() { refresh(query.Peek(), true) })
+				inp.OnSubmit(runSelected)
+				inp.AutoFocus()
+				inp.Style(s.Grow(1), s.MinWidth(0), s.FontSize(copySize))
 				if a.FocusCommandPalette {
-					inp.Focus()
 					a.FocusCommandPalette = false
 				}
-				if inp.Changed() {
-					a.CommandIndex = 0
-				}
-				if inp.Submitted() {
-					runSelected()
-					return
-				}
-				if a.CommandQuery != "" {
-					iconButton(c.Key("command-palette-clear"), a.t("filter.clearSearch"), "close").Size(20, 20).OnClick(func() {
-						a.CommandQuery = ""
-						a.CommandIndex = 0
+				ui.Show(func() bool { return query.Get() != "" }, func() {
+					iconButton(a.t("filter.clearSearch"), "close").Style(s.Width(20), s.Height(20)).OnClick(func() {
+						query.Set("")
 						a.FocusCommandPalette = true
+						refresh("", true)
+						inp.Focus()
 					})
-				}
-				badge(c, "Esc", d.Text3, d.SubtleFill)
+				}, nil)
+				badge("Esc", d.Text3, d.SubtleFill)
 			})
 
-			// 结果列表
-			if len(items) == 0 {
-				ui.Column(c).FillWidth().Padding(32, 16).Center().Gap(6).Children(func() {
-					ui.Icon(c, icons["search"]).FontSize(20).TextColor(d.Text4)
-					ui.Text(c, a.t("cmd.empty")).FontSize(bodySize).TextColor(d.Text3)
+			ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+					ui.Icon(icons["search"]).Style(s.FontSize(20), s.TextColor(d.Text4))
+					ui.Text(a.t("cmd.empty")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
 				})
-			} else {
-				ui.Scroll(c.Key("command-palette-list")).MaxHeight(maxH - 80).Children(func() {
-					ui.Column(c).FillWidth().Padding(6, 6).Gap(2).Children(func() {
-						lastGroup := ""
-						for i, item := range items {
-							if item.group != lastGroup {
-								lastGroup = item.group
-								ui.Text(c, item.group).FontSize(captionSize).FontWeight(600).
-									TextColor(d.Text3).Padding(8, 10, 3, 10)
+			}, func() {
+				ui.ScrollView().Key("command-palette-list").Style(s.MaxHeight(maxH - 80)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(6, 6), s.Gap(2)).Children(func() {
+						ui.For(rows, func(r paletteEntry) string { return r.key }, func(r paletteEntry) {
+							if r.item.id == "" {
+								ui.Text(r.header).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(d.Text3), s.Padding(8, 10, 3, 10))
+								return
 							}
-							idx := i
-							active := idx == a.CommandIndex
-							row := ui.ButtonBase(c.Key(item.id)).Label(item.label).
-								FillWidth().Height(34).Padding(0, 10).Gap(10).Radius(controlRadius).
-								Justify(ui.Start).AlignItems(ui.Center).AccessSelected(active)
-							if row.Hovered() {
-								px, py, over := row.PointerPosition()
-								if over && (!a.CommandPointerValid || px != a.CommandPointerX || py != a.CommandPointerY) {
-									a.CommandPointerX, a.CommandPointerY, a.CommandPointerValid = px, py, true
+							item, idx := r.item, r.index
+							active := func() bool { return index.Get() == idx }
+							row := ui.ButtonBase().Key(item.id).Label(item.label)
+							refVar := row
+							row.Ref(&refVar)
+							refs[item.id] = &refVar
+							row.AccessSelected(func() bool { return active() })
+							row.OnHover(func(in bool) {
+								if in && index.Peek() != idx {
+									index.Set(idx)
 									a.CommandIndex = idx
-									active = true
 								}
-							}
-							if active && revealSelection {
-								row.ScrollIntoView()
-							}
-							bg, fg := ui.Transparent, d.Text2
-							if active {
-								bg, fg = d.AccentSoft, d.Text
-							} else if row.Hovered() {
-								bg, fg = d.HoverSurface, d.Text
-							}
-							row.Background(hoverColor(row, "cp-bg", bg, active || row.Hovered())).TextColor(fg)
+							})
+							row.OnClick(func() { pick(idx) })
+							row.Style(
+								s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Gap(10), s.Radius(controlRadius),
+								s.Justify(s.Start), s.Align(s.Center),
+								s.Dynamic(func() s.Attr {
+									if active() {
+										return s.Of(s.Background(d.AccentSoft), s.TextColor(d.Text))
+									}
+									return s.Of(s.Background(s.Transparent), s.TextColor(d.Text2),
+										s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+								}),
+							)
 							row.Children(func() {
-								ic := ui.Icon(c, icons[item.icon]).FontSize(iconSm).Shrink(0)
-								if active {
-									ic.TextColor(d.Accent)
-								}
-								ui.Text(c, item.label).FontSize(bodySize).SingleLine().Grow(1).MinWidth(0)
+								ui.Icon(icons[item.icon]).Style(s.FontSize(iconSm), s.NoShrink(true),
+									s.TextColor(func() s.Color {
+										if active() {
+											return d.Accent
+										}
+										return d.Text2
+									}))
+								ui.Text(item.label).Style(s.FontSize(bodySize), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 								if item.subtitle != "" {
-									ui.Text(c, item.subtitle).FontSize(captionSize).TextColor(d.Text3).SingleLine().MaxWidth(180)
+									ui.Text(item.subtitle).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true), s.MaxWidth(180))
 								}
 								if item.shortcut != "" {
-									badge(c, item.shortcut, d.Text3, d.Line1)
+									badge(item.shortcut, d.Text3, d.Line1)
 								}
-							}).OnClick(func() {
-								chosen := items[idx]
-								a.CloseCommandPalette()
-								chosen.run()
-								a.invalidate()
 							})
-						}
+						})
 					})
 				})
-			}
+			})
 
-			// 底部键盘提示
-			ui.Row(c).FillWidth().Height(30).Padding(0, 14).AlignItems(ui.Center).
-				Background(d.WellBg).BorderWidth(1, 0, 0, 0).BorderColor(d.Line1).Children(func() {
-				ui.Text(c, a.t("cmd.hint")).FontSize(captionSize).TextColor(d.Text3)
+			ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 14), s.Align(s.Center),
+				s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+				ui.Text(a.t("cmd.hint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 			})
 		})
 	})
-	if !open {
-		a.CloseCommandPalette()
-	}
+}
+
+type paletteEntry struct {
+	key    string
+	header string
+	item   paletteItem
+	index  int
 }

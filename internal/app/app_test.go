@@ -328,10 +328,12 @@ func TestTaskFailureShownAndImportValidation(t *testing.T) {
 		t.Fatalf("空输入未校验: %q", a.BackupErr)
 	}
 	a.ImportName, a.ImportDir, a.ImportArchive = "New", "/tmp/new", "/tmp/rootfs.tar"
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "导入 tar")
 	waitTask(t, a, tasks.Failed)
 	a.Page = "activity"
+	a.invalidate()
 	tt.Frame()
 	if !strings.Contains(texts(tt), "磁盘已满") {
 		t.Fatalf("任务错误未展示: %s", texts(tt))
@@ -372,6 +374,7 @@ func TestSettingsSaveAndBilingualPersist(t *testing.T) {
 	click(t, tt, "设置")
 	a.SettingsPoll = "7"
 	a.Settings.CloseToTray = false
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "保存设置")
 	got, e := store.Load()
@@ -382,6 +385,7 @@ func TestSettingsSaveAndBilingualPersist(t *testing.T) {
 		t.Fatalf("设置未持久化: %+v", got)
 	}
 	a.SettingsPoll = "x"
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "保存设置")
 	if !tt.HasText("轮询秒数必须是整数") {
@@ -434,6 +438,7 @@ func TestActionsAddRunAndDelete(t *testing.T) {
 	a.Selected = "Ubuntu"
 	click(t, tt, "添加动作")
 	a.ActionDraft = actions.Action{ID: "up", Name: "更新", Command: "sudo apt update", Scope: "all", RunInTerminal: true, RequiresSudo: true}
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "保存动作")
 	if len(a.Actions.List()) != 1 {
@@ -497,6 +502,7 @@ func TestCancelTaskFromUI(t *testing.T) {
 	tt := ui.NewTester(a.View, 1280, 1100)
 	a.Page = "backup"
 	a.ImportName, a.ImportDir, a.ImportArchive = "New", "/tmp/new", "/tmp/rootfs.tar"
+	a.invalidate()
 	tt.Frame()
 	click(t, tt, "导入 tar")
 	select {

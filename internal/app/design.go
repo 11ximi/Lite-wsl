@@ -5,6 +5,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
@@ -15,20 +16,20 @@ import (
 // 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由内置/经典主题派生并保障对比度。
 type designTokens struct {
 	Dark, Opaque                                                         bool
-	Shell, WorkspaceBg, CardBorder, SidebarActive                        ui.Color
-	Canvas, Sidebar, Panel, Surface, Inset                               ui.Color
-	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      ui.Color
-	NavSelected, RowSelected, RowSelectedBorder                          ui.Color
-	Hover, HoverCanvas, HoverSidebar, HoverSurface                       ui.Color
-	Pressed, PressedSurface                                              ui.Color
-	Text, Text2, Text3, Text4, Muted                                     ui.Color
-	Hairline, Line1, Line2, Line3, Line4                                 ui.Color
-	BorderSubtle, Border, BorderStrong                                   ui.Color
-	Accent, AccentFill, AccentSoft, AccentHover, AccentPressed, OnAccent ui.Color
-	Selection                                                            ui.Color
-	Success, SuccessSoft, Warning, WarningSoft                           ui.Color
-	Danger, DangerSoft, DangerHover, DangerPressed, OnDanger             ui.Color
-	CardShadow, ModalBackdrop                                            ui.Color
+	Shell, WorkspaceBg, CardBorder, SidebarActive                        s.Color
+	Canvas, Sidebar, Panel, Surface, Inset                               s.Color
+	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      s.Color
+	NavSelected, RowSelected, RowSelectedBorder                          s.Color
+	Hover, HoverCanvas, HoverSidebar, HoverSurface                       s.Color
+	Pressed, PressedSurface                                              s.Color
+	Text, Text2, Text3, Text4, Muted                                     s.Color
+	Hairline, Line1, Line2, Line3, Line4                                 s.Color
+	BorderSubtle, Border, BorderStrong                                   s.Color
+	Accent, AccentFill, AccentSoft, AccentHover, AccentPressed, OnAccent s.Color
+	Selection                                                            s.Color
+	Success, SuccessSoft, Warning, WarningSoft                           s.Color
+	Danger, DangerSoft, DangerHover, DangerPressed, OnDanger             s.Color
+	CardShadow, ModalBackdrop                                            s.Color
 }
 
 const (
@@ -85,36 +86,97 @@ const (
 	railWidth         float32 = 52
 )
 
-// designStore 保存当前帧的令牌；键是 View 的上下文，测试可并行渲染多个窗口。
+// designState 保存窗口令牌及应用引用；键为 Context，允许测试并行渲染不同窗口。
+type designState struct {
+	tokens designTokens
+	app    *App
+}
+
 var designStore sync.Map
 
-func design(c *ui.Context) designTokens {
-	if v, ok := designStore.Load(c); ok {
-		return v.(designTokens)
+func design() designTokens {
+	if v, ok := designStore.Load(ui.Current()); ok {
+		state := v.(designState)
+		if state.app != nil {
+			t := state.app.currentTheme()
+			return tokensFor(t, t.Appearance == "dark")
+		}
+		return state.tokens
 	}
 	return tokensFor(theme.Light, false)
+}
+
+func currentApp() *App {
+	if v, ok := designStore.Load(ui.Current()); ok {
+		return v.(designState).app
+	}
+	return nil
+}
+
+// bindStringModel 把保留引擎的指针字段桥接到原生输入控件的 Signal。
+// revision 负责把外部业务写入同步到输入，输入本身不因每次按键而重建。
+func bindStringModel(value *string) *ui.Signal[string] {
+	model := ui.NewSignal(*value)
+	if app := currentApp(); app != nil {
+		ui.Watch(func() uint64 { return app.revisionSignal().Get() }, func(uint64, uint64) {
+			if v := *value; v != model.Peek() {
+				model.Set(v)
+			}
+		})
+	}
+	return model
+}
+
+func bindBoolModel(value *bool) *ui.Signal[bool] {
+	model := ui.NewSignal(*value)
+	if app := currentApp(); app != nil {
+		ui.Watch(func() uint64 { return app.revisionSignal().Get() }, func(uint64, uint64) {
+			if v := *value; v != model.Peek() {
+				model.Set(v)
+			}
+		})
+	}
+	return model
+}
+
+func bindIntModel(value *int) *ui.Signal[int] {
+	model := ui.NewSignal(*value)
+	if app := currentApp(); app != nil {
+		ui.Watch(func() uint64 { return app.revisionSignal().Get() }, func(uint64, uint64) {
+			if v := *value; v != model.Peek() {
+				model.Set(v)
+			}
+		})
+	}
+	return model
+}
+
+func modelChanged() {
+	if app := currentApp(); app != nil {
+		app.invalidate()
+	}
 }
 
 func tokensFor(t theme.Theme, dark bool) designTokens {
 	if theme.Builtin(t.ID) {
 		dark = t.ID == "dark" || (t.ID == "system" && dark) || t.ID == ""
 	}
-	page, sidebar := ui.Hex(t.Page), ui.Hex(t.Sidebar)
-	rawSurface, raise := ui.Hex(t.Surface), ui.Hex(t.Raise)
-	text, accent := ui.Hex(t.Text), ui.Hex(t.Accent)
+	page, sidebar := s.Hex(t.Page), s.Hex(t.Sidebar)
+	rawSurface, raise := s.Hex(t.Surface), s.Hex(t.Raise)
+	text, accent := s.Hex(t.Text), s.Hex(t.Accent)
 
 	// 保证卡片与详情面板在所有主题下都略亮于 Canvas，形成清晰的表面层级。
 	surface := rawSurface
 	if dark && luminance(surface) <= luminance(page)+0.002 {
 		surface = mix(page, raise, 0.45)
 		if luminance(surface) <= luminance(page)+0.001 {
-			surface = mix(page, ui.RGB(255, 255, 255), 0.04)
+			surface = mix(page, s.RGB(255, 255, 255), 0.04)
 		}
 	}
 	panelSurface := surface
 
 	// 4 级发丝线（对齐 Tern --l1..--l4：6%/9%/14%/22% 浅色、7%/10%/15%/24% 深色）。
-	var line1, line2, line3, line4 ui.Color
+	var line1, line2, line3, line4 s.Color
 	if t.Border == "" {
 		if dark {
 			line1 = mix(surface, text, 0.07)
@@ -128,34 +190,34 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 			line4 = mix(page, text, 0.22)
 		}
 	} else {
-		rawBorder := ui.Hex(t.Border)
+		rawBorder := s.Hex(t.Border)
 		line1 = mix(surface, rawBorder, 0.42)
 		line2 = mix(page, rawBorder, 0.56)
 		line3 = mix(page, rawBorder, 0.85)
 		line4 = mix(rawBorder, text, 0.20)
 	}
 
-	selection := ui.Hex(t.Selection)
+	selection := s.Hex(t.Selection)
 	// 浅色强调色对比度微调，保障纯白文字 >= 4.5:1。
-	if !dark && contrast(ui.RGB(255, 255, 255), accent) < 4.6 && contrast(ui.RGB(255, 255, 255), accent) >= 3.2 {
-		for i := 0; i < 6 && contrast(ui.RGB(255, 255, 255), accent) < 4.6; i++ {
-			accent = mix(accent, ui.RGB(0, 0, 0), 0.04)
+	if !dark && contrast(s.RGB(255, 255, 255), accent) < 4.6 && contrast(s.RGB(255, 255, 255), accent) >= 3.2 {
+		for i := 0; i < 6 && contrast(s.RGB(255, 255, 255), accent) < 4.6; i++ {
+			accent = mix(accent, s.RGB(0, 0, 0), 0.04)
 		}
 	}
 	accentFill := accent
 	if !dark {
-		accentFill = mix(accent, ui.RGB(0, 0, 0), 0.08)
+		accentFill = mix(accent, s.RGB(0, 0, 0), 0.08)
 	} else {
 		// 深色强调色作为背景时需要白色文字达到 4.5:1，逐级加深而不是扩大色相差异。
-		for i := 0; i < 8 && contrast(ui.RGB(255, 255, 255), accentFill) < 4.5; i++ {
-			accentFill = mix(accentFill, ui.RGB(0, 0, 0), 0.06)
+		for i := 0; i < 8 && contrast(s.RGB(255, 255, 255), accentFill) < 4.5; i++ {
+			accentFill = mix(accentFill, s.RGB(0, 0, 0), 0.06)
 		}
 	}
-	accentLift := mix(accentFill, ui.RGB(0, 0, 0), 0.10)
-	accentDeep := mix(accentFill, ui.RGB(0, 0, 0), 0.18)
+	accentLift := mix(accentFill, s.RGB(0, 0, 0), 0.10)
+	accentDeep := mix(accentFill, s.RGB(0, 0, 0), 0.18)
 	if dark {
-		accentLift = mix(accentFill, ui.RGB(255, 255, 255), 0.12)
-		accentDeep = mix(accentFill, ui.RGB(0, 0, 0), 0.20)
+		accentLift = mix(accentFill, s.RGB(255, 255, 255), 0.12)
+		accentDeep = mix(accentFill, s.RGB(0, 0, 0), 0.20)
 	}
 	accentSoftT := float32(0.11)
 	if dark {
@@ -166,19 +228,19 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	if contrast(text, surface) < contrast(text, bg) {
 		bg = surface
 	}
-	muted := ensureContrast(ui.Hex(t.Muted), bg, dark)
+	muted := ensureContrast(s.Hex(t.Muted), bg, dark)
 	text2 := mix(text, muted, 0.55)
 	text3 := muted
 	text4 := mix(muted, page, 0.35)
-	success := ensureContrast(ui.Hex(t.Success), bg, dark)
-	warning := ensureContrast(ui.Hex(t.Warning), bg, dark)
-	danger := ensureContrast(ui.Hex(t.Danger), bg, dark)
+	success := ensureContrast(s.Hex(t.Success), bg, dark)
+	warning := ensureContrast(s.Hex(t.Warning), bg, dark)
+	danger := ensureContrast(s.Hex(t.Danger), bg, dark)
 
-	dangerHover := mix(danger, ui.RGB(0, 0, 0), 0.12)
-	dangerPressed := mix(danger, ui.RGB(0, 0, 0), 0.22)
+	dangerHover := mix(danger, s.RGB(0, 0, 0), 0.12)
+	dangerPressed := mix(danger, s.RGB(0, 0, 0), 0.22)
 	if dark {
-		dangerHover = mix(danger, ui.RGB(255, 255, 255), 0.12)
-		dangerPressed = mix(danger, ui.RGB(0, 0, 0), 0.18)
+		dangerHover = mix(danger, s.RGB(255, 255, 255), 0.12)
+		dangerPressed = mix(danger, s.RGB(0, 0, 0), 0.18)
 	}
 
 	hoverCanvas := mix(page, text, 0.06)
@@ -187,7 +249,7 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	pressedCanvas := mix(page, text, 0.12)
 	pressedSurface := mix(surface, text, 0.13)
 
-	var navSelected, rowSelected, rowSelectedBorder, subtleFill, wellBg, trackBg, controlBg, fieldBg, cardShadow, modalBackdrop ui.Color
+	var navSelected, rowSelected, rowSelectedBorder, subtleFill, wellBg, trackBg, controlBg, fieldBg, cardShadow, modalBackdrop s.Color
 	if dark {
 		navSelected = mix(sidebar, text, 0.11)
 		rowSelected = mix(surface, accent, 0.11)
@@ -196,26 +258,26 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 		wellBg = mix(page, text, 0.03)
 		trackBg = mix(page, sidebar, 0.55)
 		controlBg = mix(page, surface, 0.50)
-		fieldBg = mix(page, ui.RGB(0, 0, 0), 0.22)
-		cardShadow = ui.RGBA(0, 0, 0, 0.24)
-		modalBackdrop = ui.RGBA(0, 0, 0, 0.48)
+		fieldBg = mix(page, s.RGB(0, 0, 0), 0.22)
+		cardShadow = s.RGBA(0, 0, 0, 0.24)
+		modalBackdrop = s.RGBA(0, 0, 0, 0.48)
 	} else {
 		navSelected = mix(sidebar, text, 0.08)
 		rowSelected = mix(surface, accent, 0.08)
 		rowSelectedBorder = mix(line2, accent, 0.32)
 		subtleFill = mix(surface, page, 0.58)
-		wellBg = mix(page, ui.RGB(0, 0, 0), 0.025)
+		wellBg = mix(page, s.RGB(0, 0, 0), 0.025)
 		trackBg = mix(page, text, 0.05)
 		controlBg = surface
-		fieldBg = mix(surface, ui.RGB(0, 0, 0), 0.04)
-		cardShadow = ui.RGBA(0, 0, 0, 0.06)
-		modalBackdrop = ui.RGBA(24, 26, 44, 0.28)
+		fieldBg = mix(surface, s.RGB(0, 0, 0), 0.04)
+		cardShadow = s.RGBA(0, 0, 0, 0.06)
+		modalBackdrop = s.RGBA(24, 26, 44, 0.28)
 	}
 
 	// Arc 壳层与圆角工作区卡片：经典主题若 Page 与 Sidebar 同色，微调工作区底色以保持层级。
 	shell := sidebar
 	workspaceBg := page
-	var cardBorder, sidebarActive ui.Color
+	var cardBorder, sidebarActive s.Color
 	if dark {
 		if math.Abs(luminance(workspaceBg)-luminance(shell)) < 0.004 {
 			workspaceBg = mix(page, surface, 0.45)
@@ -292,7 +354,7 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 
 // usageColor 按占用比例返回核心/负载条的颜色：低占用用主题中性色，
 // 50% 过渡到警告黄，100% 到危险红；全部取自已校验对比度的主题令牌。
-func usageColor(d designTokens, ratio float32) ui.Color {
+func usageColor(d designTokens, ratio float32) s.Color {
 	if ratio < 0 {
 		ratio = 0
 	}
@@ -307,7 +369,7 @@ func usageColor(d designTokens, ratio float32) ui.Color {
 }
 
 // mix 在 sRGB 空间按 t 混合 b 到 a。
-func mix(a, b ui.Color, t float32) ui.Color {
+func mix(a, b s.Color, t float32) s.Color {
 	if t < 0 {
 		t = 0
 	}
@@ -315,7 +377,7 @@ func mix(a, b ui.Color, t float32) ui.Color {
 		t = 1
 	}
 	ch := func(x, y uint8) uint8 { return uint8(float32(x)*(1-t) + float32(y)*t + 0.5) }
-	return ui.RGB(ch(a.R, b.R), ch(a.G, b.G), ch(a.B, b.B))
+	return s.RGB(ch(a.R, b.R), ch(a.G, b.G), ch(a.B, b.B))
 }
 
 func linear(v uint8) float64 {
@@ -326,11 +388,11 @@ func linear(v uint8) float64 {
 	return math.Pow((x+0.055)/1.055, 2.4)
 }
 
-func luminance(c ui.Color) float64 {
+func luminance(c s.Color) float64 {
 	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
 }
 
-func contrast(a, b ui.Color) float64 {
+func contrast(a, b s.Color) float64 {
 	x, y := luminance(a), luminance(b)
 	if x < y {
 		x, y = y, x
@@ -339,10 +401,10 @@ func contrast(a, b ui.Color) float64 {
 }
 
 // ensureContrast 把前景色向主文字方向混合，直到与背景达到 4.5:1。
-func ensureContrast(fg, bg ui.Color, dark bool) ui.Color {
-	target := ui.RGB(0, 0, 0)
+func ensureContrast(fg, bg s.Color, dark bool) s.Color {
+	target := s.RGB(0, 0, 0)
 	if dark {
-		target = ui.RGB(255, 255, 255)
+		target = s.RGB(255, 255, 255)
 	}
 	for i := 1; i <= 12 && contrast(fg, bg) < 4.5; i++ {
 		fg = mix(fg, target, 0.05)
@@ -351,8 +413,8 @@ func ensureContrast(fg, bg ui.Color, dark bool) ui.Color {
 }
 
 // readableOn 按对比度自动选择文字色；纯白已达 4.5:1 时优先纯白。
-func readableOn(bg ui.Color) ui.Color {
-	black, white := ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)
+func readableOn(bg s.Color) s.Color {
+	black, white := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
 	if contrast(white, bg) >= 4.5 {
 		return white
 	}
@@ -371,7 +433,7 @@ func pagePadFor(width float32) float32 {
 
 // sidebarSurface 返回侧栏的强调色基底：在主题壳层色上混合强调色，
 // 让左侧导航与中性工作区形成明确的色相差；深浅主题使用不同混合强度保证可读性。
-func sidebarSurface(d designTokens) ui.Color {
+func sidebarSurface(d designTokens) s.Color {
 	amount := float32(0.24)
 	if !d.Dark {
 		amount = 0.14
@@ -381,16 +443,17 @@ func sidebarSurface(d designTokens) ui.Color {
 
 // shellChrome 返回外层壳层底色：系统材质可用时用强调色半透明壳层透出材质，
 // 否则回退到不透明的强调色壳层。Opaque Glass 等特殊主题保持完全不透明。
-func shellChrome(c *ui.Context, d designTokens) ui.Color {
+func shellChrome(d designTokens) s.Color {
+	c := ui.Current()
 	if d.Opaque {
 		return d.Shell
 	}
 	base := sidebarSurface(d)
-	if c.Vibrancy() {
+	if c.Vibrancy().Peek() {
 		if d.Dark {
-			return ui.RGBA(base.R, base.G, base.B, 0.30)
+			return s.RGBA(base.R, base.G, base.B, 0.30)
 		}
-		return ui.RGBA(base.R, base.G, base.B, 0.45)
+		return s.RGBA(base.R, base.G, base.B, 0.45)
 	}
 	return base
 }
@@ -398,40 +461,42 @@ func shellChrome(c *ui.Context, d designTokens) ui.Color {
 // workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时在主题工作区色中混入少量强调色，
 // 以 0.68/0.80 的半透明玻璃叠在壳层强调色玻璃上（合成后约 0.78/0.89 不透明，既明显透出材质，
 // 又不至于让页面文字与下层信息叠在一起）。无材质环境或特殊 Opaque 主题使用不透明 WorkspaceBg。
-func workspacePaneBg(c *ui.Context, d designTokens) ui.Color {
+func workspacePaneBg(d designTokens) s.Color {
+	c := ui.Current()
 	if d.Opaque {
 		return d.WorkspaceBg
 	}
-	if c.Vibrancy() {
+	if c.Vibrancy().Peek() {
 		amount := float32(0.06)
 		if !d.Dark {
 			amount = 0.04
 		}
 		base := mix(d.WorkspaceBg, d.Accent, amount)
 		if d.Dark {
-			return ui.RGBA(base.R, base.G, base.B, 0.68)
+			return s.RGBA(base.R, base.G, base.B, 0.68)
 		}
-		return ui.RGBA(base.R, base.G, base.B, 0.80)
+		return s.RGBA(base.R, base.G, base.B, 0.80)
 	}
 	return d.WorkspaceBg
 }
 
 // tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用且非 Opaque 主题时
 // 只叠加半透明底色，让下层玻璃透出来，无材质环境或特殊主题保持原色不透明。
-func tintedSurface(c *ui.Context, d designTokens, col ui.Color, darkAlpha, lightAlpha float32) ui.Color {
-	if !c.Vibrancy() || d.Opaque {
+func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s.Color {
+	c := ui.Current()
+	if !c.Vibrancy().Peek() || d.Opaque {
 		return col
 	}
 	alpha := darkAlpha
 	if !d.Dark {
 		alpha = lightAlpha
 	}
-	return ui.RGBA(col.R, col.G, col.B, alpha)
+	return s.RGBA(col.R, col.G, col.B, alpha)
 }
 
 // settingsGlassBg 是设置页与设置模态专用的玻璃底色：设置内容层级多、容易与下层页面叠层，
 // 因此比普通工作区更实（Dark 0.88 / Light 0.93），保留透明玻璃但不直接穿透。
-func settingsGlassBg(d designTokens) ui.Color {
+func settingsGlassBg(d designTokens) s.Color {
 	if d.Opaque {
 		return d.WorkspaceBg
 	}
@@ -441,68 +506,66 @@ func settingsGlassBg(d designTokens) ui.Color {
 	}
 	base = mix(base, d.Accent, 0.04)
 	if d.Dark {
-		return ui.RGBA(base.R, base.G, base.B, 0.88)
+		return s.RGBA(base.R, base.G, base.B, 0.88)
 	}
-	return ui.RGBA(base.R, base.G, base.B, 0.93)
+	return s.RGBA(base.R, base.G, base.B, 0.93)
 }
 
 // modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
 // 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来；Opaque 主题保持完全不透明。
-func modalGlassBg(d designTokens) ui.Color {
+func modalGlassBg(d designTokens) s.Color {
 	if d.Opaque {
 		return d.Surface
 	}
 	if d.Dark {
-		return ui.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
+		return s.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.90)
 	}
-	return ui.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.94)
+	return s.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.94)
 }
 
 // modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色；Opaque 主题保持不透明。
-func modalSidebarBg(d designTokens) ui.Color {
+func modalSidebarBg(d designTokens) s.Color {
 	if d.Opaque {
 		return d.Shell
 	}
 	if d.Dark {
-		return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.92)
+		return s.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.92)
 	}
-	return ui.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.95)
+	return s.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.95)
 }
 
-// applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影；bg 由调用方按当前页面选择
-// （设置页使用透度更高的 settingsGlassBg，其余页面使用带强调色的 workspacePaneBg）。
-func applyWorkspaceCard(e ui.Element, c *ui.Context, d designTokens, bg ui.Color) ui.Element {
-	e.Radius(workspaceRadius).Clip().Background(bg).Border(1, d.CardBorder)
+// applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。
+func applyWorkspaceCard(e ui.Element, d designTokens, bg s.Color) ui.Element {
+	attrs := []s.Attr{s.Radius(workspaceRadius), s.Overflow(s.Clip), s.Background(bg), s.BorderWidth(1), s.BorderColor(d.CardBorder)}
 	if d.Dark {
-		e.Shadow(0, 6, 24, -6, ui.RGBA(0, 0, 0, 0.42)).
-			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.06))
+		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 24, Spread: -6, Color: s.RGBA(0, 0, 0, 0.42)},
+			s.BoxShadow{Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 	} else {
-		e.Shadow(0, 4, 16, -4, ui.RGBA(15, 23, 42, 0.10))
+		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: -4, Color: s.RGBA(15, 23, 42, 0.10)}))
 	}
-	return e
+	return e.Style(attrs...)
 }
 
-// applyCardChrome 为分组面板与卡片提供 Tern 极细 1px 发丝线与克制立体感。
+// applyCardChrome 为分组面板与卡片提供 1 DIP 发丝线与克制立体感。
 func applyCardChrome(e ui.Element, d designTokens) ui.Element {
-	e.Radius(cardRadius).Background(d.Surface).Border(1, d.Line1)
+	attrs := []s.Attr{s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)}
 	if !d.Dark {
-		e.Shadow(0, 1, 2, 0, d.CardShadow)
+		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Color: d.CardShadow}))
 	}
-	return e
+	return e.Style(attrs...)
 }
 
-// pageHeader Tern 紧凑页头：15px 标题 + 12px 说明 + 右侧 28px 动作区，不浪费垂直空间。
-func pageHeader(c *ui.Context, title, subtitle string, actions func()) {
-	d := design(c)
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.Column(c).Grow(1).MinWidth(160).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(sectionSize).FontWeight(600).SingleLine()
+func pageHeader(title, subtitle string, actions func()) {
+	d := design()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600), s.SingleLine(true))
 			if subtitle != "" {
-				ui.Text(c, subtitle).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+				ui.Text(subtitle).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 			}
 		})
 		if actions != nil {
-			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(actions)
+			ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(actions)
 		}
 	})
 }
@@ -517,110 +580,67 @@ const (
 	dangerSolid
 )
 
-// actionButton 严格对齐 Tern --ctl-h: 28px / --fs-chrome: 13px 无边框平底按钮。
-func actionButton(c *ui.Context, label, icon string, kind buttonKind) ui.Element {
-	d := design(c)
-	e := ui.ButtonBase(c).Label(label).Gap(6).Height(controlHeight).Padding(0, 10).Radius(controlRadius).
-		FontSize(bodySize)
+// actionButton 保留 28 DIP 紧凑按钮尺寸，用原生 Hover/Pressed 状态属性表达反馈。
+func actionButton(label, icon string, kind buttonKind) ui.Element {
+	d := design()
+	e := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.FontSize(bodySize))
 	bg, fg := d.Line1, d.Text2
+	hoverBg, hoverFg := d.Line2, d.Text
+	pressedBg, pressedFg := d.Line3, d.Text
 	switch kind {
 	case primary:
-		bg, fg = d.AccentFill, d.OnAccent
+		bg, fg, hoverBg, hoverFg, pressedBg, pressedFg = d.AccentFill, d.OnAccent, d.AccentHover, d.OnAccent, d.AccentPressed, d.OnAccent
 	case ghost:
-		bg, fg = ui.Transparent, d.Text3
+		bg, fg, hoverBg, hoverFg, pressedBg, pressedFg = s.Transparent, d.Text3, d.Line1, d.Text, d.Line2, d.Text
 	case destructive:
-		bg, fg = d.DangerSoft, d.Danger
+		bg, fg, hoverBg, pressedBg = d.DangerSoft, d.Danger, mix(d.Canvas, d.Danger, 0.20), mix(d.Canvas, d.Danger, 0.26)
 	case dangerSolid:
-		bg, fg = d.Danger, d.OnDanger
+		bg, fg, hoverBg, pressedBg = d.Danger, d.OnDanger, d.DangerHover, d.DangerPressed
 	}
-	hovered := e.Hovered()
-	pressed := e.Pressed()
-	if hovered {
-		switch kind {
-		case primary:
-			bg = d.AccentHover
-		case ghost:
-			bg, fg = d.Line1, d.Text
-		case destructive:
-			bg = mix(d.Canvas, d.Danger, 0.20)
-		case dangerSolid:
-			bg = d.DangerHover
-		default:
-			bg, fg = d.Line2, d.Text
-		}
-	}
-	if pressed {
-		switch kind {
-		case primary:
-			bg = d.AccentPressed
-		case ghost:
-			bg, fg = d.Line2, d.Text
-		case destructive:
-			bg = mix(d.Canvas, d.Danger, 0.26)
-		case dangerSolid:
-			bg = d.DangerPressed
-		default:
-			bg, fg = d.Line3, d.Text
-		}
-	}
-	instant := hovered || pressed
-	e.Background(hoverColor(e, "btn-bg", bg, instant)).
-		TextColor(hoverColor(e, "btn-fg", fg, instant))
-	applyPressScale(c, e)
+	e.Style(s.Background(bg), s.TextColor(fg),
+		s.Hover(s.Background(hoverBg), s.TextColor(hoverFg)),
+		s.Pressed(s.Background(pressedBg), s.TextColor(pressedFg)),
+		ui.Animate(&ui.Transition{Animation: animColorOut, Colors: true}))
+	applyPressScale(e)
 	e.Children(func() {
 		if icon != "" {
-			ui.Icon(c, icons[icon]).FontSize(iconSm)
+			ui.Icon(icons[icon]).Style(s.FontSize(iconSm))
 		}
-		txt := ui.Text(c, label).SingleLine().LetterSpacing(chromeTrack)
+		weight := s.FontWeight(500)
 		if kind == primary || kind == dangerSolid {
-			txt.FontWeight(600)
-		} else {
-			txt.FontWeight(500)
+			weight = s.FontWeight(600)
 		}
+		ui.Text(label).Style(s.SingleLine(true), s.LetterSpacing(chromeTrack), weight)
 	})
 	return e
 }
 
-// iconButton 24×24 轻量图标按钮（Tern sm 变体），带非对称悬停与 0.97 按压反馈。
-func iconButton(c *ui.Context, label, icon string) ui.Element {
-	d := design(c)
-	e := ui.ButtonBase(c).Label(label).Tooltip(label).Size(compactControlHeight, compactControlHeight).Center().Radius(controlRadius)
-	bg, fg := ui.Transparent, d.Text3
-	hovered, pressed := e.Hovered(), e.Pressed()
-	if hovered {
-		bg, fg = d.HoverSurface, d.Text
-	}
-	if pressed {
-		bg, fg = d.PressedSurface, d.Text
-	}
-	e.Background(hoverColor(e, "ib-bg", bg, hovered || pressed)).
-		TextColor(hoverColor(e, "ib-fg", fg, hovered || pressed))
-	applyPressScale(c, e)
-	e.Children(func() { ui.Icon(c, icons[icon]).FontSize(iconMd) })
+func iconButton(label, icon string) ui.Element {
+	d := design()
+	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(compactControlHeight), s.Height(compactControlHeight), s.Align(s.Center), s.Justify(s.Center), s.Radius(controlRadius))
+	e.Style(s.Background(s.Transparent), s.TextColor(d.Text3),
+		s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)),
+		s.Pressed(s.Background(d.PressedSurface), s.TextColor(d.Text)),
+		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
+	applyPressScale(e)
+	e.Children(func() { ui.Icon(icons[icon]).Style(s.FontSize(iconMd)) })
 	return e
 }
 
-func dangerIconButton(c *ui.Context, label, icon string) ui.Element {
-	d := design(c)
-	e := ui.ButtonBase(c).Label(label).Tooltip(label).Size(controlHeight, controlHeight).Center().Radius(controlRadius)
-	bg, fg := ui.Transparent, d.Text3
-	hovered, pressed := e.Hovered(), e.Pressed()
-	if hovered {
-		bg, fg = d.DangerSoft, d.Danger
-	}
-	if pressed {
-		bg, fg = mix(d.Canvas, d.Danger, 0.22), d.Danger
-	}
-	e.Background(hoverColor(e, "dib-bg", bg, hovered || pressed)).
-		TextColor(hoverColor(e, "dib-fg", fg, hovered || pressed))
-	applyPressScale(c, e)
-	e.Children(func() { ui.Icon(c, icons[icon]).FontSize(iconMd) })
+func dangerIconButton(label, icon string) ui.Element {
+	d := design()
+	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(controlHeight), s.Height(controlHeight), s.Align(s.Center), s.Justify(s.Center), s.Radius(controlRadius))
+	e.Style(s.Background(s.Transparent), s.TextColor(d.Text3),
+		s.Hover(s.Background(d.DangerSoft), s.TextColor(d.Danger)),
+		s.Pressed(s.Background(mix(d.Canvas, d.Danger, 0.22)), s.TextColor(d.Danger)),
+		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
+	applyPressScale(e)
+	e.Children(func() { ui.Icon(icons[icon]).Style(s.FontSize(iconMd)) })
 	return e
 }
 
-// statusPill 克制语义色 + 6px 圆点 + 11px 胶囊。
-func statusPill(c *ui.Context, state wsl.State, label string) {
-	d := design(c)
+func statusPill(state wsl.State, label string) {
+	d := design()
 	dot, fg, bg := d.Text3, d.Text3, d.SubtleFill
 	switch state {
 	case wsl.Running:
@@ -628,113 +648,112 @@ func statusPill(c *ui.Context, state wsl.State, label string) {
 	case wsl.Transition:
 		dot, fg, bg = d.Warning, d.Warning, d.WarningSoft
 	}
-	ui.Row(c).Gap(5).Padding(2, 8).Radius(pillRadius).Background(bg).Shrink(0).Children(func() {
-		ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
-		ui.Text(c, label).FontSize(captionSize).FontWeight(500).TextColor(fg).SingleLine()
+	ui.Row().Style(s.Gap(5), s.Padding(2, 8), s.Radius(pillRadius), s.Background(bg), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot), s.NoShrink(true))
+		ui.Text(label).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(fg), s.SingleLine(true))
 	})
 }
 
-func panel(c *ui.Context) ui.Element {
-	d := design(c)
-	return applyCardChrome(ui.Column(c).FillWidth().Gap(14).Padding(16, 18), d)
+func panel() ui.Element {
+	d := design()
+	return applyCardChrome(ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(16, 18)), d)
 }
 
-func settingGroup(c *ui.Context) ui.Element {
-	d := design(c)
-	return applyCardChrome(ui.Column(c).FillWidth().Gap(0), d)
+func settingGroup() ui.Element {
+	d := design()
+	return applyCardChrome(ui.Column().Style(s.Width(s.Fill), s.Gap(0)), d)
 }
 
-func settingGroupLabel(c *ui.Context, label string) {
-	d := design(c)
-	ui.Text(c, label).FontSize(captionSize).FontWeight(600).TextColor(d.Text3).Padding(0, 4)
+func settingGroupLabel(label string) {
+	d := design()
+	ui.Text(label).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(d.Text3), s.Padding(0, 4))
 }
 
-func settingRow(c *ui.Context, title, description string, control func()) {
-	d := design(c)
-	ui.Row(c).FillWidth().Padding(11, 14).Gap(16).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.Column(c).Grow(1).MinWidth(160).Gap(2).Children(func() {
-			ui.Text(c, title).FontSize(bodySize).FontWeight(500)
+func settingRow(title, description string, control func()) {
+	d := design()
+	ui.Row().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(16), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(160), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(500))
 			if description != "" {
-				ui.Text(c, description).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+				ui.Text(description).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 			}
 		})
-		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(control)
+		ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(control)
 	})
 }
 
-// sectionHeading 紧凑分组标题与辅助说明。
-func sectionHeading(c *ui.Context, title, description, _ string) {
-	d := design(c)
-	ui.Column(c).Grow(1).Gap(2).Children(func() {
-		ui.Text(c, title).FontSize(cardTitleSize).FontWeight(600)
+func sectionHeading(title, description, _ string) {
+	d := design()
+	ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+		ui.Text(title).Style(s.FontSize(cardTitleSize), s.FontWeight(600))
 		if description != "" {
-			ui.Text(c, description).FontSize(metaSize).TextColor(d.Text3).LineHeight(1.35)
+			ui.Text(description).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 		}
 	})
 }
 
-func field(c *ui.Context, key, label, hint string, value *string) ui.Element {
+func bindTextInput(input ui.Element, value *string, model *ui.Signal[string]) ui.Element {
+	// 键入由原生控件持有焦点，只写回业务字段；revision 仅在外部操作时刷新显示。
+	return input.OnChange(func() { *value = model.Peek() })
+}
+
+func bindTextArea(input ui.Element, value *string, model *ui.Signal[string]) ui.Element {
+	return input.OnChange(func() { *value = model.Peek() })
+}
+
+func field(key, label, hint string, value *string) ui.Element {
 	var result ui.Element
-	d := design(c)
-	ui.Column(c).Gap(5).Children(func() {
-		ui.Text(c, label).FontSize(metaSize).FontWeight(500).TextColor(d.Text2)
-		input := ui.TextInput(c.Key(key), value).Label(label).Height(controlHeight).Padding(0, 10).Radius(controlRadius).
-			Background(d.FieldBg).Border(1, d.Line2).FontSize(bodySize)
+	d := design()
+	model := bindStringModel(value)
+	ui.Column().Style(s.Gap(5)).Children(func() {
+		ui.Text(label).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
+		input := ui.TextInput(model).Key(key).Label(label).Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
+		input = bindTextInput(input, value, model)
 		result = input
-		if input.Focused() {
-			input.Border(1, d.Accent)
-		}
 		if hint != "" {
-			ui.Text(c, hint).FontSize(captionSize).TextColor(d.Text3)
+			ui.Text(hint).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 		}
 	})
 	return result
 }
 
-func compactInput(c *ui.Context, key, label string, value *string, width float32) ui.Element {
-	d := design(c)
-	input := ui.TextInput(c.Key(key), value).Label(label).Width(width).Height(controlHeight).Padding(0, 10).Radius(controlRadius).
-		Background(d.FieldBg).Border(1, d.Line2).FontSize(bodySize)
-	if input.Focused() {
-		input.Border(1, d.Accent)
-	}
-	return input
+func compactInput(key, label string, value *string, width float32) ui.Element {
+	d := design()
+	model := bindStringModel(value)
+	input := ui.TextInput(model).Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
+	return bindTextInput(input, value, model)
 }
 
 // editor 渲染等宽多行编辑框。height <= 0 时由外层 Grow(1) 撑满。
-// resetTop 只在调用方确认需要回到首行时传 true。
-func editor(c *ui.Context, key, label string, value *string, height float32, resetTop ...bool) ui.Element {
-	d := design(c)
-	ed := ui.TextArea(c.Key(key), value).Label(label).Font(monoFont).FontSize(metaSize).
-		Padding(12).Radius(rowRadius).Background(d.FieldBg).Border(1, d.Line2).
-		TextColor(d.Text)
+func editor(key, label string, value *string, height float32, resetTop ...bool) ui.Element {
+	d := design()
+	model := bindStringModel(value)
+	attrs := []s.Attr{s.Font(monoFont), s.FontSize(metaSize), s.Padding(12), s.Radius(rowRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.TextColor(d.Text), s.Focused(s.BorderColor(d.Accent))}
 	if height > 0 {
-		ed.Height(height)
+		attrs = append(attrs, s.Height(height))
 	} else {
-		ed.Grow(1).MinHeight(0)
+		attrs = append(attrs, s.Grow(1), s.MinHeight(0))
 	}
+	raw := ui.TextArea(model)
+	raw.OnChange(func() { *value = model.Peek() })
 	if len(resetTop) > 0 && resetTop[0] {
-		ed.SetTextSelection(0, 0)
+		raw.SetTextSelection(0, 0)
 	}
-	if ed.Focused() {
-		ed.Border(1, d.Accent)
-	}
-	return ed
+	return raw.Key(key).Label(label).Style(attrs...)
 }
 
-func separator(c *ui.Context) {
-	ui.Box(c).Height(1).FillWidth().Background(design(c).Line1)
+func separator() {
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(design().Line1))
 }
 
-func insetSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).FillWidth().Padding(0, 14).Children(func() {
-		ui.Box(c).Height(1).FillWidth().Background(design(c).Line1)
+func insetSeparator() {
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Padding(0, 14)).Children(func() {
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(design().Line1))
 	})
 }
 
 const noticeDisplayLimit = 8 << 10
 
-// truncateNotice 只限制界面展示长度；完整输出仍保留在状态中，避免超长文本拖垮布局。
 func truncateNotice(text string) string {
 	if len(text) <= noticeDisplayLimit {
 		return text
@@ -746,63 +765,62 @@ func truncateNotice(text string) string {
 	return text[:cut] + "\n…（内容过长，仅显示前 8 KiB）"
 }
 
-func notice(c *ui.Context, text string, failure bool) {
+func notice(text string, failure bool) {
 	if text == "" {
 		return
 	}
-	d := design(c)
+	d := design()
 	bg, fg, icon, border := d.AccentSoft, d.Accent, "info", mix(d.AccentSoft, d.Accent, 0.22)
 	if failure {
 		bg, fg, icon, border = d.DangerSoft, d.Danger, "alert", mix(d.DangerSoft, d.Danger, 0.22)
 	}
-	ui.Row(c).Gap(8).Padding(8, 12).Radius(rowRadius).Background(bg).Border(1, border).AlignItems(ui.Start).
-		Transition(errorBannerTransition()).Children(func() {
-		ui.Icon(c, icons[icon]).FontSize(iconSm).TextColor(fg).Shrink(0)
-		ui.Text(c, truncateNotice(text)).Grow(1).FontSize(metaSize).TextColor(fg).LineHeight(1.4)
+	ui.Row().Style(s.Gap(8), s.Padding(8, 12), s.Radius(rowRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Start), errorBannerTransition()).Children(func() {
+		ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(fg), s.NoShrink(true))
+		ui.Text(truncateNotice(text)).Style(s.Grow(1), s.FontSize(metaSize), s.TextColor(fg), s.LineHeight(1.4))
 	})
 }
 
-func badge(c *ui.Context, text string, fg, bg ui.Color) {
-	ui.Text(c, text).SingleLine().FontSize(captionSize).FontWeight(500).Padding(2, 7).Radius(pillRadius).TextColor(fg).Background(bg).Shrink(0)
+func badge(text string, fg, bg s.Color) {
+	ui.Text(text).Style(s.SingleLine(true), s.FontSize(captionSize), s.FontWeight(500), s.Padding(2, 7), s.Radius(pillRadius), s.TextColor(fg), s.Background(bg), s.NoShrink(true))
 }
 
-func tabs(c *ui.Context, key string, index *int, labels ...string) {
-	tabsChanged(c, key, index, nil, labels...)
+func tabs(key string, index *int, labels ...string) {
+	tabsChanged(key, index, nil, labels...)
 }
 
-// tabsChanged Tern 紧凑 28px 分段控件（发丝线边框 + 柔和激活底色 + 非对称悬停）。
-func tabsChanged(c *ui.Context, key string, index *int, changed func(int), labels ...string) {
-	d := design(c)
-	ui.Row(c.Key(key)).Height(controlHeight).Gap(2).Padding(2).Radius(controlRadius).
-		Background(d.TrackBg).Border(1, d.Line2).AlignSelf(ui.Start).Children(func() {
+func tabsChanged(key string, index *int, changed func(int), labels ...string) {
+	d := design()
+	model := bindIntModel(index)
+	ui.Row().Key(key).Style(s.Height(controlHeight), s.Gap(2), s.Padding(2), s.Radius(controlRadius), s.Background(d.TrackBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
 		for i, label := range labels {
-			selected := *index == i
-			e := ui.ButtonBase(c.Key(i)).Label(label).Height(controlHeight-6).Padding(0, 9).Radius(4).
-				FontSize(metaSize).AccessSelected(selected)
-			bg, fg := ui.Transparent, d.Text3
-			if selected {
-				bg = d.Surface
-				if d.Dark {
-					bg = d.Inset
-				}
-				fg = d.Text
-			} else if e.Hovered() {
-				bg, fg = d.HoverSurface, d.Text
-			}
-			e.Background(hoverColor(e, "tab-bg", bg, selected || e.Hovered())).
-				TextColor(hoverColor(e, "tab-fg", fg, selected || e.Hovered()))
-			e.Children(func() {
-				t := ui.Text(c, label).SingleLine()
-				if selected {
-					t.FontWeight(600)
-				} else {
-					t.FontWeight(500)
-				}
-			}).OnClick(func() {
-				*index = i
+			n := i
+			e := ui.ButtonBase().Key(n).Label(label).Style(s.Height(controlHeight-6), s.Padding(0, 9), s.Radius(4), s.FontSize(metaSize),
+				s.Dynamic(func() s.Attr {
+					selected := model.Get() == n
+					bg, fg := s.Transparent, d.Text3
+					if selected {
+						bg, fg = d.Surface, d.Text
+						if d.Dark {
+							bg = d.Inset
+						}
+					}
+					return s.Of(s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+				}))
+			e.OnClick(func() {
+				model.Set(n)
+				*index = n
+				modelChanged()
 				if changed != nil {
-					changed(i)
+					changed(n)
 				}
+			})
+			e.Children(func() {
+				ui.Text(label).Style(s.SingleLine(true), s.FontWeight(func() s.Weight {
+					if model.Get() == n {
+						return 600
+					}
+					return 500
+				}))
 			})
 		}
 	})
