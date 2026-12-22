@@ -87,6 +87,14 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	if !ok || bar.Bounds.W <= 0 {
 		t.Fatal("缺少下载进度条")
 	}
+	// 进度条内联在版本检查行（与「检查更新」按钮同排），无需向下滚动。
+	checkBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("update.check"))
+	if !ok {
+		t.Fatal("缺少检查更新按钮")
+	}
+	if bar.Bounds.Y < checkBtn.Bounds.Y-8 || bar.Bounds.Y > checkBtn.Bounds.Y+checkBtn.Bounds.H+8 || bar.Bounds.X+bar.Bounds.W > checkBtn.Bounds.X+1 {
+		t.Fatalf("下载进度未内联到版本检查行: bar=%+v check=%+v", bar.Bounds, checkBtn.Bounds)
+	}
 	next := a.t("update.downloadingBytes", "2.0 MiB", "4.0 MiB")
 	a.updateProgressSignal().Set(0.5)
 	a.updateStageSignal().Set(next)
