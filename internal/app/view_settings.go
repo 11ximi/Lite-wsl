@@ -197,68 +197,70 @@ func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth 
 		matched++
 		a.viewSettingsAppearanceSection(themeColumns)
 	}
-	if showGeneral && a.settingsMatchesQuery(a.t("common.language"), a.t("settings.languageHint"), "language", "english", "中文") {
-		matched++
-		settingGroup().Children(func() {
-			settingRow(a.t("common.language"), a.t("settings.languageHint"), func() {
-				lang := pageChoiceSignal(a, &a.LangIdx)
-				ui.Segmented(lang, "中文", "English").Label(a.t("common.language")).OnChange(func() { a.SetLanguage(lang.Get()); a.invalidate() })
-			})
-		})
-	}
+	languageMatch := showGeneral && a.settingsMatchesQuery(a.t("common.language"), a.t("settings.languageHint"), "language", "english", "中文")
 	behaviorMatch := showGeneral && a.settingsMatchesQuery(a.t("settings.behavior"), a.t("settings.closeToTray"), a.t("settings.notifications"), a.t("settings.poll"), "tray", "poll", "notification", "通知")
 	wslUpdateMatch := showGeneral && a.settingsMatchesQuery(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), "update wsl", "wsl --update", "升级 wsl", "wsl 更新")
-	if behaviorMatch || wslUpdateMatch {
-		if behaviorMatch {
+	updatesMatch := (searching && a.settingsMatchesQuery(a.t("update.title"), a.t("update.description"), "update", "GitHub", "更新", "install", "restart")) || (showGeneral && !searching && a.Updates != nil)
+	for _, ok := range []bool{languageMatch, behaviorMatch, wslUpdateMatch, updatesMatch} {
+		if ok {
 			matched++
 		}
-		if wslUpdateMatch {
-			matched++
-		}
-		// 升级 WSL 归入同一个运行偏好卡片，避免在两组之间出现无标题的孤立行。
-		groupLabel := a.t("settings.behavior")
-		if !behaviorMatch {
-			groupLabel = a.t("wslUpdate.title")
-		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			settingGroupLabel(groupLabel)
-			settingGroup().Children(func() {
-				if behaviorMatch {
-					settingRow(a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
-						ternSwitch("close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
-					})
-					insetSeparator()
-					settingRow(a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
-						ternSwitch("notifications", a.t("settings.notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
-					})
-					insetSeparator()
-					settingRow(a.t("settings.poll"), a.t("settings.pollHint"), func() {
-						settingsInput(a, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
-						ui.Text(a.t("settings.secondsUnit")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-					})
-				}
-				if behaviorMatch && wslUpdateMatch {
+	}
+	// 常规页所有设置项平铺在同一个卡片内（页内不再拆分组/多卡片），块之间用发丝线分隔。
+	if languageMatch || behaviorMatch || wslUpdateMatch || (updatesMatch && a.Updates != nil) {
+		settingGroup().Children(func() {
+			first := true
+			sep := func() {
+				if !first {
 					insetSeparator()
 				}
-				if wslUpdateMatch {
-					settingRow(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
-						running := false
-						if a.Tasks != nil {
-							for _, task := range a.Tasks.Snapshot() {
-								if task.Kind == "wsl-update" && (task.State == "pending" || task.State == "running") {
-									running = true
-								}
+				first = false
+			}
+			if languageMatch {
+				sep()
+				settingRow(a.t("common.language"), a.t("settings.languageHint"), func() {
+					lang := pageChoiceSignal(a, &a.LangIdx)
+					ui.Segmented(lang, "中文", "English").Label(a.t("common.language")).OnChange(func() { a.SetLanguage(lang.Get()); a.invalidate() })
+				})
+			}
+			if behaviorMatch {
+				sep()
+				settingRow(a.t("settings.closeToTray"), a.t("settings.trayHint"), func() {
+					ternSwitch("close-to-tray", a.t("settings.closeToTray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
+				})
+				sep()
+				settingRow(a.t("settings.notifications"), a.t("settings.notificationsHint"), func() {
+					ternSwitch("notifications", a.t("settings.notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
+				})
+				sep()
+				settingRow(a.t("settings.poll"), a.t("settings.pollHint"), func() {
+					settingsInput(a, "poll", a.t("settings.poll"), &a.SettingsPoll, 76)
+					ui.Text(a.t("settings.secondsUnit")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+				})
+			}
+			if wslUpdateMatch {
+				sep()
+				settingRow(a.t("wslUpdate.title"), a.t("wslUpdate.hint"), func() {
+					running := false
+					if a.Tasks != nil {
+						for _, task := range a.Tasks.Snapshot() {
+							if task.Kind == "wsl-update" && (task.State == "pending" || task.State == "running") {
+								running = true
 							}
 						}
-						if running {
-							ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
-							ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-							return
-						}
-						actionButton(a.t("wslUpdate.action"), "download", secondary).Key("wsl-update-action").OnClick(func() { a.UpdateWSL(); a.invalidate() })
-					})
-				}
-			})
+					}
+					if running {
+						ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+						ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+						return
+					}
+					actionButton(a.t("wslUpdate.action"), "download", secondary).Key("wsl-update-action").OnClick(func() { a.UpdateWSL(); a.invalidate() })
+				})
+			}
+			if updatesMatch && a.Updates != nil {
+				sep()
+				a.viewUpdates()
+			}
 		})
 	}
 	if showDiagnostics && a.settingsMatchesQuery(a.t("settings.catDiagnostics"), a.t("diag.title"), a.t("diag.hint"), "diagnostic", "health", "诊断", "日志") {
@@ -274,12 +276,6 @@ func (a *App) settingsSections(d designTokens, themeColumns int, pathInputWidth 
 			insetSeparator()
 			settingRow(a.t("settings.ideLabel"), a.t("settings.ideHint"), func() { settingsInput(a, "ide", a.t("settings.ideLabel"), &a.Settings.IDEPath, pathInputWidth) })
 		})
-	}
-	if (searching && a.settingsMatchesQuery(a.t("update.title"), a.t("update.description"), "update", "GitHub", "更新", "install", "restart")) || (showGeneral && !searching && a.Updates != nil) {
-		matched++
-		if a.Updates != nil {
-			a.viewUpdates()
-		}
 	}
 	if searching && matched == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
@@ -311,65 +307,61 @@ func (a *App) viewUpdates() {
 			stage.Set(a.Update.Stage)
 		}
 	})
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		settingGroupLabel(a.t("update.title"))
-		settingGroup().Children(func() {
-			settingRow(a.t("update.autoTitle"), a.t("update.description"), func() {
-				ternSwitch("updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
-					if err := a.Updates.SetAutomatic(enabled); err != nil {
-						a.SettingsErr = err.Error()
-					} else {
-						a.SettingsMsg = a.t("settings.saved")
-					}
-					a.invalidate()
-				})
-			})
-			insetSeparator()
-			settingRow(a.t("update.autoInstallTitle"), a.t("update.autoInstallDesc"), func() {
-				ternSwitch("updates-auto-install", a.t("update.autoInstall"), &autoInstall, func(enabled bool) {
-					if err := a.Updates.SetAutoInstall(enabled); err != nil {
-						a.SettingsErr = err.Error()
-					} else {
-						a.SettingsMsg = a.t("settings.saved")
-					}
-					a.invalidate()
-				})
-			})
-			insetSeparator()
-			settingRow(a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
-				actionButton(a.t("update.check"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
-			})
-			if a.Update.Checking {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SubtleFill), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-					ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3))
-					ui.Text(a.t("update.checking")).Style(s.FontSize(metaSize), s.TextColor(d.Text2))
-				})
-			} else if !a.Update.Available && a.Update.UpToDate && a.Update.Error == "" {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SuccessSoft), s.BorderWidth(1), s.BorderColor(mix(d.SuccessSoft, d.Success, 0.22))).Children(func() {
-					ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
-					ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(metaSize), s.TextColor(d.Success))
-				})
+	// 更新设置与常规设置平铺在同一卡片内，不再单独包一层分组卡片与标题。
+	settingRow(a.t("update.autoTitle"), a.t("update.description"), func() {
+		ternSwitch("updates-auto", a.t("update.auto"), &automatic, func(enabled bool) {
+			if err := a.Updates.SetAutomatic(enabled); err != nil {
+				a.SettingsErr = err.Error()
+			} else {
+				a.SettingsMsg = a.t("settings.saved")
 			}
-			if a.Update.Available {
-				insetSeparator()
-				settingRow(a.t("update.available")+" "+a.Update.Version, "", func() {
-					switch a.Update.Kind {
-					case "":
-						actionButton(a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
-						actionButton(a.t("update.download"), "download", primary).Key("update-download").OnClick(func() { a.Updates.Download(); a.invalidate() })
-					case "ready":
-						actionButton(a.t("update.installRestart"), "check", primary).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
-					case "waiting":
-						actionButton(a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
-					}
-				})
-				a.viewUpdateStatus(d, progress, stage)
-			}
-			if a.Update.Error != "" {
-				ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
-			}
+			a.invalidate()
 		})
 	})
+	insetSeparator()
+	settingRow(a.t("update.autoInstallTitle"), a.t("update.autoInstallDesc"), func() {
+		ternSwitch("updates-auto-install", a.t("update.autoInstall"), &autoInstall, func(enabled bool) {
+			if err := a.Updates.SetAutoInstall(enabled); err != nil {
+				a.SettingsErr = err.Error()
+			} else {
+				a.SettingsMsg = a.t("settings.saved")
+			}
+			a.invalidate()
+		})
+	})
+	insetSeparator()
+	settingRow(a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
+		actionButton(a.t("update.check"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
+	})
+	if a.Update.Checking {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SubtleFill), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+			ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3))
+			ui.Text(a.t("update.checking")).Style(s.FontSize(metaSize), s.TextColor(d.Text2))
+		})
+	} else if !a.Update.Available && a.Update.UpToDate && a.Update.Error == "" {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SuccessSoft), s.BorderWidth(1), s.BorderColor(mix(d.SuccessSoft, d.Success, 0.22))).Children(func() {
+			ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
+			ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(metaSize), s.TextColor(d.Success))
+		})
+	}
+	if a.Update.Available {
+		insetSeparator()
+		settingRow(a.t("update.available")+" "+a.Update.Version, "", func() {
+			switch a.Update.Kind {
+			case "":
+				actionButton(a.t("update.page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
+				actionButton(a.t("update.download"), "download", primary).Key("update-download").OnClick(func() { a.Updates.Download(); a.invalidate() })
+			case "ready":
+				actionButton(a.t("update.installRestart"), "check", primary).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
+			case "waiting":
+				actionButton(a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
+			}
+		})
+		a.viewUpdateStatus(d, progress, stage)
+	}
+	if a.Update.Error != "" {
+		ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
+	}
 }
 
 // viewUpdateStatus 用统一的进度/状态卡呈现下载、等待、已就绪与安装阶段：

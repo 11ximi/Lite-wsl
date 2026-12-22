@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.3 常规设置页平铺
+
+- 改动：常规页去掉「运行偏好 / 软件更新」分组标题与多卡片，语言、偏好、升级 WSL 与软件更新全部平铺在同一卡片内；保存逻辑不变（设置仍由底部「还原 / 保存设置」提交，`.wslconfig` 保持手动保存）；左侧分类导航保持不变。
+- 回归：`TestSettingsSwitchesAlignRightWithoutDuplicateLabels` 更新为断言常规页不出现分组标题且设置项顺序正确（语言 → 关闭到托盘 → 升级 WSL → 自动检查 → 检查更新），开关宽度与右对齐断言保留。
+- 执行：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 通过；`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 无发现；Windows amd64 交叉编译（`CGO_ENABLED=0 -tags mygo_nowebview -ldflags '-H=windowsgui'`）通过；`LITE_WSL_PREVIEW_DIR=$PWD/dist/previews go test ./internal/app -run TestUpdateAndBackupPreviews -count=1` 重新导出并目检 `settings-general-{light,dark}`。
+- 未验证：真实 Windows 安装升级与重启交接、真实 GitHub 在线更新；签名发布包由 GitHub Actions Release workflow 生成。
+
 ### v0.4.2 设置页布局与更新下载进度
 
 - 改动：升级 WSL 并入运行偏好卡片；开关使用无可见标签的轨道并通过 `Label` 保留无障碍名；设置描述文案收敛为一句话；更新下载阶段新增状态卡与 `ui.ProgressBar`，进度/阶段由 `updateProgress`/`updateStage` 信号驱动，下载回调不再重建整页。
