@@ -330,20 +330,16 @@ func (a *App) viewUpdates() {
 		})
 	})
 	insetSeparator()
-	settingRow(a.t("update.checkTitle"), fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch), func() {
+	// 版本检查行：左侧标题与当前版本，中间空位显示检查中/已是最新/下载进度/等待/就绪状态，
+	// 右侧「检查更新」按钮。状态与进度同排显示，无需向下滚动即可看到。
+	ui.Row().Key("update-check-row").Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(16), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
+			ui.Text(a.t("update.checkTitle")).Style(s.FontSize(bodySize), s.FontWeight(500))
+			ui.Text(fmt.Sprintf("%s %s · %s", a.t("update.current"), current, arch)).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+		})
+		a.updateCheckStatus(d, progress, stage, current)
 		actionButton(a.t("update.check"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
 	})
-	if a.Update.Checking {
-		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SubtleFill), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-			ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3))
-			ui.Text(a.t("update.checking")).Style(s.FontSize(metaSize), s.TextColor(d.Text2))
-		})
-	} else if !a.Update.Available && a.Update.UpToDate && a.Update.Error == "" {
-		ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Radius(rowRadius), s.Background(d.SuccessSoft), s.BorderWidth(1), s.BorderColor(mix(d.SuccessSoft, d.Success, 0.22))).Children(func() {
-			ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
-			ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(metaSize), s.TextColor(d.Success))
-		})
-	}
 	if a.Update.Available {
 		insetSeparator()
 		settingRow(a.t("update.available")+" "+a.Update.Version, "", func() {
@@ -357,70 +353,95 @@ func (a *App) viewUpdates() {
 				actionButton(a.t("update.installNow"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
 			}
 		})
-		a.viewUpdateStatus(d, progress, stage)
 	}
 	if a.Update.Error != "" {
 		ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
 	}
 }
 
-// viewUpdateStatus 用统一的进度/状态卡呈现下载、等待、已就绪与安装阶段：
-// 下载阶段显示实时进度条与百分比（总长度未知时 ProgressBar 显示不确定动画），
-// 其余阶段显示对应图标与说明文字。
-func (a *App) viewUpdateStatus(d designTokens, progress *ui.Signal[float32], stage *ui.Signal[string]) {
-	kind := a.Update.Kind
-	if kind == "" {
-		return
-	}
-	stageText := a.Update.Stage
-	if kind == "downloading" {
-		if stageText == "" {
-			stageText = a.t("update.downloading")
+// updateCheckStatus 在版本检查行中部的空位渲染更新状态，省去向下滚动查看提示：
+// 下载阶段显示阶段文字、百分比与进度条（总长度未知时 ProgressBar 显示不确定动画），
+// 检查中/已是最新/等待/就绪/安装中显示对应图标与小字说明；空状态用弹性占位让按钮贴右。
+func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], stage *ui.Signal[string], current string) {
+	if a.Update.Available {
+		kind := a.Update.Kind
+		if kind == "" {
+			// 「发现新版本」行在下方（带操作按钮），这里保留占位不重复提示。
+			ui.Box().Style(s.Grow(1))
+			return
 		}
-		ui.Column().Key("update-status").Style(s.Width(s.Fill), s.Padding(4, 14, 12, 14), s.Gap(8)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
-				ui.Text(func() string {
-					if v := stage.Get(); v != "" {
-						return v
-					}
-					return stageText
-				}).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-				ui.Text(func() string {
-					p := progress.Get()
-					if p < 0 {
-						return ""
-					}
-					return fmt.Sprintf("%d%%", int(p*100+0.5))
-				}).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.NoShrink(true))
+		stageText := a.Update.Stage
+		if kind == "downloading" {
+			if stageText == "" {
+				stageText = a.t("update.downloading")
+			}
+			ui.Column().Key("update-status").Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+					ui.Text(func() string {
+						if v := stage.Get(); v != "" {
+							return v
+						}
+						return stageText
+					}).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(func() string {
+						if v := stage.Get(); v != "" {
+							return v
+						}
+						return stageText
+					})
+					ui.Text(func() string {
+						p := progress.Get()
+						if p < 0 {
+							return ""
+						}
+						return fmt.Sprintf("%d%%", int(p*100+0.5))
+					}).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.NoShrink(true))
+				})
+				ui.ProgressBar(func() float64 { return float64(progress.Get()) }).Key("update-download-progress").
+					Label(a.t("update.progressLabel")).
+					Style(s.Width(s.Fill), s.Height(6), s.Background(d.Line2), s.TextColor(d.Accent))
 			})
-			ui.ProgressBar(func() float64 { return float64(progress.Get()) }).Key("update-download-progress").
-				Label(a.t("update.progressLabel")).
-				Style(s.Width(s.Fill), s.Height(6), s.Background(d.Line2), s.TextColor(d.Accent))
+			return
+		}
+		icon, color := "load", d.Accent
+		switch kind {
+		case "waiting":
+			icon, color = "load", d.Warning
+			if stageText == "" {
+				stageText = a.t("update.waiting")
+			}
+		case "ready":
+			icon, color = "check", d.Success
+			if stageText == "" {
+				stageText = a.t("update.ready")
+			}
+		case "installing":
+			if stageText == "" {
+				stageText = a.t("update.installing")
+			}
+		}
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
+			ui.Text(stageText).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(stageText)
 		})
 		return
 	}
-	icon, color := "load", d.Accent
-	switch kind {
-	case "waiting":
-		icon, color = "load", d.Warning
-		if stageText == "" {
-			stageText = a.t("update.waiting")
-		}
-	case "ready":
-		icon, color = "check", d.Success
-		if stageText == "" {
-			stageText = a.t("update.ready")
-		}
-	case "installing":
-		if stageText == "" {
-			stageText = a.t("update.installing")
-		}
+	if a.Update.Checking {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Spinner().Label(a.t("update.checking")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+			ui.Text(a.t("update.checking")).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true))
+		})
+		return
 	}
-	ui.Row().Key("update-status").Style(s.Width(s.Fill), s.Padding(6, 14, 12, 14), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
-		ui.Text(stageText).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.LineHeight(1.35))
-	})
+	if a.Update.UpToDate && a.Update.Error == "" {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
+			ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true))
+		})
+		return
+	}
+	// 错误等情况由下方 notice 展示；弹性占位让按钮保持在右侧。
+	ui.Box().Style(s.Grow(1))
 }
 
 func (a *App) viewAccentSetting() {

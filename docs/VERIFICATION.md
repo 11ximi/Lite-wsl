@@ -2,6 +2,14 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### 更新状态内联到版本检查行
+
+- 改动：把检查中、已是最新、下载进度（阶段文字 + 百分比 + `ProgressBar`，总长度未知时不确定动画）、等待/就绪/安装中状态从版本检查行下方移到该行中部空位，与「检查更新」按钮同排显示，避免在常规页向下滚动才能看到进度与「已是最新」提示；下方保留「发现新版本」操作行与错误 notice；进度/阶段仍由绑定信号实时刷新。
+- 文案：英文 `update.downloading`/`downloadingBytes` 缩短为 `Downloading…`，避免窄列截断；`Tooltip` 绑定阶段信号显示完整文本。
+- 回归：`TestUpdateSettingsShowsCheckingAndUpToDateStatus` 增加断言「已是最新」小字与「检查更新」按钮同排且不越过按钮；`TestUpdateDownloadShowsProgressAndSignalsRefresh` 增加进度条内联在版本检查行且位于按钮左侧的断言；导出 `settings-update-downloading-{light,dark}`，并以临时 headless 渲染导出检查中与已是最新状态预览目检。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64 交叉编译通过。
+- 未验证：真实 Windows 窗口下滚动与下载回调观感（headless 验证）。
+
 ### 透明玻璃与主题色强度调校
 
 - 设计调整：透明玻璃为核心、主题与强调色只作点缀。`sidebarBase` 强调色混合由 24%/14% 降为 8%/5%；有材质时壳层透明度 Dark 0.30 / Light 0.45 → 0.22/0.36，工作区 0.68/0.80 → 0.58/0.74（强调色混合 6%/4% → 3%/2%，与壳层合成约 0.67/0.83）；设置页 0.88/0.93 → 0.80/0.88（2%）；模态 0.90/0.94 → 0.86/0.90；模态侧栏/悬停侧栏 0.92/0.95 → 0.86/0.91；设置页左栏叠层 0.35/0.45 → 0.22/0.30、嵌入 0.42/0.52 → 0.30/0.38。无材质与 Opaque 主题仍回退不透明主题色。

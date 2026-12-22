@@ -414,7 +414,20 @@ func TestUpdateSettingsShowsCheckingAndUpToDateStatus(t *testing.T) {
 	a.Update = UpdateInfo{Checked: true, UpToDate: true}
 	a.invalidate()
 	tt.Frame()
-	if !tt.HasText(fmt.Sprintf("已是最新版本（当前 %s）", Version)) {
+	statusText := fmt.Sprintf("已是最新版本（当前 %s）", Version)
+	if !tt.HasText(statusText) {
 		t.Fatalf("missing up-to-date status: %s", texts(tt))
+	}
+	// 「已是最新」小字内联在版本检查行中间，与「检查更新」按钮同排，无需向下滚动。
+	status, ok := tt.AccessNamed(statusText)
+	btn, btnOK := tt.AccessByRole(ui.RoleButton, "检查更新")
+	if !ok || !btnOK {
+		t.Fatalf("找不到内联状态或检查按钮: status=%v btn=%v", ok, btnOK)
+	}
+	if d := (status.Bounds.Y + status.Bounds.H/2) - (btn.Bounds.Y + btn.Bounds.H/2); d < -14 || d > 14 {
+		t.Fatalf("已是最新状态未与检查按钮同排: status=%+v btn=%+v", status.Bounds, btn.Bounds)
+	}
+	if status.Bounds.X+status.Bounds.W > btn.Bounds.X+1 {
+		t.Fatalf("已是最新状态越过了检查按钮: status=%+v btn=%+v", status.Bounds, btn.Bounds)
 	}
 }
