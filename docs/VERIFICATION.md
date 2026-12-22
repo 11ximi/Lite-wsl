@@ -2,6 +2,14 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### 透明玻璃与主题色强度调校
+
+- 设计调整：透明玻璃为核心、主题与强调色只作点缀。`sidebarBase` 强调色混合由 24%/14% 降为 8%/5%；有材质时壳层透明度 Dark 0.30 / Light 0.45 → 0.22/0.36，工作区 0.68/0.80 → 0.58/0.74（强调色混合 6%/4% → 3%/2%，与壳层合成约 0.67/0.83）；设置页 0.88/0.93 → 0.80/0.88（2%）；模态 0.90/0.94 → 0.86/0.90；模态侧栏/悬停侧栏 0.92/0.95 → 0.86/0.91；设置页左栏叠层 0.35/0.45 → 0.22/0.30、嵌入 0.42/0.52 → 0.30/0.38。无材质与 Opaque 主题仍回退不透明主题色。
+- 同步更新 `AGENTS.md` 与 `docs/ARC-DESIGN-SYSTEM.md` 的玻璃层级数值与「透明玻璃为核心、强调色用于前景点缀」说明（Token 对比度由 `shellBaseFor` 自动重算并通过 `TestClassicThemeContrast`）。
+- 阈值调整：`TestAllPagesKeepGlassWithVibrancy` 最小合成 alpha 下限 170 → 160；`TestArcThemesLayerGlassAndDistinctShells` 单层工作区 alpha 下限 0.65 → 0.55（叠层设置/模态仍要求更高不透明度且 ≥0.85）。
+- 执行：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 通过；`go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` 通过；`go vet`（MyGo CLI）通过；Windows amd64 交叉编译通过；以 `Tester.SetVibrancy(true)` 导出深/浅主题真实 alpha 页面并叠到模拟彩色桌面背景目检：壳层与工作区明显透出背景且呈中性玻璃、强调色仅出现在按钮/高亮/状态等前景。
+- 未验证：真实 Windows 11 Acrylic 下的模糊与可读性（需真机），ARM64 仅交叉编译检查。
+
 ### v0.4.3 常规设置页平铺
 
 - 改动：常规页去掉「运行偏好 / 软件更新」分组标题与多卡片，语言、偏好、升级 WSL 与软件更新全部平铺在同一卡片内；保存逻辑不变（设置仍由底部「还原 / 保存设置」提交，`.wslconfig` 保持手动保存）；左侧分类导航保持不变。
