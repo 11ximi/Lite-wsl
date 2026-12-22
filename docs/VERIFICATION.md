@@ -2,6 +2,12 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.1 保留式视图刷新与选中态修复
+
+- 修复并补回归：侧栏选中胶囊（关闭 `ui.List` 内建选中底色 + `ListRow.Selected()` 绑定）、侧栏行工具提示位置、壳层 `Text2`/`Text3` 对比度（`TestClassicThemeContrast` 增加壳层断言）、侧栏行状态/默认标记刷新（`TestDirectoryRowStateAndDefaultRefresh`）、详情工作区全局配置保存条与模板预览（`TestDetailGlobalConfigStickyBarAndTemplateRefresh`）、`.wslconfig` 直接编辑器输入刷新（`TestWSLConfigEditorRefreshesOnTyping`）、动作编辑校验提示（`TestActionEditorShowsValidationError`）、确认框替换跟随（`TestConfirmReplacedWhileOpenRefreshesDialog`）。每项均在旧实现上确认失败后修复通过。
+- 执行：`gofmt -l .` 无输出；`go vet ./...` 通过；`go test ./... -count=1` 全部通过；`go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n` 通过；Windows amd64 交叉编译（`CGO_ENABLED=0 -tags mygo_nowebview -ldflags '-H=windowsgui'`）通过；`LITE_WSL_PREVIEW_DIR=$PWD/dist/previews go test ./internal/app -run 'TestExportPreviews|TestWorkbenchV2Previews' -count=1` 与 gallery 导出成功，并目检深/浅主题侧栏与详情配置页 PNG。
+- 候选：未执行本地打包与静默安装；签名发布包与更新清单由 GitHub Actions Release workflow 使用 `MYGO_UPDATER_PRIVATE_KEY` 生成。
+
 ### MyGo v1.0.0-beta.14 界面引擎升级验证
 
 - 依赖与 CLI：`go get github.com/egoist/mygo@v1.0.0-beta.14` 后固定 `v1.0.0-beta.14`；`scripts/build-windows.sh`、`scripts/build-release-windows.ps1` 同步固定同一版本；`internal/app/mygo_version_test.go` 守护 `go.mod`、脚本与文档版本一致及第三方声明完整。
