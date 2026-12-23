@@ -127,7 +127,7 @@ func (a *App) viewTasksContent() {
 				style.Pressed(style.Background(d.PressedSurface), style.TextColor(d.Text)),
 			)
 			taskBtn.Children(func() {
-				ui.Icon(icons["load"]).Style(style.FontSize(iconXs))
+				ui.Icon(iconSVG("load")).Style(style.FontSize(iconXs))
 				ui.Text(taskLabel).Style(style.SingleLine(true), style.FontFeatures("tnum"))
 			}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity" })
 		})
@@ -153,7 +153,7 @@ func (a *App) viewTasksContent() {
 						style.Hover(style.Background(d.DangerSoft), style.TextColor(d.Danger)),
 						style.Pressed(style.Background(d.DangerSoft), style.TextColor(d.Danger)),
 					)
-					cancelBtn.Children(func() { ui.Icon(icons["close"]).Style(style.FontSize(iconXs)) }).OnClick(func() {
+					cancelBtn.Children(func() { ui.Icon(iconSVG("close")).Style(style.FontSize(iconXs)) }).OnClick(func() {
 						a.Confirm = &Confirm{Kind: "taskcancel", Input: cancelTarget.ID}
 						a.invalidate()
 					})
@@ -180,7 +180,7 @@ func (a *App) viewActivityContent() {
 		panel().Children(func() {
 			ui.Column().Style(style.Padding(28, 16), style.Align(style.Center), style.Justify(style.Center), style.Gap(8)).Children(func() {
 				ui.Box().Style(style.Width(44), style.Height(44), style.Radius(cardRadius), style.Background(d.SubtleFill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Icon(icons["load"]).Style(style.FontSize(20), style.TextColor(d.Text3))
+					ui.Icon(iconSVG("load")).Style(style.FontSize(20), style.TextColor(d.Text3))
 				})
 				ui.Text(a.t("task.none")).Style(style.FontSize(bodySize), style.FontWeight(500), style.TextColor(d.Text2))
 			})

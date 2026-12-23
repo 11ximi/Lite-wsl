@@ -51,7 +51,7 @@ func (a *App) viewActionsContent(d designTokens) {
 			if len(list) == 0 {
 				ui.Column().Style(s.Padding(28, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 					ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Icon(icons["code"]).Style(s.FontSize(20), s.TextColor(d.Text3))
+						ui.Icon(iconSVG("code")).Style(s.FontSize(20), s.TextColor(d.Text3))
 					})
 					ui.Text(a.t("actions.empty")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
 				})

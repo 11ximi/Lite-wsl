@@ -74,8 +74,9 @@ func TestWindowsArtifactNamesStayConsistent(t *testing.T) {
 		"../../installer/lite-wsl.nsi": {
 			`!define APP_EXE "LiteWsl.exe"`,
 			`!define APP_ICON "LiteWsl.ico"`,
-			`!define APP_UNINSTALL "LiteWslUninstall.exe"`,
-			`!define LEGACY_APP_EXE "lite-wsl.exe"`,
+			`SilentInstall silent`,
+			`SetCompressorDictSize 8`,
+			`--setup`,
 		},
 		"../../installer/lite-wsl.iss": {
 			`#define MyAppExeName "LiteWsl.exe"`,

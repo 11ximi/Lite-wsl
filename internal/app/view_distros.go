@@ -191,7 +191,7 @@ func (a *App) emptyState(search bool) {
 			title, body = a.t("empty.search"), a.t("empty.searchBody")
 		}
 		ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Icon(icons["distros"]).Style(s.FontSize(22), s.TextColor(d.Text3))
+			ui.Icon(iconSVG("distros")).Style(s.FontSize(22), s.TextColor(d.Text3))
 		})
 		ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600))
 		ui.Text(body).Style(s.FontSize(bodySize), s.TextColor(d.Text3))

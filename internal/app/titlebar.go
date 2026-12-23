@@ -26,7 +26,7 @@ func (a *App) viewBrandButton() {
 		if src := brandIcon(); src != nil {
 			ui.Image(func() ui.ImageSource { return src }).Style(s.Width(18), s.Height(18), s.Radius(4), s.Overflow(s.Clip), s.NoShrink(true))
 		} else {
-			ui.Icon(icons["terminal"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+			ui.Icon(iconSVG("terminal")).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
 		}
 		ui.Text("Lite WSL").Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
 	}).OnClick(func() {
@@ -104,7 +104,7 @@ func (a *App) viewApplicationTitleBar() {
 					s.Pressed(s.Background(d.PressedSurface), s.BorderColor(d.Line3)))
 			applyPressScale(btn)
 			btn.Children(func() {
-				ui.Icon(icons["search"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
+				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
 				ui.Text(a.t("cmd.placeholder")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 				ui.Text("Ctrl+K").Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true), s.NoShrink(true))
 			}).OnClick(func() {

@@ -3,9 +3,10 @@ package app
 import (
 	"context"
 	"errors"
-	"lite-wsl/internal/wsl"
-	"reflect"
+	"slices"
 	"time"
+
+	"lite-wsl/internal/wsl"
 )
 
 // SnapshotTimeout 包住一整轮列表与资源采样；即使到期也不会丢弃已取得的数据。
@@ -50,11 +51,18 @@ func FetchSnapshot(ctx context.Context, b Backend, sampleResources bool) (Snapsh
 // 只在 UI 主线程写入 samplingResources，轮询 goroutine 通过原子读取，避免跨线程读界面字段。
 func (a *App) NeedsResourceSample() bool { return a.samplingResources.Load() }
 
-// syncResourceSampling 根据当前可见内容切换采样范围：只有发行版工作台的资源页
-// （或资源详情弹窗）才需要采样详情，其他页面只刷新列表。从不需要变为需要时
-// 立即请求一次刷新，避免回到资源页后还要等下一个轮询周期。
+// SetWindowVisible 通知应用主窗口显隐状态：窗口隐藏到托盘期间暂停 Linux 资源采样，
+// 避免后台频繁唤醒发行版与重建不可见的资源监控子树；回到前台后立即恢复采样。
+func (a *App) SetWindowVisible(visible bool) {
+	a.windowHidden.Store(!visible)
+	a.syncResourceSampling()
+}
+
+// syncResourceSampling 根据当前可见内容切换采样范围：只有主窗口可见且处于发行版工作台
+// 的资源页（或资源详情弹窗）时才采集详情，其他页面或隐藏到托盘时只保留列表刷新。
+// 从不需要变为需要时立即请求一次刷新，避免回到资源页后还要等下一个轮询周期。
 func (a *App) syncResourceSampling() {
-	want := a.Page == "distros" && (a.DetailTab == 0 || a.ResourceModal != "")
+	want := !a.windowHidden.Load() && a.Page == "distros" && (a.DetailTab == 0 || a.ResourceModal != "")
 	if want == a.samplingResources.Load() {
 		return
 	}
@@ -66,9 +74,44 @@ func (a *App) syncResourceSampling() {
 
 // resourceNotice 及故障分类在 resource_errors.go；这里只负责合成快照状态。
 
+func distrosEqual(a, b []wsl.Distro) bool {
+	return slices.Equal(a, b)
+}
+
+func resourceEqual(a, b wsl.Resources) bool {
+	return a.Memory == b.Memory &&
+		a.Disk == b.Disk &&
+		a.Load == b.Load &&
+		a.SampledAt == b.SampledAt &&
+		a.DistroCPUTicks == b.DistroCPUTicks &&
+		a.VMCPUTicks == b.VMCPUTicks &&
+		a.CPUCores == b.CPUCores &&
+		a.DistroRSSBytes == b.DistroRSSBytes &&
+		a.NetRxBytes == b.NetRxBytes &&
+		a.NetTxBytes == b.NetTxBytes &&
+		a.HasNet == b.HasNet &&
+		a.UptimeSeconds == b.UptimeSeconds &&
+		a.HasProcesses == b.HasProcesses &&
+		slices.Equal(a.CPUCoreTicks, b.CPUCoreTicks) &&
+		slices.Equal(a.Processes, b.Processes)
+}
+
+func resourcesEqual(a, b map[string]wsl.Resources) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, va := range a {
+		vb, ok := b[k]
+		if !ok || !resourceEqual(va, vb) {
+			return false
+		}
+	}
+	return true
+}
+
 // ApplySnapshot 同时更新发行版、默认项和资源，结果未变化时不要求重绘。
 func (a *App) ApplySnapshot(s Snapshot) bool {
-	changed := !(reflect.DeepEqual(a.Distros, s.Distros) && reflect.DeepEqual(a.Resources, s.Resources) && a.ResourceNote == s.Note && a.ResourceTimeout == s.SamplingTimeout && a.ListErr == "")
+	changed := !(distrosEqual(a.Distros, s.Distros) && resourcesEqual(a.Resources, s.Resources) && a.ResourceNote == s.Note && a.ResourceTimeout == s.SamplingTimeout && a.ListErr == "")
 	if changed {
 		previous, _ := a.SelectedDistro()
 		a.Loading = false

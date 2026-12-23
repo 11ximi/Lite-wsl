@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.13
+
+- 新增自研 Arc 风格原生图形安装器与卸载器（`LiteWsl.exe --setup` / `--uninstall`）：外层 `installer/lite-wsl.nsi` 精简为极薄无界面自解压引导壳（`SilentInstall silent`、`SetCompressor /SOLID lzma`、`SetCompressorDictSize 8`），与主程序共享同一套 MyGo Native UI、浅/深主题与中英切换；纯 Go `internal/setup` 实现 Win32 单遍进程快照（替代两次 `tasklist.exe`）、`.mygo-files` 原子写入与全量清理（修复卸载残留 `.mygo-files`/`README.md` 导致目录无法删除的缺陷）、注册表与 Win32 COM 快捷方式管理，覆盖安装自动清理旧版 `LiteWslUninstall.exe`。
+- 打包体积与安装/卸载提速：构建脚本启用 `-gcflags=all=-l`（安全边界检查不变），便携 ZIP 在 .NET 6+ 优先 `SmallestSize`；即便内置完整安装/卸载 UI，`LiteWsl.exe`（x64）仍从 16.43 MiB 降至 15.48 MiB（-5.8%），NSIS 安装包从 5.23 MiB 降至 4.54 MiB（-13.3%），热态静默安装提速约 2.8×，卸载提速约 2.5×。
+- 运行内存深度优化：托盘隐藏/最小化时自动暂停后台 Linux 资源采样并在 MyGo `frameIdle` 后延迟裁剪工作集（Windows 实测隐藏 5 秒后任务管理器内存 `WorkingSetPrivate` 从 31.59 MiB 降至 0.51 MiB，恢复显示 3.2 ms）；消除 `viewResourceMonitor` 每轮轮询整树重建、`ApplySnapshot` 实现稳态 `0 B / 0 allocs`、包级复用动效 `Transition`、按需懒解析 SVG 图标并收紧 GC 软上限。
+- 已执行 `gofmt -l .`、`go vet ./...`、`mygo vet`、`go test ./... -count=1`、`-race`、Windows amd64/ARM64 构建、NSIS 3.13 编译、安装/卸载与主工作台预览目检及 Windows `--demo` 内存复测；未在真实 Windows 覆盖正式 `D:\LiteWsl` 与真实注册表/快捷方式，详见 [v0.4.13 发行说明](docs/releases/v0.4.13.md) 与 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
+
 ## v0.4.12
 
 - 移除为旧版本跨名升级增加的所有兼容层：删除 `cmd/legacy-launcher`、发布脚本中的过渡 `lite-wsl.exe` 注入/过滤逻辑、`main.go` 中的旧名转发与相关测试；发布归档只保留当前 `LiteWsl.exe` 等标准文件。

@@ -24,10 +24,11 @@ var (
 	brandIconImg  ui.ImageSource
 )
 
-// brandIcon 解码并缓存内嵌的 icon.png，使标题栏左上角与任务栏/exe 图标保持一致。
+// brandIcon 解码并缓存内嵌的 64×64 tray.png（标题栏仅 18×18 DIP，在 1×–3.5× DPI 下均清晰），
+// 相比解码 256×256 icon.png 可减少 16× 位图与 mipmap 内存占用；WindowIcon() 仍保留 256×256。
 func brandIcon() ui.ImageSource {
 	brandIconOnce.Do(func() {
-		if src, err := ui.DecodeImage(windowIcon); err == nil {
+		if src, err := ui.DecodeImage(trayIcon); err == nil {
 			brandIconImg = src
 		}
 	})

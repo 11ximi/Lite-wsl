@@ -181,6 +181,7 @@ func (a *App) persistTheme() {
 }
 
 type designKey struct {
+	theme  theme.Theme
 	tokens designTokens
 	font   string
 }
@@ -189,13 +190,14 @@ func (a *App) designKey() designKey {
 	c := ui.Current()
 	t := a.currentTheme()
 	_ = c.Theme().Dark // 跟随系统外观变化；主题变更由 revision 触发。
-	return designKey{tokens: tokensFor(t, t.Appearance == "dark"), font: a.currentUIFont()}
+	return designKey{theme: t, tokens: tokensFor(t, t.Appearance == "dark"), font: a.currentUIFont()}
 }
 
 func (a *App) configureDesign(_ ...*ui.Context) {
 	c := ui.Current()
 	applied := a.designKey()
 	applyDesign(c, a, applied)
+	ui.OnCleanup(func() { designStore.Delete(c) })
 	// Effect 监听 revision 与窗口主题，但仅在派生令牌变化时重设主题，避免自触发循环。
 	ui.Effect(func() {
 		a.revisionSignal().Get()
@@ -210,7 +212,7 @@ func (a *App) configureDesign(_ ...*ui.Context) {
 
 func applyDesign(c *ui.Context, a *App, state designKey) {
 	d := state.tokens
-	designStore.Store(c, designState{tokens: d, app: a})
+	designStore.Store(c, designState{theme: state.theme, tokens: d, app: a})
 	base := ui.LightTheme()
 	if d.Dark {
 		base = ui.DarkTheme()

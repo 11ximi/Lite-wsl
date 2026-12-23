@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,16 +26,28 @@ import (
 )
 
 func configureRuntimeMemory() {
-	// Keep the Go heap compact for this mostly-idle desktop shell; GC remains incremental.
-	debug.SetGCPercent(50)
-	debug.SetMemoryLimit(64 << 20)
+	// 面向常驻托盘的轻量桌面壳：收紧 GC 触发阈值与软上限，保持堆紧凑。
+	debug.SetGCPercent(40)
+	debug.SetMemoryLimit(32 << 20)
 }
 
 func main() {
 	configureRuntimeMemory()
 	demo := flag.Bool("demo", false, "使用模拟数据预览界面，不访问真实 WSL")
 	dataOverride := flag.String("data-dir", "", "指定独立应用数据目录")
+	setupMode := flag.Bool("setup", false, "启动自研图形安装向导")
+	uninstallMode := flag.Bool("uninstall", false, "启动自研图形卸载向导")
+	uninstallWorker := flag.Bool("uninstall-worker", false, "由卸载流程在临时目录启动的清理进程")
+	setupSilent := flag.Bool("silent", false, "无界面静默安装或卸载")
+	setupSource := flag.String("source", "", "安装源目录（默认使用当前程序所在目录）")
+	setupDir := flag.String("dir", "", "安装或卸载目标目录")
+	setupRemoveData := flag.Bool("remove-data", false, "卸载时同时删除用户配置目录")
 	flag.Parse()
+
+	if *setupMode || *uninstallMode || *uninstallWorker {
+		runSetupCommand(*setupMode, *uninstallMode, *uninstallWorker, *setupSilent, *setupSource, *setupDir, *setupRemoveData)
+		return
+	}
 	processStarted := time.Now()
 	if runtime.GOOS != "windows" && !*demo {
 		log.Fatal("正式运行仅支持 Windows；Linux/WSL 请显式使用 --demo")
@@ -203,8 +216,34 @@ func main() {
 			a.NotifyChanged()
 		})
 		mygo.App.OnQuitCanceled(func() { quitting.Store(false); a.Confirm = nil; a.NotifyChanged() })
+		var hideTrimMu sync.Mutex
+		var hideTrimTimer *time.Timer
+		cancelHideTrim := func() {
+			hideTrimMu.Lock()
+			if hideTrimTimer != nil {
+				hideTrimTimer.Stop()
+				hideTrimTimer = nil
+			}
+			hideTrimMu.Unlock()
+		}
+		scheduleHideTrim := func() {
+			hideTrimMu.Lock()
+			if hideTrimTimer != nil {
+				hideTrimTimer.Stop()
+			}
+			// 晚于 MyGo 内部的 frameIdle(2s) 触发：等待 D3D11 纹理/字形图集/shaping
+			// 缓存释放后，再回收 Go 堆并裁剪进程工作集，显著降低托盘与最小化驻留内存。
+			hideTrimTimer = time.AfterFunc(2500*time.Millisecond, func() {
+				if alive.Load() && (!win.IsVisible() || win.IsMinimized()) {
+					platform.TrimProcessMemory()
+				}
+			})
+			hideTrimMu.Unlock()
+		}
+
 		win.OnClosed(func() {
 			alive.Store(false)
+			cancelHideTrim()
 			cancelApp()
 			if poller != nil {
 				poller.Stop()
@@ -215,6 +254,7 @@ func main() {
 		})
 		mygo.App.OnQuit(func() {
 			alive.Store(false)
+			cancelHideTrim()
 			cancelApp()
 			if poller != nil {
 				poller.Stop()
@@ -261,22 +301,31 @@ func main() {
 			})
 		})
 		win.OnShow(func() {
+			cancelHideTrim()
+			a.SetWindowVisible(true)
 			if poller != nil {
 				poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, true)
 			}
 		})
 		win.OnHide(func() {
+			a.SetWindowVisible(false)
 			if poller != nil {
 				poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, false)
 			}
-			go debug.FreeOSMemory()
+			scheduleHideTrim()
 		})
 		win.OnFocus(func() {
+			cancelHideTrim()
+			a.SetWindowVisible(true)
 			if poller != nil {
 				poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, true)
 			}
 		})
 		win.OnBlur(func() {
+			if !win.IsVisible() || win.IsMinimized() {
+				a.SetWindowVisible(false)
+				scheduleHideTrim()
+			}
 			if poller != nil {
 				poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, false)
 			}

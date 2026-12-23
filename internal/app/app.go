@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -906,7 +905,7 @@ func (a *App) SetLanguage(idx int) {
 
 // ApplyResources 只更新已运行发行版；无变化时返回 false，避免无谓重绘。
 func (a *App) ApplyResources(res map[string]wsl.Resources, note string) bool {
-	if reflect.DeepEqual(a.Resources, res) && a.ResourceNote == note && !a.ResourceTimeout {
+	if resourcesEqual(a.Resources, res) && a.ResourceNote == note && !a.ResourceTimeout {
 		return false
 	}
 	a.Resources = res

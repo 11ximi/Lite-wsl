@@ -29,7 +29,7 @@ func (a *App) viewWSLConfigEditor() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 18), s.Gap(10), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(d.Line1)).Children(func() {
 				ui.Box().Style(s.Width(30), s.Height(30), s.Radius(controlRadius), s.Background(d.AccentSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Icon(icons["file-text"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+					ui.Icon(iconSVG("file-text")).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
