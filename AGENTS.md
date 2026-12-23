@@ -58,7 +58,7 @@ gofmt -l .                                       # 与 CI 一致的格式检查�
 go run . --demo                                  # Linux/WSL 界面预览（需要桌面显示环境）
 go run . --demo --data-dir /tmp/lite-wsl-dev     # 指定独立数据目录
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags mygo_nowebview \
-  -ldflags '-H=windowsgui' -o /tmp/lite-wsl.exe .   # 交叉编译检查
+  -ldflags '-H=windowsgui' -o /tmp/LiteWsl.exe .   # 交叉编译检查
 LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows 候选 exe
 ./scripts/build-installer-nsis.sh                # 构建 NSIS 安装包（默认会静默安装；见下）
 ./scripts/build-installer.sh                     # Inno Setup 版本（需 Windows 已装 ISCC）

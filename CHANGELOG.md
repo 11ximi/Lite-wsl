@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.9
+
+- 统一进程与安装目录文件名：主程序 `LiteWsl.exe`、图标 `LiteWsl.ico`、卸载器 `LiteWslUninstall.exe`；NSIS/Inno 安装脚本清理旧 `lite-wsl.exe` / `lite-wsl.ico` / `Uninstall.exe`，并检查新旧进程避免覆盖运行中的程序。
+- 指定 `windows.icon` 并移除过期 `rsrc_windows_*.syso`，由 MyGo CLI 生成 exe 图标、清单与版本信息（`OriginalFilename` 为 `LiteWsl.exe`）；新增 `TestWindowsArtifactNamesStayConsistent`，同步构建/打包脚本与文档。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64/ARM64 构建与 NSIS 3.13 安装脚本试编译；未在真实 Windows 上执行覆盖安装/卸载，详见 [v0.4.9 发行说明](docs/releases/v0.4.9.md)。
+
 ## v0.4.8
 
 - `.wslconfig` / `wsl.conf` 结构化表单开关与设置页样式统一：`configGlobalBool` 与 `configBool` 改用无可见标签的开关轨道（`ui.Switch(sig, "").Label(label)`），不再重复渲染行标题文字，所有开关贴右对齐并与下拉框等控件右缘对齐；`label` 仍作为无障碍名称保留。

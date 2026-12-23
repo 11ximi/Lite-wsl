@@ -1,6 +1,6 @@
 #define MyAppName "Lite WSL"
 #define MyAppPublisher "Lite WSL contributors"
-#define MyAppExeName "lite-wsl.exe"
+#define MyAppExeName "LiteWsl.exe"
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0"
 #endif
@@ -19,8 +19,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=D:\LiteWsl
 OutputBaseFilename=LiteWSL-Setup-{#MyAppVersion}
-SetupIconFile=lite-wsl.ico
-UninstallDisplayIcon={app}\lite-wsl.ico
+SetupIconFile=LiteWsl.ico
+UninstallDisplayIcon={app}\LiteWsl.ico
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -41,17 +41,22 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 
 [Files]
 Source: "{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "lite-wsl.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LiteWsl.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: ".mygo-files"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{app}\lite-wsl.exe"
+Type: files; Name: "{app}\lite-wsl.ico"
+Type: files; Name: "{app}\Uninstall.exe"
+
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lite-wsl.ico"; WorkingDir: "{app}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\LiteWsl.ico"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\lite-wsl.ico"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\LiteWsl.ico"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

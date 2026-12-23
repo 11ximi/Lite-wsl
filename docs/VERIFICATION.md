@@ -2,6 +2,12 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.9 进程名与 Windows 可执行文件资源统一
+
+- 改动：`mygo.json` 的 `name` 改为 `LiteWsl`，`windows.icon` 指向 `assets/LiteWsl.ico`（原 `lite-wsl.ico`）；删除过期 `rsrc_windows_amd64.syso` / `rsrc_windows_arm64.syso`，让 MyGo CLI 生成图标、清单与版本信息；NSIS 安装包使用 `LiteWsl.exe` / `LiteWsl.ico` / `LiteWslUninstall.exe` 并在覆盖安装时删除 `lite-wsl.exe` / `lite-wsl.ico` / `Uninstall.exe`，`.onInit` 同时检查新旧进程；Inno 脚本同步新文件名并清理旧文件；构建/打包脚本与 `capture-live-window.ps1` 同步更新。新增 `TestWindowsArtifactNamesStayConsistent`。
+- 执行：`gofmt -l .` 无输出；`git diff --check`、`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；`LITE_WSL_OUT_DIR=/tmp/lite-wsl-049-check ./scripts/build-windows.sh` 生成 `Built LiteWsl 0.4.9` 与 `LiteWsl.exe` / `LiteWsl.ico`（`.mygo-files` 名称正确）；ARM64 官方 CLI 构建通过并生成 `LiteWsl.exe` / `LiteWsl.ico`；NSIS 3.13 在 `/tmp/lite-wsl-nsis-049` 试编译 `LiteWSL-Setup-0.4.9.exe` 通过；检查 exe 内版本资源包含 `LiteWsl.exe`、`Lite WSL` 与 `0.4.9`。
+- 未验证：真实 Windows 上覆盖安装/卸载与旧版 `lite-wsl.exe` 清理、`D:\LiteWsl` 既有安装升级；Inno Setup 安装包（本机未安装 ISCC 试编译）；ARM64 未实机运行；签名发布包与更新清单由 GitHub Actions Release workflow 生成。
+
 ### 移除终端系第三方主题
 
 - 改动：项目定位为 WSL 管理器而非终端软件，外观设置只保留模式（跟随系统/浅色/深色，即 Arc Light/Arc Dark）+ 强调色 + 界面字体；删除 6 套经典主题（`themes_gen.go`、`docs/classic-themes.json`、`internal/theme/gen`）与 10 套额外主题（含 Opaque Glass 两套）及 `Theme.Opaque/Border` 字段与对应玻璃/边框分支；未知或旧主题 ID 由 `theme.Normalize` 回退 Arc Dark，不让设置文件失效。

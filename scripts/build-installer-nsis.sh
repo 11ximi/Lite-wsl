@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.4.8}"
+version="${version:-0.4.9}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 package_dir="${LITE_WSL_PACKAGE_DIR:-$install_dir}"
 install_mode="${LITE_WSL_INSTALL:-1}"
@@ -19,9 +19,12 @@ for task_dir in "$install_dir" "$package_dir"; do
   esac
 done
 if [ "$install_mode" = 1 ]; then
-  /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
-    -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/check-output.ps1")" \
-    -Target "$(wslpath -w "$install_dir/lite-wsl.exe")"
+  for check_path in "$install_dir/LiteWsl.exe" "$install_dir/lite-wsl.exe"; do
+    [ -e "$check_path" ] || continue
+    /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
+      -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/check-output.ps1")" \
+      -Target "$(wslpath -w "$check_path")"
+  done
 fi
 
 makensis_exe="${MAKENSIS_EXE:-}"
@@ -41,8 +44,8 @@ LITE_WSL_OUT_DIR="$PWD/dist/candidate" bash scripts/build-windows.sh
 
 stage="$(mktemp -d "$package_dir/.lite-wsl-nsis.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-cp dist/candidate/lite-wsl.exe dist/candidate/.mygo-files dist/candidate/README.md \
-  dist/candidate/lite-wsl.ico dist/candidate/LICENSE dist/candidate/NOTICE \
+cp dist/candidate/LiteWsl.exe dist/candidate/.mygo-files dist/candidate/README.md \
+  dist/candidate/LiteWsl.ico dist/candidate/LICENSE dist/candidate/NOTICE \
   dist/candidate/THIRD_PARTY_NOTICES.txt "$stage/"
 win_install_dir="$(wslpath -w "$install_dir")"
 win_package_dir="$(wslpath -w "$package_dir")"
@@ -78,9 +81,17 @@ fi
 /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
   -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/install-package.ps1")" \
   -Setup "$(wslpath -w "$setup")" -InstallDir "$win_install_dir"
-installed="$install_dir/lite-wsl.exe"
+installed="$install_dir/LiteWsl.exe"
 [ -f "$installed" ] || { echo "安装后未找到 $installed" >&2; exit 1; }
-cmp -s dist/candidate/lite-wsl.exe "$installed" || { echo "安装后的程序与候选构建不一致" >&2; exit 1; }
+cmp -s dist/candidate/LiteWsl.exe "$installed" || { echo "安装后的程序与候选构建不一致" >&2; exit 1; }
+[ -f "$install_dir/LiteWsl.ico" ] || { echo "安装后未找到 $install_dir/LiteWsl.ico" >&2; exit 1; }
+[ -f "$install_dir/LiteWslUninstall.exe" ] || { echo "安装后未找到 $install_dir/LiteWslUninstall.exe" >&2; exit 1; }
+for stale in lite-wsl.exe lite-wsl.ico Uninstall.exe; do
+  if [ -e "$install_dir/$stale" ]; then
+    echo "安装后仍存在旧文件名 $install_dir/$stale" >&2
+    exit 1
+  fi
+done
 echo "已安装: $(wslpath -w "$installed")"
 echo "SHA-256: $(sha256sum "$installed" | awk '{print $1}')"
 echo "安装完成。"

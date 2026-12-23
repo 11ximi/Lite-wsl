@@ -58,7 +58,7 @@ func init() {
 		"settings.search":     {"搜索设置…", "Search settings…"},
 		"settings.noMatch":    {"没有匹配的设置项", "No matching settings"},
 		"settings.catGeneral": {"常规", "General"},
-		"settings.versionTag": {"版本 0.4.8 · 设置", "v0.4.8 · settings.json"},
+		"settings.versionTag": {"版本 0.4.9 · 设置", "v0.4.9 · settings.json"},
 	}
 	for k, v := range entries {
 		messages[k] = v

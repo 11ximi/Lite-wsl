@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)][string]$Output,
-  [string]$ProcessName = 'lite-wsl'
+  [string]$ProcessName = 'LiteWsl'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing

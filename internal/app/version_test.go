@@ -38,3 +38,69 @@ func TestDisplayedVersionMatchesManifest(t *testing.T) {
 		}
 	}
 }
+
+// TestWindowsArtifactNamesStayConsistent guards the executable, icon and
+// uninstaller names against drifting apart from the manifest and installers.
+func TestWindowsArtifactNamesStayConsistent(t *testing.T) {
+	raw, err := os.ReadFile("../../mygo.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Name      string
+		Resources []string
+		Windows   struct {
+			DisplayName    string
+			InstallDirName string
+			Icon           string
+		}
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Name != "LiteWsl" || manifest.Windows.InstallDirName != "LiteWsl" {
+		t.Fatalf("manifest names = %q / %q, want LiteWsl", manifest.Name, manifest.Windows.InstallDirName)
+	}
+	if manifest.Windows.DisplayName != "Lite WSL" {
+		t.Fatalf("Windows display name = %q, want Lite WSL", manifest.Windows.DisplayName)
+	}
+	if manifest.Windows.Icon != "assets/LiteWsl.ico" {
+		t.Fatalf("Windows icon = %q, want assets/LiteWsl.ico", manifest.Windows.Icon)
+	}
+	if !strings.Contains(strings.Join(manifest.Resources, "\n"), "assets/LiteWsl.ico") {
+		t.Fatalf("manifest resources = %q, want assets/LiteWsl.ico", manifest.Resources)
+	}
+	for path, wants := range map[string][]string{
+		"../../installer/lite-wsl.nsi": {
+			`!define APP_EXE "LiteWsl.exe"`,
+			`!define APP_ICON "LiteWsl.ico"`,
+			`!define APP_UNINSTALL "LiteWslUninstall.exe"`,
+			`!define LEGACY_APP_EXE "lite-wsl.exe"`,
+		},
+		"../../installer/lite-wsl.iss": {
+			`#define MyAppExeName "LiteWsl.exe"`,
+			`SetupIconFile=LiteWsl.ico`,
+			`Source: "{#MyAppExeName}"`,
+			`Source: "LiteWsl.ico"`,
+		},
+		"../../scripts/build-windows.sh": {
+			`target="$out_dir/LiteWsl.exe"`,
+			`mv -f "$task_app_dir/LiteWsl.exe" "$target"`,
+		},
+		"../../scripts/build-installer-nsis.sh": {
+			`dist/candidate/LiteWsl.exe`,
+			`dist/candidate/LiteWsl.ico`,
+			`installed="$install_dir/LiteWsl.exe"`,
+		},
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("%s does not contain %q", path, want)
+			}
+		}
+	}
+}
