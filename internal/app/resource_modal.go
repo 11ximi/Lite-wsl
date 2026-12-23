@@ -229,7 +229,7 @@ func (a *App) viewResourceModalBody(x wsl.Distro) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 22), s.Gap(10), s.Align(s.Center), s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			ui.Box().Style(s.Width(28), s.Height(28), s.Radius(controlRadius), s.Background(mix(d.Surface, accent, 0.14)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-				ui.Icon(icons[iconName]).Style(s.FontSize(iconMd), s.TextColor(accent))
+				ui.Icon(iconSVG(iconName)).Style(s.FontSize(iconMd), s.TextColor(accent))
 			})
 			ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600), s.TextColor(d.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			ui.Text(x.Name).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text3), s.NoShrink(true), s.SingleLine(true))

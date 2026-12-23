@@ -23,7 +23,7 @@ func (a *App) installContent(d designTokens) {
 		panel().Children(func() {
 			ui.Column().Style(s.Padding(28, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 				ui.Box().Style(s.Width(44), s.Height(44), s.Radius(cardRadius), s.Background(d.SubtleFill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					ui.Icon(icons["install"]).Style(s.FontSize(20), s.TextColor(d.Text3))
+					ui.Icon(iconSVG("install")).Style(s.FontSize(20), s.TextColor(d.Text3))
 				})
 				ui.Text(a.t("install.catalog")).Style(s.FontSize(cardTitleSize), s.FontWeight(600))
 				ui.Text(a.t("install.fetchHint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))

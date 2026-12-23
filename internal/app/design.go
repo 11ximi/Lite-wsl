@@ -88,6 +88,7 @@ const (
 
 // designState 保存窗口令牌及应用引用；键为 Context，允许测试并行渲染不同窗口。
 type designState struct {
+	theme  theme.Theme
 	tokens designTokens
 	app    *App
 }
@@ -99,6 +100,9 @@ func design() designTokens {
 		state := v.(designState)
 		if state.app != nil {
 			t := state.app.currentTheme()
+			if t == state.theme {
+				return state.tokens
+			}
 			return tokensFor(t, t.Appearance == "dark")
 		}
 		return state.tokens
@@ -602,7 +606,7 @@ func actionButton(label, icon string, kind buttonKind) ui.Element {
 	applyPressScale(e)
 	e.Children(func() {
 		if icon != "" {
-			ui.Icon(icons[icon]).Style(s.FontSize(iconSm))
+			ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm))
 		}
 		weight := s.FontWeight(500)
 		if kind == primary || kind == dangerSolid {
@@ -621,7 +625,7 @@ func iconButton(label, icon string) ui.Element {
 		s.Pressed(s.Background(d.PressedSurface), s.TextColor(d.Text)),
 		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
 	applyPressScale(e)
-	e.Children(func() { ui.Icon(icons[icon]).Style(s.FontSize(iconMd)) })
+	e.Children(func() { ui.Icon(iconSVG(icon)).Style(s.FontSize(iconMd)) })
 	return e
 }
 
@@ -633,7 +637,7 @@ func dangerIconButton(label, icon string) ui.Element {
 		s.Pressed(s.Background(mix(d.Canvas, d.Danger, 0.22)), s.TextColor(d.Danger)),
 		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
 	applyPressScale(e)
-	e.Children(func() { ui.Icon(icons[icon]).Style(s.FontSize(iconMd)) })
+	e.Children(func() { ui.Icon(iconSVG(icon)).Style(s.FontSize(iconMd)) })
 	return e
 }
 
@@ -773,7 +777,7 @@ func notice(text string, failure bool) {
 		bg, fg, icon, border = d.DangerSoft, d.Danger, "alert", mix(d.DangerSoft, d.Danger, 0.22)
 	}
 	ui.Row().Style(s.Gap(8), s.Padding(8, 12), s.Radius(rowRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Start), errorBannerTransition()).Children(func() {
-		ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(fg), s.NoShrink(true))
+		ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm), s.TextColor(fg), s.NoShrink(true))
 		ui.Text(truncateNotice(text)).Style(s.Grow(1), s.FontSize(metaSize), s.TextColor(fg), s.LineHeight(1.4))
 	})
 }

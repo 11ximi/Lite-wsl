@@ -22,30 +22,32 @@ Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI �
 ## 目录结构
 
 ```
-main.go                 应用入口、窗口、托盘、轮询与退出生命周期
+main.go                 应用入口、窗口、托盘、轮询、后台内存裁剪与退出生命周期
+setup_entry.go          自研安装/卸载入口（--setup / --uninstall / --uninstall-worker）
 content_default.go      默认窗口内容（!frame_probe）
 content_probe.go        帧探针变体入口（frame_probe，非发行构建）
 frame_probe.go          真实窗口帧间隔探针（frame_probe，非发行构建）
-internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表
+internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表、工作集裁剪
+internal/setup          纯 Go 自研安装/卸载引擎（Win32 进程快照、原子写入与全量清理、注册表、COM 快捷方式、临时卸载进程）
 internal/wsl            WSL 命令与解析/解码、能力探测、生命周期、导入导出克隆、资源、管理、VHDX
 internal/tasks          任务状态机、互斥键、历史上限、取消语义（只取消客户端等待）
 internal/settings       settings.json 校验、原子持久化、损坏文件备份回退
 internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构化字段校验、冲突检测与锁
 internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
 internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
-internal/i18n           中英词条目录（catalog / visual / workbench）
+internal/i18n           中英词条目录（catalog / visual / workbench / setup）
 internal/theme          内置 Arc Light/Dark 主题（跟随系统/浅色/深色）与强调色工具
-internal/app            状态、页面、主题与设计 token、动效、确认流、轮询、托盘、演示后端
+internal/app            状态、页面、自研安装/卸载向导、主题与设计 token、动效、确认流、轮询、托盘、演示后端
 scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
-installer/              lite-wsl.nsi / lite-wsl.iss 安装器脚本
+installer/              lite-wsl.nsi（极薄无界面自解压引导壳） / lite-wsl.iss 安装器脚本
 assets/                 应用图标
 docs/                   ARC-DESIGN-SYSTEM、VERIFICATION、FEATURE-MATRIX、PERFORMANCE、
                         TROUBLESHOOTING、MIGRATION 与 releases/
 ```
 
-**依赖方向**：`main → {app, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {wsl, actions, config, settings, tasks, theme, i18n, backups}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
+**依赖方向**：`main → {app, setup, wsl, platform, actions, settings, tasks, theme, config, i18n}`；`app → {setup, wsl, actions, config, settings, tasks, theme, i18n, backups}`；`wsl → platform`；`actions → wsl`；`settings → theme`。
 
-`internal/platform`、`internal/wsl`、`internal/tasks`、`internal/settings`、`internal/config`、`internal/actions`、`internal/backups`、`internal/i18n`、`internal/theme` **不得** import `github.com/egoist/mygo` 或 `mygo/ui`，保证可在 Linux 无窗口测试并可注入假执行器。只有 `internal/app`、`main` 及其 `frame_probe` 文件依赖 MyGo。系统调用通过接口注入（`platform.Runner`、`app.Backend`、`config.Executor`），禁止在业务包中直接执行 `wsl.exe` 或触碰桌面 API。
+`internal/platform`、`internal/setup`、`internal/wsl`、`internal/tasks`、`internal/settings`、`internal/config`、`internal/actions`、`internal/backups`、`internal/i18n`、`internal/theme` **不得** import `github.com/egoist/mygo` 或 `mygo/ui`，保证可在 Linux 无窗口测试并可注入假执行器。只有 `internal/app`、`main` 及其 `frame_probe` 文件依赖 MyGo。系统调用通过接口注入（`platform.Runner`、`app.Backend`、`config.Executor`、`setup.System`），禁止在业务包中直接执行 `wsl.exe` 或触碰桌面 API。
 
 ## 常用命令
 
@@ -65,7 +67,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 ```
 
 - `--demo` 只用于界面预览，使用模拟后端与临时数据目录；**正式运行绝不自动回退到演示数据**。Linux/WSL 不加 `--demo` 会直接报错退出，这是有意行为。
-- `scripts/build-windows.sh` 与 `scripts/build-release-windows.ps1` 固定调用与 `go.mod` 同版本的 MyGo 官方 CLI（当前 `v1.0.0-beta.14`）；`go.mod`、构建脚本与版本文档的一致性由 `internal/app/mygo_version_test.go` 守护。脚本默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。CLI 注入版本、公钥、更新源与生产标记，通过临时文件与原子改名写出程序及 `.mygo-files`，失败不截断旧 exe。
+- `scripts/build-windows.sh` 与 `scripts/build-release-windows.ps1` 固定调用与 `go.mod` 同版本的 MyGo 官方 CLI（当前 `v1.0.0-beta.14`），并在 `GOFLAGS` 中启用 `-tags=mygo_nowebview -gcflags=all=-l` 缩减二进制与压缩包体积；`go.mod`、构建脚本与版本文档的一致性由 `internal/app/mygo_version_test.go` 守护。脚本默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。CLI 注入版本、公钥、更新源与生产标记，通过临时文件与原子改名写出程序及 `.mygo-files`，失败不截断旧 exe。
 - 自动更新统一走 MyGo 官方 `mygo.Updater`（Ed25519 签名清单与归档；1.0 新增绑定应用标识符、文件类型、目标平台与版本的 `signature2`，同时保留旧 `signature` 以兼容旧客户端）；`MYGO_UPDATER_PRIVATE_KEY` 只允许经环境变量或 GitHub Actions Secret 提供给签名发布构建，禁止写入仓库、文档或日志；本地候选构建不要求私钥，签名发布缺失私钥必须失败。
 - `scripts/build-installer-nsis.sh` 默认包含静默安装与哈希核对。只打包不改动已安装程序时用：
   `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/LiteWsl/release bash scripts/build-installer-nsis.sh`。
@@ -189,7 +191,7 @@ go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
   - 改完后跑 `go test ./internal/app -run TestDisplayedVersionMatchesManifest`。
 - **发行说明**（`docs/releases/vX.Y.Z.md`）：标题 `# Lite WSL vX.Y.Z`；说明本轮范围、平台与包名（x64/ARM64）、升级方式与默认安装目录、验证边界（ARM64 未实机验证、未执行的写操作等）。
 - **CHANGELOG.md**：按版本倒序，标题 `## vX.Y.Z`；每版用简洁条目说明用户可感知的变化与限制，链接到对应发行说明。只写实际完成的内容，未验证项明确写出。
-- **安装包构建**：NSIS 为默认可用路径；Inno Setup 版本需要 Windows 已安装 Inno Setup 6。构建脚本会做候选构建 → 打包 → 静默安装（可选）→ 哈希核对；不替用户结束进程。
+- **安装包构建**：NSIS 为默认可用路径，采用极薄无界面自解压引导壳（`SilentInstall silent`、`/SOLID lzma` + `DictSize 8`），解压后拉起内置 `LiteWsl.exe --setup` 自研 Arc 安装向导（支持 `/S /D=...` 透传静默安装）；卸载由 `LiteWsl.exe --uninstall` 完成（无需独立 `LiteWslUninstall.exe`，升级时自动清理旧卸载器）。Inno Setup 版本需要 Windows 已安装 Inno Setup 6。构建脚本会做候选构建 → 打包 → 静默安装（可选）→ 哈希核对；不替用户结束进程。
 
 ## 文档与路线图
 

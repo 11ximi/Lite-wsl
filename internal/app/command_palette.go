@@ -343,7 +343,7 @@ func (a *App) viewCommandPalette() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(46), s.Padding(0, 14), s.Gap(10), s.Align(s.Center),
 				s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-				ui.Icon(icons["search"]).Style(s.FontSize(iconMd), s.TextColor(d.Text3), s.NoShrink(true))
+				ui.Icon(iconSVG("search")).Style(s.FontSize(iconMd), s.TextColor(d.Text3), s.NoShrink(true))
 				inp := ui.TextInput(query)
 				inp.Placeholder(a.t("cmd.placeholder")).Key("command-palette-input").Label(a.t("cmd.placeholder"))
 				inp.OnChange(func() { refresh(query.Peek(), true) })
@@ -366,7 +366,7 @@ func (a *App) viewCommandPalette() {
 
 			ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
-					ui.Icon(icons["search"]).Style(s.FontSize(20), s.TextColor(d.Text4))
+					ui.Icon(iconSVG("search")).Style(s.FontSize(20), s.TextColor(d.Text4))
 					ui.Text(a.t("cmd.empty")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
 				})
 			}, func() {
@@ -403,7 +403,7 @@ func (a *App) viewCommandPalette() {
 								}),
 							)
 							row.Children(func() {
-								ui.Icon(icons[item.icon]).Style(s.FontSize(iconSm), s.NoShrink(true),
+								ui.Icon(iconSVG(item.icon)).Style(s.FontSize(iconSm), s.NoShrink(true),
 									s.TextColor(func() s.Color {
 										if active() {
 											return d.Accent

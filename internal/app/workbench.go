@@ -111,23 +111,16 @@ func findDistro(a *App, id string) wsl.Distro {
 
 func (a *App) workspaceBodyKey(x wsl.Distro) string {
 	cur := findDistro(a, identity(x))
-	raw, hasRaw := a.Resources[cur.Name]
-	hist := a.ResourceHistory[cur.Name]
-	var lastAt int64
-	var histLen [3]int
-	if hist != nil {
-		lastAt = hist.Last.At
-		histLen = [3]int{len(hist.CPU), len(hist.Mem), len(hist.Net)}
-	}
 	previewID := ""
 	if p := a.activeTemplatePreview(); p != nil {
 		previewID = p.TemplateID
 	}
-	return fmt.Sprintf("%d|%d|%v|%v|%v|%s|%s|%s|%s|%s|%s|%v|%v|%+v|%+v|%s|%v|%d|%d|%v|%d|%d|%d|%d|%s|%s|%v|%s",
+	// 资源监控页（DetailTab == 0）通过响应式 Text/Draw/Show 就地更新指标与曲线，
+	// 不把 SampledAt/histLen 拼入 key，避免每次轮询销毁并重建整棵资源监视子树。
+	return fmt.Sprintf("%d|%d|%v|%v|%v|%s|%s|%s|%s|%s|%s|%v|%v|%+v|%+v|%s|%s|%s|%v|%s",
 		a.DetailTab, a.ConfigSubTab, a.ConfLoaded, a.ConfBusy, a.ConfAdvanced,
 		a.ConfIdentity, a.ConfErr, a.ConfMsg, a.ListErr, a.Toast, a.resourceNotice(),
 		a.DetailBusy, a.DetailErr, a.DetailInfo, a.DetailCaps, cur.State,
-		hasRaw, raw.SampledAt, lastAt, len(raw.Processes), histLen[0], histLen[1], histLen[2], len(raw.Memory),
 		// 详情工作区的全局 .wslconfig 表单与模板预览同在此 body 内，错误/提示/脏状态/预览变化需重建。
 		a.WSLConfigErr, a.WSLConfigMsg, a.wslConfigDirty(), previewID)
 }
@@ -159,7 +152,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 	col.Children(func() {
 		ui.Column().Style(s.Padding(12, 10, 0, 10), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Height(controlHeight), s.Width(s.Fill), s.Padding(0, 6, 0, 9), s.Gap(6), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2)).Children(func() {
-				ui.Icon(icons["search"]).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
+				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
 				query := directoryInput(a)
 				var search ui.Element
 				ui.TextInputBase(query).Placeholder(a.t("common.search")).Key("directory-search").Label(a.t("common.search")).
@@ -265,7 +258,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 						Style(s.Height(22), s.Width(s.Fill), s.Padding(0, 6), s.Gap(5), s.FontSize(11), s.TextColor(d.Text3), s.Radius(chipRadius), s.Align(s.Center)).
 						Style(s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text2)))
 					fold.Children(func() {
-						ui.Icon(icons[icon]).Style(s.FontSize(10), s.TextColor(d.Text4))
+						ui.Icon(iconSVG(icon)).Style(s.FontSize(10), s.TextColor(d.Text4))
 						ui.Text(entry.label).Style(s.FontWeight(600), s.Grow(1), s.SingleLine(true))
 						ui.Text(fmt.Sprint(entry.count)).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(d.Text4), s.Padding(0, 5), s.Radius(pillRadius), s.Background(d.Line1))
 					}).OnClick(func() {
@@ -314,7 +307,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 						return s.Of(s.FontWeight(400))
 					}))
 					if entry.isDefault {
-						ui.Icon(icons["star"]).Style(s.FontSize(iconXs), s.TextColor(d.Accent), s.NoShrink(true)).Tooltip(a.t("distro.default"))
+						ui.Icon(iconSVG("star")).Style(s.FontSize(iconXs), s.TextColor(d.Accent), s.NoShrink(true)).Tooltip(a.t("distro.default"))
 					}
 				}).OnClick(func() {
 					if selected.Peek() != entry.key {
@@ -480,7 +473,7 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 							}), s.Hover(s.Background(d.Line1), s.TextColor(d.Text)))
 							applyPressScale(btn)
 							btn.Children(func() {
-								ui.Icon(icons[it.icon]).Style(s.FontSize(iconSm), s.Dynamic(func() s.Attr {
+								ui.Icon(iconSVG(it.icon)).Style(s.FontSize(iconSm), s.Dynamic(func() s.Attr {
 									rev.Get()
 									if a.DetailTab == idx {
 										return s.TextColor(d.Accent)

@@ -225,7 +225,50 @@ go test -race ./internal/app ./internal/tasks ./internal/wsl -count=1
 不能当作正常安装路径的性能。另一个临时构建（`51d520d1…`）启动端点 6,367 ms，
 稳态 working set 53.95 MiB、private 81.61 MiB、threads 29、handles 1163，隐藏与刷新窗口 CPU 采样均值 0%。
 
-## 8. 仍未验证 / 缺项
+## 8. 2026-12-23 四维优化记录（v0.4.13：打包体积 / 自研安装卸载 / 运行内存）
+
+本轮针对 `v0.4.13`（在 `v0.4.12` 代码基线上实施优化并同步版本号；MyGo `v1.0.0-beta.14`、Go `1.27.4`）完成了打包体积、自研 Arc 风格安装/卸载器与运行内存四维优化，以下全部为同机实测数据（未触碰用户 `D:\LiteWsl` 正式安装目录或真实 WSL 发行版）：
+
+### 8.1 打包体积前后对比
+
+- 改动：`scripts/build-windows.sh` 与 `scripts/build-release-windows.ps1` 在 `GOFLAGS` 中启用 `-gcflags=all=-l`；`installer/lite-wsl.nsi` 切换为极薄无界面自解压引导壳（`SilentInstall silent`、`SetCompressor /SOLID lzma`、`SetCompressorDictSize 8`，移除 `MUI2`/`nsExec`/`tasklist.exe`/`SHChangeNotify`），解压后直接拉起内置 `LiteWsl.exe --setup` 自研 Arc 安装界面；便携 `.zip` 在 .NET 6+ 优先使用 `SmallestSize`。
+
+| 产物 | 优化前 | 优化后（含自研安装/卸载 UI） | 变化 |
+| --- | ---: | ---: | ---: |
+| `LiteWsl.exe` (`windows/amd64`) | 17,227,264 B (16.43 MiB) | **16,227,840 B (15.48 MiB)** | **-5.8% (-999 KiB)** |
+| `LiteWsl.exe` (`windows/arm64`) | 15,479,296 B (14.76 MiB) | **14,408,704 B (13.74 MiB)** | **-6.9% (-1.02 MiB)** |
+| `LiteWSL-Setup-0.4.12.exe` (NSIS x64) | 5,489,009 B (5.23 MiB) | **4,759,582 B (4.54 MiB)** | **-13.3% (-712 KiB)** |
+| `LiteWSL-0.4.12-windows-x64.zip` | 7,061,001 B (6.73 MiB) | **6,195,748 B (5.91 MiB)** | **-12.3% (-845 KiB)** |
+| `lite-wsl-0.4.12-windows-amd64.tar.gz` | 7,045,266 B (6.72 MiB) | **6,222,678 B (5.93 MiB)** | **-11.7% (-803 KiB)** |
+
+### 8.2 安装与卸载速度前后对比（Windows NTFS 隔离沙箱，Direct `Process.WaitForExit()`）
+
+- 改动：彻底移除 `.onInit` 中两次外部 `tasklist.exe`（原占 781–1,031 ms），改为纯 Go `CreateToolhelp32Snapshot` 单遍进程检查（排除自身 PID）；字典从 `32 MiB` 降至 `8 MiB`；纯 Go `internal/setup` 按 `.mygo-files` 原子写入与全量清理（修复旧版卸载漏删 `.mygo-files`/`README.md` 导致目录无法删除的缺陷）；`scripts/install-package.ps1` 改用 `.NET Process.WaitForExit()` 消除 PowerShell 5.1 轮询量化延迟。
+
+| 指标 | 优化前（热态） | 优化后（热态） |
+| --- | ---: | ---: |
+| NSIS 静默安装总耗时 | 2,121–2,239 ms（中位 2,180 ms） | 薄壳解压 **671.5–683.3 ms** + NTFS 原子写入 **39.6–49.1 ms**（总计 **~750–800 ms**） |
+| 卸载与目录清理 | `_?=` 167–183 ms / 普通卸载 373.3 ms（且残留 `.mygo-files`、`README.md`） | 纯 Go 卸载 NTFS 文件删除 **11.7–51.6 ms**（含自拷贝 worker 约 **~100–150 ms**），目录零残留 |
+| `makensis` 编译耗时 | 11.84–12.27 s | **10.76 s** |
+
+### 8.3 运行内存前后对比（Windows `--demo` 与 Go 基准）
+
+- 改动：
+  1. `main.go`：`configureRuntimeMemory()` 调整为 `SetGCPercent(40)` + `SetMemoryLimit(32 << 20)`；窗口隐藏/最小化后延迟 2.5 秒（晚于 MyGo `frameIdle = 2s`）调用 `platform.TrimProcessMemory()`（`runtime.GC()` + `debug.FreeOSMemory()` + Windows `SetProcessWorkingSetSizeEx`）；`OnShow`/`OnFocus` 立即取消待执行裁剪。
+  2. `internal/app/snapshot.go` & `state.go`：`SetWindowVisible(false)` 在托盘隐藏期间暂停 Linux 资源采样，恢复显示立即刷新；类型化 `distrosEqual`/`resourcesEqual` 取代 `reflect.DeepEqual`（稳态 `BenchmarkResourceSnapshot` 分配从 `48 B / 2 allocs` 降至 **`0 B / 0 allocs`**）。
+  3. `internal/app/workbench.go` & `resource_monitor.go`：移除 `workspaceBodyKey` 中的 `SampledAt`/`histLen`，`viewResourceMonitor` 改为常驻挂载 + 响应式文本/曲线 `Repaint`，消除每 2 秒整树重建；`appendSample` 改为定容原地滑窗。
+  4. `internal/app/motion.go` / `design.go` / `tray.go` / `icons.go`：包级复用 `*ui.Transition` 与组合属性、缓存主题令牌并在 `ui.OnCleanup` 清理 `designStore`、标题栏品牌图标改解码 64×64 `tray.png`（位图内存降为 1/16）、40 枚 SVG 图标改为按需懒解析。
+
+| 观测口径 | 优化前 | 优化后 | 说明 |
+| --- | ---: | ---: | --- |
+| 隐藏 5 秒后 Total `WorkingSet`（独立探针） | 64.30 MiB | **1.27 MiB（-98.0%）** | `ShowWindow` 恢复显示耗时 **3.2 ms** |
+| 隐藏 5 秒后任务管理器内存（`WorkingSetPrivate`） | 31.59 MiB | **0.51 MiB（-98.4%）** | 后台常驻托盘几乎零物理内存占用 |
+| `measure-demo.ps1` `toggle` 阶段峰值 | 89.30 MiB WS / 110.22 MiB Priv / 6.83% CPU | **64.16–64.42 MiB WS / 91.68–92.36 MiB Priv / 0.00% CPU** | 消除显隐切换与周期重建导致的内存爬升 |
+| `BenchmarkResourceSnapshot/200` 稳态分配 | 48 B / 2 allocs | **0 B / 0 allocs** | `TestSteadyApplySnapshotZeroAllocs` 回归守护 |
+
+> 注：Go 1.27 只要链接 `crypto/rand`（由 `mygo` 引入），PE `.data` 段即固定包含 32.00 MiB `.noptrbss`（`crypto/internal/fips140/drbg.memory`），它计入 Windows `PrivateMemorySize64`（提交配额）但不占用物理内存（不计入 `WorkingSet` 与任务管理器“内存”列）。
+
+## 9. 仍未验证 / 缺项
 
 - 真实 Windows 交互延迟、首帧时间、GPU 呈现：只有 headless 帧重建和 `MainWindowHandle` 端点。
 - 真实 50 个运行发行版的轮询耗时、串行采样的总时长与超时行为：需要 Windows + 真实发行版，

@@ -59,7 +59,7 @@ func (a *App) viewConfirm() {
 				}
 				ui.Box().Style(s.Width(36), s.Height(36), s.Radius(rowRadius), s.Background(iconBg),
 					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Icon(icons[iconName]).Style(s.FontSize(iconLg), s.TextColor(iconFg))
+					ui.Icon(iconSVG(iconName)).Style(s.FontSize(iconLg), s.TextColor(iconFg))
 				})
 				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 					title := a.t("confirm.title")

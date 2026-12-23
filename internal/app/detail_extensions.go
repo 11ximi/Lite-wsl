@@ -59,7 +59,7 @@ func manageRow(iconName string, iconColor s.Color, title, desc, meta string, act
 	d := design()
 	ui.Row().Style(s.Width(s.Fill), s.Padding(12, 16), s.Gap(14), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		ui.Box().Style(s.Width(34), s.Height(34), s.Radius(controlRadius), s.Background(mix(d.Surface, iconColor, 0.13)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-			ui.Icon(icons[iconName]).Style(s.FontSize(iconSm), s.TextColor(iconColor))
+			ui.Icon(iconSVG(iconName)).Style(s.FontSize(iconSm), s.TextColor(iconColor))
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(180), s.Gap(2)).Children(func() {
 			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(600), s.TextColor(d.Text))
@@ -269,7 +269,7 @@ func (a *App) viewManageModal() {
 
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 				ui.Box().Style(s.Width(34), s.Height(34), s.Radius(controlRadius), s.Background(tok.AccentSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Icon(icons[iconName]).Style(s.FontSize(iconSm), s.TextColor(tok.Accent))
+					ui.Icon(iconSVG(iconName)).Style(s.FontSize(iconSm), s.TextColor(tok.Accent))
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {

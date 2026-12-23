@@ -15,7 +15,7 @@ target="$out_dir/LiteWsl.exe"
 # 在输出所在文件系统暂存，检查后逐文件原子改名，最后替换 exe。
 task_build_dir="$(mktemp -d "$out_dir/.lite-wsl-build.XXXXXX")"
 trap 'rm -rf "$task_build_dir"' EXIT
-GOFLAGS=-tags=mygo_nowebview CGO_ENABLED=0 \
+GOFLAGS="-tags=mygo_nowebview -gcflags=all=-l" CGO_ENABLED=0 \
   go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 build \
   -platform windows/amd64 -skip-installer -o "$task_build_dir"
 task_app_dir="$task_build_dir/windows-amd64"

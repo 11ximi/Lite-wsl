@@ -37,7 +37,7 @@ func (a *App) viewBackupBody(d designTokens) {
 					a.invalidate()
 				})
 				if a.ArchiveVerifying && a.archiveVerifyMatches(a.ImportArchive) {
-					ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+					ui.Icon(iconSVG("refresh")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
 					ui.Text(a.t("backup.verifying")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
 				}
 			})
@@ -88,7 +88,7 @@ func (a *App) viewBackupHistory() {
 			ui.Column().Key("backup-history-"+e.ID).Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 10), s.Radius(rowRadius), s.Background(d.WellBg)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(chipRadius), s.Background(d.AccentSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-						ui.Icon(icons["backup"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+						ui.Icon(iconSVG("backup")).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
 					})
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 						ui.Textf("%s · %s", e.Distro, formatBytesIEC(uint64(max(e.Size, 0)))).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.SingleLine(true))

@@ -122,10 +122,10 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			sbox.Style(s.Width(s.Fill), s.Height(controlHeight), s.Padding(0, 5, 0, 8), s.Gap(6), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Focused(s.BorderColor(d.Accent)))
 			var inp ui.Element
 			sbox.Children(func() {
-				ui.Icon(icons["search"]).Style(s.FontSize(iconXs), s.TextColor(d.Text3), s.NoShrink(true))
+				ui.Icon(iconSVG("search")).Style(s.FontSize(iconXs), s.TextColor(d.Text3), s.NoShrink(true))
 				inp = ui.TextInputBase(query).Placeholder(a.t("settings.search")).Key("settings-search").Style(s.Grow(1), s.MinWidth(0), s.FontSize(bodySize)).Label(a.t("settings.search"))
 				ui.Show(func() bool { return query.Get() != "" }, func() {
-					ui.ButtonBase().Key("settings-search-clear").Label(a.t("filter.clearSearch")).Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.Radius(4), s.TextColor(d.Text3), s.NoShrink(true)).OnClick(func() { query.Set(""); a.SettingsQuery = ""; a.invalidate() }).Children(func() { ui.Icon(icons["close"]).Style(s.FontSize(11)) })
+					ui.ButtonBase().Key("settings-search-clear").Label(a.t("filter.clearSearch")).Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.Radius(4), s.TextColor(d.Text3), s.NoShrink(true)).OnClick(func() { query.Set(""); a.SettingsQuery = ""; a.invalidate() }).Children(func() { ui.Icon(iconSVG("close")).Style(s.FontSize(11)) })
 				})
 			})
 			ui.Shortcut(ui.Cmd, ui.KeyK, func() { inp.Focus() })
@@ -169,7 +169,7 @@ func (a *App) settingsCategories(d designTokens) {
 		}
 		btn.Style(s.Height(navItemHeight), s.Width(s.Fill), s.Radius(controlRadius), s.Padding(0, 8), s.Gap(7), s.Justify(s.Start), s.Align(s.Center), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text2)))
 		btn.Children(func() {
-			ui.Icon(icons[cat.icon]).Style(s.FontSize(iconSm), s.NoShrink(true), s.TextColor(fg))
+			ui.Icon(iconSVG(cat.icon)).Style(s.FontSize(iconSm), s.NoShrink(true), s.TextColor(fg))
 			ui.Text(cat.label).Style(s.FontSize(bodySize), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		}).OnClick(func() { a.SettingsTab = cat.tab; a.SettingsQuery = ""; a.invalidate() })
 	}
@@ -246,7 +246,7 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 						}
 					}
 					if running {
-						ui.Icon(icons["refresh"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
+						ui.Icon(iconSVG("refresh")).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
 						ui.Text(a.t("wslUpdate.running")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
 						return
 					}
@@ -275,7 +275,7 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 	}
 	if searching && matched == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
-			ui.Icon(icons["search"]).Style(s.FontSize(22), s.TextColor(d.Text4))
+			ui.Icon(iconSVG("search")).Style(s.FontSize(22), s.TextColor(d.Text4))
 			ui.Text(a.t("settings.noMatch")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
 		})
 	}
@@ -364,7 +364,7 @@ func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], st
 		kind := a.Update.Kind
 		if kind == "" {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+				ui.Icon(iconSVG("download")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
 				ui.Text(a.t("update.available")+" "+a.Update.Version).Style(s.FontSize(captionSize), s.TextColor(d.Accent), s.SingleLine(true))
 			})
 			return
@@ -376,7 +376,7 @@ func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], st
 			}
 			ui.Column().Key("update-status").Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(icons["download"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+					ui.Icon(iconSVG("download")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
 					ui.Text(func() string {
 						if v := stage.Get(); v != "" {
 							return v
@@ -420,7 +420,7 @@ func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], st
 			}
 		}
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Icon(icons[icon]).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
+			ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
 			ui.Text(stageText).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(stageText)
 		})
 		return
@@ -434,7 +434,7 @@ func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], st
 	}
 	if a.Update.UpToDate && a.Update.Error == "" {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
+			ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
 			ui.Textf(a.t("update.upToDate"), current).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true))
 		})
 		return
@@ -458,7 +458,7 @@ func (a *App) viewAccentSetting() {
 				swatch := ui.ButtonBase().Key("accent-" + hex).Label(a.t("settings.accentPreset", hex)).Tooltip(hex).AccessSelected(selected)
 				swatch.Style(s.Width(24), s.Height(24), s.Radius(pillRadius), s.Background(color), s.BorderWidth(2), s.BorderColor(d.Line2), s.Align(s.Center), s.Justify(s.Center), s.When(selected, s.BorderColor(d.Text)))
 				if selected {
-					swatch.Children(func() { ui.Icon(icons["check"]).Style(s.FontSize(12), s.TextColor(readableOn(color))) })
+					swatch.Children(func() { ui.Icon(iconSVG("check")).Style(s.FontSize(12), s.TextColor(readableOn(color))) })
 				}
 				swatch.OnClick(func() { a.SetAccentColor(hex); a.invalidate() })
 			}
@@ -505,7 +505,7 @@ func (a *App) viewSettingsAppearanceSection() {
 						}
 						e.Style(s.Height(controlHeight-6), s.Padding(0, 8), s.Gap(5), s.Radius(4), s.FontSize(metaSize), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
 						e.Children(func() {
-							ui.Icon(icons[icon]).Style(s.FontSize(iconXs))
+							ui.Icon(iconSVG(icon)).Style(s.FontSize(iconXs))
 							ui.Text(a.t("theme."+name)).Style(s.SingleLine(true), s.When(selected, s.FontWeight(600)))
 						})
 						e.OnClick(func() { mode.Set(i); a.SetTheme(i); a.SettingsBaseline.Theme = a.Settings.Theme; a.invalidate() })
@@ -530,7 +530,7 @@ func (a *App) viewSettingsGlobalSection() {
 				entry := ui.ButtonBase().Key("wslconfig-file-entry").Label(a.WSLConfigPath).Tooltip(a.t("wslconf.editFile"))
 				entry.Style(s.Grow(1), s.MinWidth(180), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Radius(controlRadius), s.Justify(s.Start), s.Align(s.Center), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)))
 				entry.Children(func() {
-					ui.Icon(icons["file-text"]).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
+					ui.Icon(iconSVG("file-text")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
 					ui.Text(a.WSLConfigPath).Style(s.Grow(1), s.MinWidth(0), s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text), s.SingleLine(true))
 					if dirty {
 						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning), s.NoShrink(true))
@@ -579,13 +579,13 @@ func (a *App) viewSettingsStickyBar(isModal bool) {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			switch {
 			case a.SettingsErr != "":
-				ui.Icon(icons["alert"]).Style(s.FontSize(iconSm), s.TextColor(d.Danger))
+				ui.Icon(iconSVG("alert")).Style(s.FontSize(iconSm), s.TextColor(d.Danger))
 				ui.Text(a.SettingsErr).Style(s.FontSize(metaSize), s.TextColor(d.Danger), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			case dirty:
 				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning))
 				ui.Text(a.t("settings.unsaved")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text))
 			case a.SettingsMsg != "":
-				ui.Icon(icons["check"]).Style(s.FontSize(iconSm), s.TextColor(d.Success))
+				ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success))
 				ui.Text(a.SettingsMsg).Style(s.FontSize(metaSize), s.TextColor(d.Success))
 			default:
 				ui.Text(a.t("settings.savedStatus")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))

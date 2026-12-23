@@ -2,6 +2,12 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.13 四维性能优化与自研 Arc 安装/卸载向导
+
+- 改动：新增纯 Go `internal/setup` 安装/卸载引擎（Win32 `CreateToolhelp32Snapshot` 单遍进程检测排除自身 PID、原子写入、全量清理 `.mygo-files`/`README.md` 与旧版文件、注册表、COM `IShellLinkW` 快捷方式、临时目录 `--uninstall-worker`）；新增 `internal/app/view_setup.go`、`internal/i18n/setup.go` 与 `setup_entry.go`；`installer/lite-wsl.nsi` 切换为极薄无界面自解压壳（`SilentInstall silent`、`/SOLID lzma` + `DictSize 8`）；构建脚本启用 `-gcflags=all=-l`；新增 `internal/platform/memory_*.go` 托盘隐藏延迟工作集裁剪、窗口隐藏停采样、`viewResourceMonitor` 响应式就地刷新、动效 `Transition` 复用、SVG 懒解析、64×64 标题栏图标解码与类型化 `ApplySnapshot` 零分配比对。版本号同步至 `0.4.13`。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .`、`go test ./... -count=1`（全部 12 包，含 `internal/setup`、`setup_ui_test.go`、`memory_opt_test.go`、`version_test.go`）与 10 个核心包 `-race` 全部通过；Windows amd64/ARM64 官方 CLI 构建成功（15.48 / 13.74 MiB）；NSIS 3.13 编译通过（4.54 MiB）；导出并目检 `setup-install-{dark,light}-zh.png`、`setup-uninstall-dark-zh.png`、`setup-install-dark-en.png` 与 `workbench-10-zh-dark-1200x840.png`；Windows 隔离沙箱实测薄壳解压 671.5–683.3 ms、NTFS 拷贝 39.6–49.1 ms、删除 11.7–51.6 ms；Windows `--demo` 实测隐藏 5 秒后 Total `WorkingSet` 1.27 MiB、任务管理器 `WorkingSetPrivate` 0.51 MiB（恢复显示 3.2 ms），`measure-demo.ps1` `toggle` 峰值 64.16–64.42 MiB（0.00% CPU）。
+- 未验证：真实 Windows 交互式点击覆盖安装至 `D:\LiteWsl` 与真实注册表/桌面快捷方式写入和卸载自删流程；Inno Setup 安装包；ARM64 未实机运行；签名发布包与更新清单由 GitHub Actions Release workflow 生成。
+
 ### v0.4.12 移除改名兼容层
 
 - 改动：删除 `cmd/legacy-launcher`；`scripts/build-release-windows.ps1` 恢复标准单次 MyGo CLI 构建与统一打包，不再注入或过滤过渡 `lite-wsl.exe`；`main.go` / `main_test.go` 移除旧名转发逻辑与 `TestLegacyForwardTarget`；版本号改为 `0.4.12`，同步 README / CHANGELOG / 发行说明。

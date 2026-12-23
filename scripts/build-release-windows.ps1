@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "",
     [string]$OutputDir = "dist/release",
     [string]$Makensis = ""
@@ -53,7 +53,7 @@ if (Test-Path $out) {
 }
 New-Item -ItemType Directory -Path $out | Out-Null
 
-$env:GOFLAGS = "-tags=mygo_nowebview"
+$env:GOFLAGS = "-tags=mygo_nowebview -gcflags=all=-l"
 $env:CGO_ENABLED = "0"
 $targets = @(
     @{ Arch = "amd64"; Label = "x64"; Suffix = "" },
@@ -95,7 +95,11 @@ foreach ($target in $targets) {
     Copy-Item -Path $notes -Destination (Join-Path $pkgDocs "$tag.md")
     $zip = Join-Path $out "LiteWSL-$Version-windows-$label.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($pkgRoot, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+    $zipLevel = [System.IO.Compression.CompressionLevel]::Optimal
+    if ([Enum]::GetNames([System.IO.Compression.CompressionLevel]) -contains 'SmallestSize') {
+        $zipLevel = [System.IO.Compression.CompressionLevel]::SmallestSize
+    }
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($pkgRoot, $zip, $zipLevel, $true)
     $assets.Add($zip)
 
     # NSIS 安装包：暂存安装所需文件，并传入版本与架构后缀。

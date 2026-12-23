@@ -122,6 +122,8 @@ type App struct {
 
 	// samplingResources 只由 UI 主线程写入，轮询 goroutine 通过 NeedsResourceSample 原子读取。
 	samplingResources atomic.Bool
+	// windowHidden 标记主窗口已隐藏到托盘：隐藏期间暂停 Linux 资源采样，回到前台立即恢复。
+	windowHidden atomic.Bool
 
 	Online    []wsl.Online
 	OnlineErr string

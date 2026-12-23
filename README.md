@@ -4,8 +4,9 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.4.12，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
-- 默认安装到 `D:\LiteWsl`，向导中可修改；主程序为 `LiteWsl.exe`，卸载器为 `LiteWslUninstall.exe`；应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖安装不会丢失设置。
+- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.4.13，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
+- 安装包采用极薄自解压引导壳 + **内置 Arc 风格图形安装/卸载向导**（`LiteWsl.exe --setup` / `--uninstall`），与主程序共享同一套原生 UI、浅/深主题与中英双语，无需独立 `LiteWslUninstall.exe`，覆盖安装会自动清理旧版遗留文件。
+- 默认安装到 `D:\LiteWsl`，安装向导中可自由修改；卸载向导默认保留用户数据，可按需勾选清理 `%AppData%\Lite WSL`（绝不触碰任何 WSL 发行版或虚拟磁盘）。应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖升级不会丢失设置。
 - 设置中可手动检查更新，或开启「自动下载、安装并重启」：使用 MyGo 官方签名更新源（内置 Ed25519 公钥验签、替换应用文件后重启）；有运行中的任务时等待任务完成。
 - 程序使用本机 WSL；ARM64 仅做交叉编译与包结构检查，未经实机验证。
 
@@ -17,7 +18,7 @@
 - **资源监视**：默认 2 秒刷新（可调 2–120 秒），CPU/内存详情弹窗、逐核心占用、进程排行、网络与磁盘字节；只在资源页按需采样，停止态不自动启动；采样错误转为可读原因与建议，持续失败时可立即重启 WSL 或稍后手动重启。
 - **配置编辑**：`.wslconfig` 图形化设置与直接编辑文件共享同一份草稿，内置场景模板与字段差异预览；`/etc/wsl.conf` 保留式编辑（注释、未知键、BOM、换行风格、备份、原子写、冲突检测）。
 - **磁盘与 VHDX**：磁盘空间分析、一键压缩（`--compact`）、移动安装目录、扩容、WSL 1/2 转换、默认用户。
-- **其他**：自定义动作、托盘与系统通知、命令栏（`Ctrl+K`）、健康检查与诊断中心、中英实时切换、跟随系统/Arc Light/Arc Dark 主题与强调色、界面字体定制、关闭到托盘。
+- **其他**：自定义动作、托盘与系统通知（缩进托盘/最小化后自动暂停后台采样并回收工作集内存）、命令栏（`Ctrl+K`）、健康检查与诊断中心、中英实时切换、跟随系统/Arc Light/Arc Dark 主题与强调色、界面字体定制、关闭到托盘。
 - `--demo` 仅用于界面预览，使用模拟数据；正式运行不会回退到演示数据。
 
 ## 构建与测试
@@ -35,7 +36,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh
 bash scripts/build-installer-nsis.sh   # 默认含静默安装；只打包见脚本注释
 ```
 
-Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 MyGo CLI 自动附加生产标记、`mygo_updates`、`-H=windowsgui` 与更新元数据。升级到 1.0 预发行版的迁移说明与未验证边界见 [docs/MIGRATION.md](docs/MIGRATION.md)，构建细节见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
+Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`（发布脚本同时附加 `-gcflags=all=-l` 缩减二进制与安装包体积）；官方 MyGo CLI 自动附加生产标记、`mygo_updates`、`-H=windowsgui` 与更新元数据。升级到 1.0 预发行版的迁移说明与未验证边界见 [docs/MIGRATION.md](docs/MIGRATION.md)，构建细节见 [AGENTS.md](AGENTS.md) 与 `scripts/`。
 
 ## 文档
 
