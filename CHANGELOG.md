@@ -187,7 +187,7 @@
 
 - 修复设置底部左右页脚基线不一致：左侧版本号与右侧保存状态栏统一为 34 DIP 高度并垂直居中，左侧版本标识缩短为 `vX.Y.Z · settings.json`，补充 headless 对齐回归测试。
 - 更新卡片完全移除 Release 详情，只显示版本号和操作按钮，完整说明通过「打开发行页」查看。
-- 移除 GitHub API 匿名限流依赖（403 Forbidden）：改为读取 `github.com/11ximi/Lite-wsl/releases/latest` 的普通跳转获取最新稳定标签，再读取 `SHA256SUMS.txt` 与安装包 `HEAD` 长度；元数据请求仍保留最多 3 次网络重试。
+- 移除 GitHub API 匿名限流依赖（403 Forbidden）：改为读取 `github.com/11ximi/lite-wsl/releases/latest` 的普通跳转获取最新稳定标签，再读取 `SHA256SUMS.txt` 与安装包 `HEAD` 长度；元数据请求仍保留最多 3 次网络重试。
 
 ## v0.2.5
 

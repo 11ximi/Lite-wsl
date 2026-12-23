@@ -1,6 +1,6 @@
 Lite WSL third-party notices
 
-Application source: https://github.com/11ximi/Lite-wsl
+Application source: https://github.com/11ximi/lite-wsl
 Application license: GNU GPL v3 (see LICENSE).
 
 The following components retain their individual licenses.

@@ -49,7 +49,7 @@ func (mygoUpdates) Check(ctx context.Context) (*updateCandidate, error) {
 	return &updateCandidate{
 		Version: version,
 		Notes:   up.Notes,
-		PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v" + url.PathEscape(version),
+		PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v" + url.PathEscape(version),
 		Install: up.Install,
 	}, nil
 }

@@ -177,7 +177,7 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 	if v.AutoCheckUpdates || !v.AutoInstallUpdates || a.settingsDirty() {
 		t.Fatal("Save did not persist automatic toggles")
 	}
-	a.Update = UpdateInfo{Available: true, Version: "0.2.3", PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3"}
+	a.Update = UpdateInfo{Available: true, Version: "0.2.3", PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.2.3"}
 	a.invalidate()
 	tt.Frame()
 	click(t, tt, "打开发行页")
@@ -206,7 +206,7 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			a.SettingsQuery = a.t("update.title")
 			a.OpenSettings()
 			long := "# Lite WSL v0.2.4\n\n" + strings.Repeat("这是一段很长的发行说明，绝不应该撑满整个设置卡片。", 120) + "\n\n- 更多条目"
-			a.Update = UpdateInfo{Available: true, Version: "0.2.4", Notes: long, PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.4"}
+			a.Update = UpdateInfo{Available: true, Version: "0.2.4", Notes: long, PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.2.4"}
 			tt := ui.NewTesterWith(a.View, float32(size[0]), float32(size[1]), ui.TesterOptions{Dark: true})
 			tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 			tt.Frame()
@@ -287,7 +287,7 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 			a.SetLanguage(1)
 		}
 		a.Updates = &fakeUpdates{automatic: true}
-		a.Update = UpdateInfo{Available: true, Version: "0.2.3", Notes: "- 新增自动更新\n- 修复搜索高亮与发行版选择", PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.2.3"}
+		a.Update = UpdateInfo{Available: true, Version: "0.2.3", Notes: "- 新增自动更新\n- 修复搜索高亮与发行版选择", PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.2.3"}
 		a.SettingsQuery = "更新"
 		a.OpenSettings()
 		render(fmt.Sprintf("settings-update-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
