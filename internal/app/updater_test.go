@@ -36,7 +36,7 @@ func (f *fakeUpdateSource) installCandidate(version string) *updateCandidate {
 	return &updateCandidate{
 		Version: version,
 		Notes:   "- signed release notes",
-		PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v" + version,
+		PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v" + version,
 		Install: func(ctx context.Context, progress func(int64, int64)) error {
 			f.installs++
 			if progress != nil {
@@ -160,7 +160,7 @@ func TestAutoUpdaterDisabledAndInvalidReleasePage(t *testing.T) {
 
 	runner := &installRunner{}
 	u = newAutoUpdater(a, &fakeUpdateSource{enabled: true}, runner, "0.3.12", "amd64")
-	a.Update = UpdateInfo{PageURL: "https://github.com/11ximi/Lite-wsl/releases/tag/v0.4.0"}
+	a.Update = UpdateInfo{PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.4.0"}
 	u.OpenPage("javascript:alert(1)")
 	if len(runner.reqs) != 0 {
 		t.Fatal("opened unsafe URL")

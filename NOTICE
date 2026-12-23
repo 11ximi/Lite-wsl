@@ -1,5 +1,5 @@
 Lite WSL
-Source: https://github.com/11ximi/Lite-wsl
+Source: https://github.com/11ximi/lite-wsl
 License: GNU General Public License version 3; see LICENSE.
 
 Lite WSL uses Go and MyGo Native UI to implement Windows WSL management.
