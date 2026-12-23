@@ -2,6 +2,12 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.12 移除改名兼容层
+
+- 改动：删除 `cmd/legacy-launcher`；`scripts/build-release-windows.ps1` 恢复标准单次 MyGo CLI 构建与统一打包，不再注入或过滤过渡 `lite-wsl.exe`；`main.go` / `main_test.go` 移除旧名转发逻辑与 `TestLegacyForwardTarget`；版本号改为 `0.4.12`，同步 README / CHANGELOG / 发行说明。
+- 执行：`gofmt -l .` 无输出；`git diff --check`、`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；Windows amd64/ARM64 官方 CLI 构建成功；NSIS 3.13 试编译 `0.4.12` 安装脚本通过；PowerShell 发布脚本语法解析通过。
+- 未验证：真实 Windows 覆盖安装/卸载；Inno Setup 安装包；ARM64 未实机运行；签名发布包与更新清单由 GitHub Actions Release workflow 生成。
+
 ### v0.4.10 修复改名引起的自动更新循环
 
 - 现象：0.4.8 通过 MyGo 官方更新到 0.4.9 时，更新器保留正在运行的 `lite-wsl.exe` 旧名，重启仍进入 0.4.8 并反复提示更新；`D:\LiteWsl` 可能残留 `.mygo-previous` 或缺失部分文件。

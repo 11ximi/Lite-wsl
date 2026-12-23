@@ -12,7 +12,7 @@ import (
 	"lite-wsl/internal/platform"
 )
 
-const Version = "0.4.10"
+const Version = "0.4.12"
 
 // 检查更新覆盖元数据请求与重试；下载与安装由官方 MyGo 更新器执行并验签。
 const (

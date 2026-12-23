@@ -62,59 +62,19 @@ $targets = @(
 $assets = New-Object System.Collections.Generic.List[string]
 $nsiSource = Get-Content "installer/lite-wsl.nsi" -Raw
 
-function Invoke-MyGoBuild([string]$arch, [string]$outDir) {
-    # 官方 CLI 注入生产元数据，并核对私钥与内置公钥后生成签名更新资产。
-    & go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 build -platform "windows/$arch" -skip-installer -o $outDir
-    if ($LASTEXITCODE -ne 0) {
-        throw "mygo build failed for $arch"
-    }
-}
-$utf8NoBom = New-Object Text.UTF8Encoding($false)
-# 0.4.10 是 0.4.8 自动更新改名的过渡版本：MyGo 更新器会保留正在运行的旧 exe 名，
-# 因此签名更新归档中额外放入同名兼容副本 lite-wsl.exe（新程序会转发到 LiteWsl.exe）；
-# 安装包与便携包不包含该兼容副本。
-$legacyUpdateBridge = $Version -eq "0.4.10"
-$resourcesDir = Join-Path $root "resources"
-$legacyAliasPath = Join-Path $resourcesDir "lite-wsl.exe"
-
 foreach ($target in $targets) {
     $arch = $target.Arch
     $label = $target.Label
     $suffix = $target.Suffix
-    if ($legacyUpdateBridge) {
-        $normalDir = Join-Path $out "normal-$arch"
-        New-Item -ItemType Directory -Path $normalDir | Out-Null
-        # 先生成不带旧名的完整新程序，作为兼容副本的来源。
-        $savedKey = $env:MYGO_UPDATER_PRIVATE_KEY
-        Remove-Item Env:MYGO_UPDATER_PRIVATE_KEY -ErrorAction SilentlyContinue
-        try {
-            Invoke-MyGoBuild $arch $normalDir
-        } finally {
-            if ($null -eq $savedKey) {
-                Remove-Item Env:MYGO_UPDATER_PRIVATE_KEY -ErrorAction SilentlyContinue
-            } else {
-                $env:MYGO_UPDATER_PRIVATE_KEY = $savedKey
-            }
-        }
-        New-Item -ItemType Directory -Path $resourcesDir -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $normalDir "windows-$arch/LiteWsl.exe") -Destination $legacyAliasPath -Force
-    }
     $buildDir = Join-Path $out "build-$arch"
     New-Item -ItemType Directory -Path $buildDir | Out-Null
-    try {
-        Invoke-MyGoBuild $arch $buildDir
-    } finally {
-        if (Test-Path -LiteralPath $legacyAliasPath) {
-            Remove-Item -LiteralPath $legacyAliasPath -Force -ErrorAction SilentlyContinue
-        }
-        if ((Test-Path -LiteralPath $resourcesDir) -and -not (Get-ChildItem -LiteralPath $resourcesDir -Force)) {
-            Remove-Item -LiteralPath $resourcesDir -Force -ErrorAction SilentlyContinue
-        }
+    # 官方 CLI 注入生产元数据，并核对私钥与内置公钥后生成签名更新资产。
+    & go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 build -platform "windows/$arch" -skip-installer -o $buildDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "mygo build failed for $arch"
     }
     $appDir = Join-Path $buildDir "windows-$arch"
-    $installedFiles = @(Get-Content (Join-Path $appDir ".mygo-files"))
-    $packageFiles = @($installedFiles | Where-Object { $_ -ne "lite-wsl.exe" })
-    $packageManifest = (($packageFiles -join "`n") + "`n")
+    $installedFiles = @(Get-Content (Join-Path $appDir ".mygo-files")) + @(".mygo-files")
     foreach ($name in @("lite-wsl-$Version-windows-$arch.tar.gz", "update-windows-$arch.json")) {
         $asset = Join-Path $appDir $name
         if (-not (Test-Path $asset -PathType Leaf)) {
@@ -129,10 +89,9 @@ foreach ($target in $targets) {
     $pkgRoot = Join-Path $out "LiteWSL-$Version-windows-$label"
     $pkgDocs = Join-Path $pkgRoot "docs/releases"
     New-Item -ItemType Directory -Path $pkgDocs -Force | Out-Null
-    foreach ($name in $packageFiles) {
+    foreach ($name in $installedFiles) {
         Copy-Item -LiteralPath (Join-Path $appDir $name) -Destination $pkgRoot -Recurse -Force
     }
-    [IO.File]::WriteAllText((Join-Path $pkgRoot ".mygo-files"), $packageManifest, $utf8NoBom)
     Copy-Item -Path $notes -Destination (Join-Path $pkgDocs "$tag.md")
     $zip = Join-Path $out "LiteWSL-$Version-windows-$label.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -142,10 +101,9 @@ foreach ($target in $targets) {
     # NSIS 安装包：暂存安装所需文件，并传入版本与架构后缀。
     $stage = Join-Path $out "stage-$arch"
     New-Item -ItemType Directory -Path $stage | Out-Null
-    foreach ($name in $packageFiles) {
+    foreach ($name in $installedFiles) {
         Copy-Item -LiteralPath (Join-Path $appDir $name) -Destination $stage -Recurse -Force
     }
-    [IO.File]::WriteAllText((Join-Path $stage ".mygo-files"), $packageManifest, $utf8NoBom)
     $outWin = $out
     $stageWin = $stage
     $defines = @(
@@ -185,7 +143,7 @@ $sums = foreach ($file in $assets) {
 [IO.File]::WriteAllText((Join-Path $out "SHA256SUMS.txt"), (($sums -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 
 foreach ($target in $targets) {
-    foreach ($name in @("normal-$($target.Arch)", "build-$($target.Arch)", "stage-$($target.Arch)", "LiteWSL-$Version-windows-$($target.Label)")) {
+    foreach ($name in @("build-$($target.Arch)", "stage-$($target.Arch)", "LiteWSL-$Version-windows-$($target.Label)")) {
         $path = Join-Path $out $name
         if (Test-Path $path) { Remove-Item $path -Recurse -Force }
     }
