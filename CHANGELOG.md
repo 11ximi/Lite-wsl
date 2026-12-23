@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.12
+
+- 移除为旧版本跨名升级增加的所有兼容层：删除 `cmd/legacy-launcher`、发布脚本中的过渡 `lite-wsl.exe` 注入/过滤逻辑、`main.go` 中的旧名转发与相关测试；发布归档只保留当前 `LiteWsl.exe` 等标准文件。
+- 保留统一命名 `LiteWsl.exe` / `LiteWsl.ico` / `LiteWslUninstall.exe` 与安装器旧文件清理；版本号为 `0.4.12`（未发布 `0.4.11`）。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64/ARM64 构建与 NSIS 试编译；未在真实 Windows 上执行覆盖安装/卸载，详见 [v0.4.12 发行说明](docs/releases/v0.4.12.md)。
+
 ## v0.4.10
 
 - 修复 v0.4.9 改名导致的 0.4.8 自动更新循环：v0.4.10 的签名更新归档额外携带与 `LiteWsl.exe` 同版本的过渡 `lite-wsl.exe`，新程序以旧名启动时自动转发到同目录的 `LiteWsl.exe`；便携包与安装包不包含旧名副本，NSIS/Inno 安装器继续清理旧文件。
