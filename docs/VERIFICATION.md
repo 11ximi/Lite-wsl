@@ -2,6 +2,13 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.4.10 修复改名引起的自动更新循环
+
+- 现象：0.4.8 通过 MyGo 官方更新到 0.4.9 时，更新器保留正在运行的 `lite-wsl.exe` 旧名，重启仍进入 0.4.8 并反复提示更新；`D:\LiteWsl` 可能残留 `.mygo-previous` 或缺失部分文件。
+- 改动：`main.go` 增加旧名启动转发（`legacyForwardTarget` / `forwardLegacyExecutable`）：以 `lite-wsl.exe` 启动且同目录存在 `LiteWsl.exe` 时启动 `LiteWsl.exe` 并退出；`scripts/build-release-windows.ps1` 在 `0.4.10` 的签名更新归档中通过临时 `resources/lite-wsl.exe` 注入与 `LiteWsl.exe` 同版本的过渡副本，便携包与 NSIS 暂存阶段过滤该副本及 `.mygo-files` 条目；新增 `TestLegacyForwardTarget`。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go test ./... -count=1`、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；本地构建确认 `resources/lite-wsl.exe` 会进入 `.mygo-files`；Windows amd64/ARM64 官方 CLI 构建成功；NSIS 3.13 试编译通过；PowerShell 发布脚本语法解析通过。
+- 未验证：真实 Windows 上 0.4.8→0.4.10 自动更新、0.4.9→0.4.10 更新、NSIS 覆盖安装/卸载；Inno Setup 安装包；ARM64 未实机运行；签名发布包与更新清单由 GitHub Actions Release workflow 生成。
+
 ### v0.4.9 进程名与 Windows 可执行文件资源统一
 
 - 改动：`mygo.json` 的 `name` 改为 `LiteWsl`，`windows.icon` 指向 `assets/LiteWsl.ico`（原 `lite-wsl.ico`）；删除过期 `rsrc_windows_amd64.syso` / `rsrc_windows_arm64.syso`，让 MyGo CLI 生成图标、清单与版本信息；NSIS 安装包使用 `LiteWsl.exe` / `LiteWsl.ico` / `LiteWslUninstall.exe` 并在覆盖安装时删除 `lite-wsl.exe` / `lite-wsl.ico` / `Uninstall.exe`，`.onInit` 同时检查新旧进程；Inno 脚本同步新文件名并清理旧文件；构建/打包脚本与 `capture-live-window.ps1` 同步更新。新增 `TestWindowsArtifactNamesStayConsistent`。

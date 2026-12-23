@@ -1,9 +1,13 @@
 package main
 
 import (
-	"github.com/egoist/mygo"
-	"lite-wsl/internal/app"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo"
+
+	"lite-wsl/internal/app"
 )
 
 func TestShouldHideOnClose(t *testing.T) {
@@ -66,5 +70,29 @@ func TestMainWindowKeepsNativeFrameWithHiddenTitleBar(t *testing.T) {
 	}
 	if opts.Vibrancy != mygo.VibrancyAcrylic {
 		t.Fatalf("主窗口应启用 Acrylic 原生玻璃材质: %q", opts.Vibrancy)
+	}
+}
+
+func TestLegacyForwardTarget(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "lite-wsl.exe")
+	renamed := filepath.Join(dir, "LiteWsl.exe")
+	if got := legacyForwardTarget(legacy); got != "" {
+		t.Fatalf("legacyForwardTarget without LiteWsl.exe = %q, want empty", got)
+	}
+	if err := os.WriteFile(renamed, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacyForwardTarget(legacy); got != renamed {
+		t.Fatalf("legacyForwardTarget = %q, want %q", got, renamed)
+	}
+	if got := legacyForwardTarget(renamed); got != "" {
+		t.Fatalf("legacyForwardTarget(%q) = %q, want empty", renamed, got)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "other.exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacyForwardTarget(filepath.Join(dir, "LITE-WSL.EXE")); got != renamed {
+		t.Fatalf("legacyForwardTarget uppercase = %q, want %q", got, renamed)
 	}
 }

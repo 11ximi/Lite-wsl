@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -30,7 +32,48 @@ func configureRuntimeMemory() {
 	debug.SetMemoryLimit(64 << 20)
 }
 
+// legacyForwardTarget returns the renamed executable to hand a launch over to
+// when the process still runs under the pre-0.4.9 lite-wsl.exe name. MyGo's
+// updater keeps the running executable name when an app renames it, so 0.4.8
+// auto-updates land on the new 0.4.10 lite-wsl.exe and need to restart as
+// LiteWsl.exe.
+func legacyForwardTarget(exe string) string {
+	if !strings.EqualFold(filepath.Base(exe), "lite-wsl.exe") {
+		return ""
+	}
+	target := filepath.Join(filepath.Dir(exe), "LiteWsl.exe")
+	if info, err := os.Stat(target); err != nil || info.IsDir() {
+		return ""
+	}
+	return target
+}
+
+func forwardLegacyExecutable() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	target := legacyForwardTarget(exe)
+	if target == "" {
+		return
+	}
+	cmd := exec.Command(target, os.Args[1:]...)
+	if wd, err := os.Getwd(); err == nil {
+		cmd.Dir = wd
+	}
+	if err := cmd.Start(); err != nil {
+		log.Printf("无法切换到 %s: %v", target, err)
+		return
+	}
+	_ = cmd.Process.Release()
+	os.Exit(0)
+}
+
 func main() {
+	forwardLegacyExecutable()
 	configureRuntimeMemory()
 	demo := flag.Bool("demo", false, "使用模拟数据预览界面，不访问真实 WSL")
 	dataOverride := flag.String("data-dir", "", "指定独立应用数据目录")
