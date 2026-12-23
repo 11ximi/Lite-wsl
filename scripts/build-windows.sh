@@ -9,7 +9,7 @@ if [ ! -d /mnt/d ] && [ "$out_dir" = "/mnt/d/LiteWsl" ]; then
   out_dir=dist
 fi
 mkdir -p "$out_dir"
-target="$out_dir/lite-wsl.exe"
+target="$out_dir/LiteWsl.exe"
 
 # 官方 CLI 写入版本、production、公钥与更新 feed；候选构建不要求签名私钥。
 # 在输出所在文件系统暂存，检查后逐文件原子改名，最后替换 exe。
@@ -22,16 +22,21 @@ task_app_dir="$task_build_dir/windows-amd64"
 
 case "$out_dir" in
   /mnt/[a-zA-Z]/*)
-    /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
-      -NoProfile -ExecutionPolicy Bypass \
-      -File "$(wslpath -w "$PWD/scripts/check-output.ps1")" \
-      -Target "$(wslpath -w "$target")"
+    for check_path in "$target" "$out_dir/lite-wsl.exe"; do
+      [ -e "$check_path" ] || continue
+      /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe \
+        -NoProfile -ExecutionPolicy Bypass \
+        -File "$(wslpath -w "$PWD/scripts/check-output.ps1")" \
+        -Target "$(wslpath -w "$check_path")"
+    done
     ;;
 esac
 while IFS= read -r task_file; do
-  [ "$task_file" = lite-wsl.exe ] && continue
+  [ "$task_file" = LiteWsl.exe ] && continue
   mv -f "$task_app_dir/$task_file" "$out_dir/$task_file"
 done < "$task_app_dir/.mygo-files"
 mv -f "$task_app_dir/.mygo-files" "$out_dir/.mygo-files"
-mv -f "$task_app_dir/lite-wsl.exe" "$target"
+# 清理旧版的不一致文件名，避免安装目录同时保留两套 exe/图标。
+rm -f "$out_dir/lite-wsl.exe" "$out_dir/lite-wsl.ico"
+mv -f "$task_app_dir/LiteWsl.exe" "$target"
 echo "已生成 $target"

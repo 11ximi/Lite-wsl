@@ -1,11 +1,12 @@
 {
-  "name": "lite-wsl",
+  "name": "LiteWsl",
   "slug": "lite-wsl",
   "identifier": "io.lite-wsl.desktop",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "windows": {
     "displayName": "Lite WSL",
-    "installDirName": "LiteWsl"
+    "installDirName": "LiteWsl",
+    "icon": "assets/LiteWsl.ico"
   },
   "updates": {
     "publicKey": "lvjRXOkv8UGOlGmLUO0m0yQjHOYybzFiHh5j89VJtoU=",
@@ -16,7 +17,7 @@
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",
-    "assets/lite-wsl.ico",
+    "assets/LiteWsl.ico",
     "README.md"
   ]
 }
