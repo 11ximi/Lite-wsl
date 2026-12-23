@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.10
+
+- 修复 v0.4.9 改名导致的 0.4.8 自动更新循环：v0.4.10 的签名更新归档额外携带与 `LiteWsl.exe` 同版本的过渡 `lite-wsl.exe`，新程序以旧名启动时自动转发到同目录的 `LiteWsl.exe`；便携包与安装包不包含旧名副本，NSIS/Inno 安装器继续清理旧文件。
+- 恢复完整安装文件（LICENSE / NOTICE / THIRD_PARTY_NOTICES / README），新增 `TestLegacyForwardTarget` 回归；版本号同步到 `0.4.10`。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go test ./... -count=1`、`mygo vet`、Windows amd64/ARM64 构建与 NSIS 安装脚本试编译；未在真实 Windows 上执行 0.4.8→0.4.10 自动更新与覆盖安装，详见 [v0.4.10 发行说明](docs/releases/v0.4.10.md)。
+
 ## v0.4.9
 
 - 统一进程与安装目录文件名：主程序 `LiteWsl.exe`、图标 `LiteWsl.ico`、卸载器 `LiteWslUninstall.exe`；NSIS/Inno 安装脚本清理旧 `lite-wsl.exe` / `lite-wsl.ico` / `Uninstall.exe`，并检查新旧进程避免覆盖运行中的程序。
