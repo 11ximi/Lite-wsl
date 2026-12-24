@@ -72,14 +72,24 @@ func (a *App) View() {
 			}
 		}
 		prefs := c.Preferences()
-		return fmt.Sprintf("%s|%s|%s|%s|%s|%s|%.2f|%t|%.2f|%t|%t|%t", a.Page, themeName,
+		return fmt.Sprintf("%s|%s|%s|%s|%s|%s|%t|%.2f|%t|%t|%t", a.Page, themeName,
 			a.Settings.AccentColor, a.Settings.FontFamily, a.Lang,
-			a.windowMaterialMode(), a.materialOpacityValue(),
+			a.windowMaterialMode(),
 			a.SidebarCollapsed, width, c.Vibrancy().Get(),
 			prefs.ReduceTransparency, prefs.HighContrast)
 	}, func(string) {
 		a.viewRoot(c)
 	})
+
+	// 所有居中悬浮模态挂在 viewRoot 之外，避免在设置弹窗中切换主题、强调色、字体、
+	// 语言或窗口材质时连带销毁并重建 DialogBase，造成闪回主页与焦点丢失。
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.ResourceModal != "" }, func() { a.viewResourceModal() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.SettingsOpen }, func() { a.viewSettingsModal() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.WSLConfigEditorOpen }, func() { a.viewWSLConfigEditor() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.CommandPaletteOpen }, func() { a.viewCommandPalette() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.ActionEditorOpen }, func() { a.viewActionEditor() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.ManageModalOp != "" }, func() { a.viewManageModal() }, nil)
+	ui.Show(func() bool { a.revisionSignal().Get(); return a.Confirm != nil }, func() { a.viewConfirm() }, nil)
 }
 
 func (a *App) registerShortcuts(c *ui.Context) {
@@ -190,15 +200,23 @@ func (a *App) viewRoot(c *ui.Context) {
 		root.Style(style.Background(shellChrome(d)))
 	}
 	root.Children(func() {
-		// 与 lite-music 一致的单层全窗壳层：Win11 22H2+ / 透明模式下提供连续半透底色，
-		// Win10 / 低版本 Win11 在玻璃模式下叠加着色器玻璃兜底，顶栏与正文行均透明承接。
+		// 与 lite-music 一致的单层全窗壳层：Win11 22H2+ / 透明模式下通过响应式背景实时跟随
+		// 材质不透明度滑杆（不触发 viewRoot 重建），Win10 / 低版本 Win11 叠加着色器玻璃兜底。
 		shellSurface := ui.Box().Key("shell-surface").Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 		)
 		if fallbackMat != nil {
-			shellSurface.Material(fallbackMat)
+			ui.Effect(func() {
+				a.revisionSignal().Get()
+				a.materialOpacitySignal().Get()
+				shellSurface.Material(fallbackShellMaterial(design()))
+			})
 		} else {
-			shellSurface.Style(style.Background(shellChrome(d)))
+			shellSurface.Style(style.Background(func() style.Color {
+				a.revisionSignal().Get()
+				a.materialOpacitySignal().Get()
+				return shellChrome(design())
+			}))
 		}
 
 		a.viewApplicationTitleBar()
@@ -284,12 +302,4 @@ func (a *App) viewRoot(c *ui.Context) {
 			})
 		}, nil)
 	}, nil)
-
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.ResourceModal != "" }, func() { a.viewResourceModal() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.SettingsOpen }, func() { a.viewSettingsModal() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.WSLConfigEditorOpen }, func() { a.viewWSLConfigEditor() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.CommandPaletteOpen }, func() { a.viewCommandPalette() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.ActionEditorOpen }, func() { a.viewActionEditor() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.ManageModalOp != "" }, func() { a.viewManageModal() }, nil)
-	ui.Show(func() bool { a.revisionSignal().Get(); return a.Confirm != nil }, func() { a.viewConfirm() }, nil)
 }

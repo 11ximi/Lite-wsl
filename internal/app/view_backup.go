@@ -85,7 +85,7 @@ func (a *App) viewBackupHistory() {
 		for i := len(a.BackupHistory) - 1; i >= 0 && shown < 8; i-- {
 			e := a.BackupHistory[i]
 			shown++
-			ui.Column().Key("backup-history-"+e.ID).Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 10), s.Radius(rowRadius), s.Background(d.WellBg)).Children(func() {
+			ui.Column().Key("backup-history-"+e.ID).Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 10), s.Radius(rowRadius), s.Background(tintedSurface(d, d.WellBg, 0.26, 0.36))).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(chipRadius), s.Background(d.AccentSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 						ui.Icon(iconSVG("backup")).Style(s.FontSize(iconSm), s.TextColor(d.Accent))
@@ -116,7 +116,7 @@ func (a *App) pathField(fieldKey, pickerKey, label, hint string, value *string, 
 	ui.Column().Style(s.Gap(5)).Children(func() {
 		ui.Text(label).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.TextInput(pageSignal(a, value)).Key(fieldKey).Label(label).Style(s.Grow(1), s.MinWidth(0), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize))
+			ui.TextInput(pageSignal(a, value)).Key(fieldKey).Label(label).Style(s.Grow(1), s.MinWidth(0), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize))
 			a.pathPicker(pickerKey, value, kind)
 		})
 		if hint != "" {
@@ -172,6 +172,6 @@ func (a *App) viewBackupTarget() {
 			}
 			return id
 		})
-		sel.Key("backup-target").OnChange(func() { a.BackupTarget = sig.Get(); a.BackupErr, a.BackupMsg = "", ""; a.invalidate() }).Label(a.t("Target distribution")).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2))
+		sel.Key("backup-target").OnChange(func() { a.BackupTarget = sig.Get(); a.BackupErr, a.BackupMsg = "", ""; a.invalidate() }).Label(a.t("Target distribution")).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2))
 	})
 }

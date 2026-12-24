@@ -151,7 +151,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 	}
 	col.Children(func() {
 		ui.Column().Style(s.Padding(12, 10, 0, 10), s.Gap(8)).Children(func() {
-			ui.Row().Style(s.Height(controlHeight), s.Width(s.Fill), s.Padding(0, 6, 0, 9), s.Gap(6), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2)).Children(func() {
+			ui.Row().Style(s.Height(controlHeight), s.Width(s.Fill), s.Padding(0, 6, 0, 9), s.Gap(6), s.Radius(controlRadius), s.Background(shellFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2)).Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
 				query := directoryInput(a)
 				var search ui.Element
@@ -192,7 +192,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 					btn.Style(s.Dynamic(func() s.Attr {
 						rev.Get()
 						if a.FilterIdx == idx {
-							return s.Of(s.Background(d.NavSelected), s.TextColor(d.Text))
+							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
 						}
 						return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3))
 					}), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text)))
@@ -282,9 +282,9 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				btn.Style(s.Dynamic(func() s.Attr {
 					if row.Selected() {
 						if !d.Dark {
-							return s.Of(s.Background(d.SidebarActive), s.TextColor(d.Text), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
+							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
 						}
-						return s.Of(s.Background(d.SidebarActive), s.TextColor(d.Text))
+						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
 					}
 					fg := d.Text2
 					if entry.state != wsl.Running {
@@ -393,7 +393,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				btn.Style(s.Dynamic(func() s.Attr {
 					rev.Get()
 					if a.Page == it.page {
-						return s.Of(s.Background(d.SidebarActive), s.TextColor(d.Text))
+						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
 					}
 					return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3))
 				}))
@@ -534,11 +534,11 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 			// Show 仅在条件翻转时重建内容，底条里的未保存/错误状态需自行跟随 revision。
 			ui.Dynamic(func() {
 				rev.Get()
-				a.viewWSLConfigStickyBar(d.WellBg)
+				a.viewWSLConfigStickyBar(tintedSurface(d, d.WellBg, 0.34, 0.46))
 			})
 		}, nil)
 		ui.Show(func() bool { rev.Get(); return a.DetailTab == 1 && a.ConfigSubTab == 1 }, func() {
-			ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(10, 20), s.Justify(s.End), s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(10, 20), s.Justify(s.End), s.Background(tintedSurface(d, d.WellBg, 0.34, 0.46)), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 				actionButton(a.t("Save wsl.conf"), "check", primary).
 					Disabled(func() bool {
 						rev.Get()

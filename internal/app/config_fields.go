@@ -142,7 +142,7 @@ func (a *App) configField(key, label, hint, section, name string, text *string, 
 		ui.Text(label).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
 		localSignal := pageSignal(a, &local)
 		inp := ui.TextInputBase(localSignal).Key(key).Label(label).Placeholder(hint)
-		inp.Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
+		inp.Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
 		inp.OnChange(func() { a.configDrafts()[draftKey] = localSignal.Get() })
 		inp.OnFocus(func(focused bool) {
 			if focused {

@@ -169,11 +169,11 @@ func (a *App) viewWSLConfigTemplates() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 			for _, tpl := range wslConfigTemplates {
 				active := preview != nil && preview.TemplateID == tpl.ID
-				bg, bd := d.FieldBg, d.Line2
+				bg, bd := glassFieldBg(d), d.Line2
 				if active {
 					bg, bd = d.AccentSoft, d.Accent
 				}
-				ui.ButtonBase().Key("wsl-template-"+tpl.ID).Label(a.t(tpl.NameKey)).AccessSelected(active).Tooltip(a.t(tpl.DescKey)).Style(s.Height(controlHeight), s.Padding(0, 12), s.Radius(controlRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(bd), s.TextColor(d.Text), s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3))).Children(func() {
+				ui.ButtonBase().Key("wsl-template-"+tpl.ID).Label(a.t(tpl.NameKey)).AccessSelected(active).Tooltip(a.t(tpl.DescKey)).Style(s.Height(controlHeight), s.Padding(0, 12), s.Radius(controlRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(bd), s.TextColor(d.Text), s.Hover(s.Background(cardGlassHoverBg(d)), s.BorderColor(d.Line3))).Children(func() {
 					ui.Text(a.t(tpl.NameKey)).Style(s.FontSize(bodySize), s.SingleLine(true))
 				}).OnClick(func() { a.PreviewWSLConfigTemplate(tpl.ID); a.invalidate() })
 			}

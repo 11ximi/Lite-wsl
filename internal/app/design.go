@@ -220,6 +220,68 @@ func cardGlassBg(d designTokens) s.Color {
 	return litetokens.CardGlassBg(d, mode, vib, fallback)
 }
 
+// shellActiveBg 与 shellFieldBg 对齐 lite-music 的侧栏透明选中态与输入框底色，
+// 避免在玻璃侧栏与顶栏上贴出 100% 实心黑块。
+func shellActiveBg(d designTokens) s.Color {
+	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
+	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
+	if !glassOn {
+		return d.SidebarActive
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.13)
+	}
+	return s.RGBA(255, 255, 255, 0.78)
+}
+
+func shellFieldBg(d designTokens) s.Color {
+	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
+	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
+	if !glassOn {
+		return d.FieldBg
+	}
+	if d.Dark {
+		return s.RGBA(d.FieldBg.R, d.FieldBg.G, d.FieldBg.B, 0.38)
+	}
+	return s.RGBA(255, 255, 255, 0.62)
+}
+
+func shellHoverBg(d designTokens) s.Color {
+	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
+	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
+	if !glassOn {
+		return d.HoverSurface
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.11)
+	}
+	return s.RGBA(255, 255, 255, 0.72)
+}
+
+func shellPressedBg(d designTokens) s.Color {
+	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
+	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
+	if !glassOn {
+		return d.PressedSurface
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.17)
+	}
+	return s.RGBA(255, 255, 255, 0.84)
+}
+
+func cardGlassHoverBg(d designTokens) s.Color {
+	return tintedSurface(d, d.HoverSurface, 0.34, 0.58)
+}
+
+func cardGlassPressedBg(d designTokens) s.Color {
+	return tintedSurface(d, d.PressedSurface, 0.44, 0.68)
+}
+
+func glassFieldBg(d designTokens) s.Color {
+	return tintedSurface(d, d.FieldBg, 0.56, 0.76)
+}
+
 func panelGlassMaterial(d designTokens) ui.Material {
 	c := ui.Current()
 	mode := litetokens.MaterialGlass
@@ -254,11 +316,11 @@ func windowRootTransparent(c *ui.Context) bool {
 	}
 }
 
-// tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用时只叠加半透明底色，
-// 让下层玻璃透出来，无材质环境保持原色不透明。
+// tintedSurface 为页面内整块区域提供带透明度的主题色；玻璃材质生效时只叠加半透明底色，
+// 让下层玻璃透出来，不透明/纯透明/无障碍降级环境保持原色不透明。
 func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s.Color {
-	c := ui.Current()
-	if !c.Vibrancy().Peek() {
+	mode, _, vib, fallback, _ := activeMaterialParams(ui.Current())
+	if mode != litetokens.MaterialGlass || (!vib && !fallback) {
 		return col
 	}
 	alpha := darkAlpha
@@ -393,7 +455,7 @@ func field(key, label, hint string, value *string) ui.Element {
 	model := bindStringModel(value)
 	ui.Column().Style(s.Gap(5)).Children(func() {
 		ui.Text(label).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
-		input := ui.TextInput(model).Key(key).Label(label).Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
+		input := ui.TextInput(model).Key(key).Label(label).Style(s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
 		input = bindTextInput(input, value, model)
 		result = input
 		if hint != "" {
@@ -406,7 +468,7 @@ func field(key, label, hint string, value *string) ui.Element {
 func compactInput(key, label string, value *string, width float32) ui.Element {
 	d := design()
 	model := bindStringModel(value)
-	input := ui.TextInput(model).Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
+	input := ui.TextInput(model).Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)), s.FontSize(bodySize))
 	return bindTextInput(input, value, model)
 }
 
@@ -414,7 +476,7 @@ func compactInput(key, label string, value *string, width float32) ui.Element {
 func editor(key, label string, value *string, height float32, resetTop ...bool) ui.Element {
 	d := design()
 	model := bindStringModel(value)
-	attrs := []s.Attr{s.Font(monoFont), s.FontSize(metaSize), s.Padding(12), s.Radius(rowRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.TextColor(d.Text), s.Focused(s.BorderColor(d.Accent))}
+	attrs := []s.Attr{s.Font(monoFont), s.FontSize(metaSize), s.Padding(12), s.Radius(rowRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.TextColor(d.Text), s.Focused(s.BorderColor(d.Accent))}
 	if height > 0 {
 		attrs = append(attrs, s.Height(height))
 	} else {
@@ -464,7 +526,7 @@ func tabs(key string, index *int, labels ...string) {
 func tabsChanged(key string, index *int, changed func(int), labels ...string) {
 	d := design()
 	model := bindIntModel(index)
-	ui.Row().Key(key).Style(s.Height(controlHeight), s.Gap(2), s.Padding(2), s.Radius(controlRadius), s.Background(d.TrackBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
+	ui.Row().Key(key).Style(s.Height(controlHeight), s.Gap(2), s.Padding(2), s.Radius(controlRadius), s.Background(tintedSurface(d, d.TrackBg, 0.30, 0.42)), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
 		for i, label := range labels {
 			n := i
 			e := ui.ButtonBase().Key(n).Label(label).Style(s.Height(controlHeight-6), s.Padding(0, 9), s.Radius(4), s.FontSize(metaSize),
@@ -472,12 +534,9 @@ func tabsChanged(key string, index *int, changed func(int), labels ...string) {
 					selected := model.Get() == n
 					bg, fg := s.Transparent, d.Text3
 					if selected {
-						bg, fg = d.Surface, d.Text
-						if d.Dark {
-							bg = d.Inset
-						}
+						bg, fg = cardGlassBg(d), d.Text
 					}
-					return s.Of(s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+					return s.Of(s.Background(bg), s.TextColor(fg), s.Hover(s.Background(cardGlassHoverBg(d)), s.TextColor(d.Text)))
 				}))
 			e.OnClick(func() {
 				model.Set(n)

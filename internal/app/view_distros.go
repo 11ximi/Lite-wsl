@@ -155,16 +155,16 @@ func (a *App) viewConfigTabs(x wsl.Distro) {
 	})
 	seg := ui.SegmentedBase(selectedTab)
 	seg.Group.Key("workspace-config-tabs")
-	seg.Group.Label(a.t("Configuration")).Style(s.Height(36), s.Padding(3), s.Gap(4), s.Radius(controlRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
+	seg.Group.Label(a.t("Configuration")).Style(s.Height(36), s.Padding(3), s.Gap(4), s.Radius(controlRadius), s.Background(tintedSurface(d, d.WellBg, 0.30, 0.42)), s.BorderWidth(1), s.BorderColor(d.Line2), s.AlignSelf(s.Start)).Children(func() {
 		for i, label := range labels {
 			idx := i
 			item := seg.Segment().Label(label).Style(s.Height(30), s.Padding(0, 14), s.Radius(chipRadius), s.FontSize(bodySize), s.Align(s.Center), s.Justify(s.Center)).
 				Style(s.Dynamic(func() s.Attr {
 					if selectedTab.Get() == idx {
-						return s.Of(s.Background(d.Surface), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(d.Line2))
+						return s.Of(s.Background(cardGlassBg(d)), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(d.Line2))
 					}
 					return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3), s.BorderWidth(1), s.BorderColor(s.Transparent))
-				}), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+				}), s.Hover(s.Background(cardGlassHoverBg(d)), s.TextColor(d.Text)))
 			weight := s.Weight(500)
 			if i == a.ConfigSubTab {
 				weight = 600

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.2
+
+- 升级共享 UI 库至 `github.com/11ximi/lite-ui v0.6.1`（调薄玻璃卡片底色为深色 `0.22` / 浅色 `0.46`），同步更新 `THIRD_PARTY_NOTICES.txt`。
+- **修复「材质不透明度」滑杆无法拖动及设置弹窗闪回主页**：拆分细粒度 `materialOpacitySig` 驱动壳层与着色器材质，拖动滑杆不再触发全局重建或重复调用底层 DWM `SetVibrancy`；将全部 7 个居中模态移出 `viewRoot` 的 `DynamicOn` 并在 `viewSettingsModal` 原地响应式更新，点击浅/深色、强调色、字体、窗口材质与语言均不再销毁重建 `DialogBase` 或闪回主页。
+- **彻底修复主界面玻璃质感被实心底色盖死的问题**：移除 `resource_monitor.go` 紧跟 `applyCardChrome` 之后的实心 `d.Surface` 覆写，将监控卡片默认/悬停/按下态、折线图/磁盘槽位、已停止提示横幅、顶栏命令胶囊、侧栏搜索/筛选/选中/底栏导航按钮、配置页分段与底部保存栏、备份历史与命令面板底条统一改为半透明玻璃色，深色主区平均 alpha 降至 `0.76`。
+- **修复交互遗漏**：补齐侧栏左下角「任务活动」按钮点击后的 `a.invalidate()`，点击即刻切页；新增 `TestMaterialOpacitySliderDragKeepsSettingsModalMounted`、`TestSettingsModalControlsNeverUnmountOrBounce` 与 `TestAllPagesGlassAlphaAudit` 回归测试。
+- 已执行 `gofmt -l .`、`go vet ./...`、`mygo@v1.0.0-beta.15 vet .`、`go test ./... -count=1`（全部 13 包）与 Windows amd64 交叉编译并目检渲染预览，详见 [v0.6.2 发行说明](docs/releases/v0.6.2.md)。
+
 ## v0.6.1
 
 - 升级到 `github.com/egoist/mygo v1.0.0-beta.15` 与 `github.com/11ximi/lite-ui v0.6.0`，同步清理 `THIRD_PARTY_NOTICES.txt` 中随 MyGo 升级移除的 `golang.org/x/net`。

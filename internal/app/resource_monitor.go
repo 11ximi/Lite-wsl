@@ -299,7 +299,7 @@ func sparklineChartOf(key string, rev *ui.Signal[uint64], points func() []float3
 	if len(height) > 0 && height[0] > 0 {
 		chartH = height[0]
 	}
-	box := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(chartH), s.Radius(rowRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip))
+	box := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(chartH), s.Radius(rowRadius), s.Background(tintedSurface(d, d.WellBg, 0.26, 0.36)), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip))
 	if rev != nil {
 		ui.Effect(func() {
 			rev.Get()
@@ -450,11 +450,11 @@ func monitorCard(key, iconName, title, tooltip string, primaryVal, subVal func()
 	var card ui.Element
 	titleColor, valueColor, subColor, iconColor := d.Text, d.Text, d.Text3, accent
 	iconBg := mix(d.Surface, accent, 0.14)
-	bg := d.Surface
+	bg := cardGlassBg(d)
 	if muted {
 		titleColor, valueColor, subColor, iconColor = d.Text2, d.Text3, d.Text4, d.Text4
 		iconBg = d.Line1
-		bg = d.SubtleFill
+		bg = tintedSurface(d, d.SubtleFill, 0.26, 0.42)
 	}
 	base := []s.Attr{s.Direction(s.Vertical), s.Width(s.Fill), s.Padding(16), s.Gap(10)}
 	if onClick != nil {
@@ -468,7 +468,7 @@ func monitorCard(key, iconName, title, tooltip string, primaryVal, subVal func()
 	card = applyCardChrome(card, d)
 	card.Style(s.Background(bg))
 	if onClick != nil {
-		card.Style(s.Hover(s.Background(d.HoverSurface)), s.Pressed(s.Background(d.PressedSurface)))
+		card.Style(s.Hover(s.Background(cardGlassHoverBg(d))), s.Pressed(s.Background(cardGlassPressedBg(d))))
 	}
 	card.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -499,7 +499,7 @@ func (a *App) resourceStoppedBanner(x wsl.Distro) {
 		title = a.t("Distribution is transitioning")
 		body = a.t("%s is transitioning or in an unknown state; resource data is unavailable.", x.Name)
 	}
-	warnBg := mix(d.Surface, d.Warning, 0.10)
+	warnBg := tintedSurface(d, mix(d.Surface, d.Warning, 0.10), 0.34, 0.56)
 	border := mix(d.Line2, d.Warning, 0.32)
 	ui.Row().Key("resource-stopped-banner").Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(12), s.Radius(cardRadius), s.Background(warnBg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Center)).Children(func() {
 		ui.Box().Style(s.Width(32), s.Height(32), s.Radius(controlRadius), s.Background(d.WarningSoft), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
@@ -711,7 +711,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 			func() string { return snap().diskVal },
 			func() string { return diskLine },
 			headerBadge, diskColor, !running, nil, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(tintedSurface(d, d.WellBg, 0.26, 0.36)), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
 					ui.Show(func() bool { return running && snap().diskHasBar }, func() {
 						arcMeterOf("chart-disk-bar", func() float32 { return snap().diskRatio }, diskColor)
 					}, func() {
