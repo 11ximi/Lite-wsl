@@ -75,7 +75,7 @@ func (a *App) viewApplicationTitleBar() {
 	width := func() float32 { return size.Get().Width }
 	layout := func() titleBarLayout { return applicationTitleBarLayout(width(), bar.Get()) }
 
-	ui.Row().Key("application-titlebar").Style(s.NoShrink(true), s.Width(s.Fill), s.Background(shellChrome(d)), s.Gap(8), s.Align(s.Center),
+	ui.Row().Key("application-titlebar").Style(s.NoShrink(true), s.Width(s.Fill), s.Background(s.Transparent), s.Gap(8), s.Align(s.Center),
 		s.Height(func() s.Length { return s.Px(layout().Height) }),
 		s.Padding(func() s.Edges {
 			l := layout()
@@ -112,7 +112,7 @@ func (a *App) viewApplicationTitleBar() {
 				Tooltip(a.t("Command palette")+" (Ctrl+K)").
 				Style(s.Height(26), s.Padding(0, 10), s.Gap(7), s.Radius(pillRadius), s.NoShrink(true), s.Align(s.Center),
 					s.Width(func() s.Length { return s.Px(min(float32(280), max(float32(180), width()*0.24))) }),
-					s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2),
+					s.Background(cardGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
 					s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)),
 					s.Pressed(s.Background(d.PressedSurface), s.BorderColor(d.Line3)))
 			applyPressScale(btn)

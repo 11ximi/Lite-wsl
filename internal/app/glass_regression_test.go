@@ -90,7 +90,7 @@ func TestNoRawTransparentSeamsAroundWorkspace(t *testing.T) {
 	}
 }
 
-// 所有居中悬浮模态都必须使用窗口内玻璃（glass.Blur）与半透明底色，
+// 所有居中悬浮模态都必须使用统一玻璃材质（panelGlassMaterial -> glass.Glass）与半透明底色，
 // 防止以后新增模态时又退回不透明纯色面板。
 func TestEveryDialogUsesGlassMaterial(t *testing.T) {
 	files, err := filepath.Glob("*.go")
@@ -116,15 +116,69 @@ func TestEveryDialogUsesGlassMaterial(t *testing.T) {
 			count++
 			end := min(len(src), start+1400)
 			block := src[start:end]
-			hasGlass := strings.Contains(block, "Material(glass.Blur")
+			hasGlass := strings.Contains(block, "Material(panelGlassMaterial(")
 			hasTint := strings.Contains(block, "modalGlassBg(") || strings.Contains(block, "settingsGlassBg(")
 			if !hasGlass || !hasTint {
-				t.Errorf("%s: DialogBase 回调必须同时使用 glass.Blur 与半透明玻璃底色", name)
+				t.Errorf("%s: DialogBase 回调必须同时使用 panelGlassMaterial 与半透明玻璃底色", name)
 			}
 			offset = start + len("ui.DialogBase(")
 		}
 	}
 	if count < 7 {
 		t.Fatalf("DialogBase 数量异常: %d", count)
+	}
+}
+
+// 验证 Windows 10 / 低版本 Windows 11 着色器玻璃兜底、透明模式、不透明模式与无障碍降级。
+func TestGlassWin10FallbackAndMaterialModes(t *testing.T) {
+	oldAvail, oldFallback := windowMaterialAvailable, glassFallback
+	t.Cleanup(func() {
+		windowMaterialAvailable, glassFallback = oldAvail, oldFallback
+	})
+	windowMaterialAvailable, glassFallback = true, true
+
+	fb := &fakeBackend{distros: []wsl.Distro{
+		{Name: "Ubuntu", State: wsl.Running, Version: 2, Default: true},
+	}}
+
+	// 1. Win10 / Win11 21H2（vibrancy=false）下，Glass 模式应走着色器玻璃兜底，与 Opaque 明显不同。
+	aGlass, _ := newTestApp(t, fb)
+	aGlass.Settings.WindowMaterial = "glass"
+	tg := ui.NewTesterWith(aGlass.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tg.Frame()
+	glassShellPx := tg.Image().RGBAAt(120, 400)
+
+	aOpaque, _ := newTestApp(t, fb)
+	aOpaque.Settings.WindowMaterial = "opaque"
+	to := ui.NewTesterWith(aOpaque.View, 1220, 800, ui.TesterOptions{Dark: true})
+	to.Frame()
+	opaqueShellPx := to.Image().RGBAAt(120, 400)
+	if glassShellPx == opaqueShellPx {
+		t.Fatalf("Win10 glass fallback shell matches opaque pixel: %v", glassShellPx)
+	}
+	if glassShellPx.A != 255 || opaqueShellPx.A != 255 {
+		t.Fatalf("Win10 fallback should cover window completely: glass=%v opaque=%v", glassShellPx, opaqueShellPx)
+	}
+
+	// 2. Transparent 模式：外壳半透，工作区保持不透明（保证可读性）。
+	aTrans, _ := newTestApp(t, fb)
+	aTrans.Settings.WindowMaterial = "transparent"
+	tr := ui.NewTesterWith(aTrans.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tr.Frame()
+	if got := tr.Image().RGBAAt(120, 400).A; got >= 255 {
+		t.Fatalf("transparent mode shell should be translucent, alpha=%d", got)
+	}
+	if got := minAlphaIn(tr.Image(), 300, 120, 1150, 740); got != 255 {
+		t.Fatalf("transparent mode workspace should stay opaque for legibility, minAlpha=%d", got)
+	}
+
+	// 3. Opaque 模式与 ReduceTransparency 均完全回退不透明。
+	aGlass.Settings.WindowMaterial = "glass"
+	tr2 := ui.NewTesterWith(aGlass.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tr2.SetVibrancy(true)
+	tr2.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	tr2.Frame()
+	if got := minAlphaIn(tr2.Image(), 20, 40, 1180, 780); got != 255 {
+		t.Fatalf("ReduceTransparency should force opaque surfaces, minAlpha=%d", got)
 	}
 }

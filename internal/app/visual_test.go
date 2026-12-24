@@ -371,6 +371,10 @@ func TestExportPreviewsV3(t *testing.T) {
 		t.Helper()
 		tt := ui.NewTesterWith(a.View, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
+		if os.Getenv("LITE_WSL_PREVIEW_VIBRANCY") == "1" {
+			tt.SetVibrancy(true)
+			tt.Frame()
+		}
 		f, err := os.Create(filepath.Join(dir, name+".png"))
 		if err != nil {
 			t.Fatal(err)

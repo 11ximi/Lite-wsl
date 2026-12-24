@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,25 +13,64 @@ import (
 	"lite-wsl/internal/theme"
 )
 
+const (
+	DefaultWindowMaterial  = "glass"
+	DefaultMaterialOpacity = 0.72
+	MinMaterialOpacity     = 0.50
+	MaxMaterialOpacity     = 0.95
+)
+
 type Settings struct {
 	Language    string `json:"language"`
 	Theme       string `json:"theme"`
 	CloseToTray bool   `json:"closeToTray"`
 	// LaunchAtStartup 控制当前用户的开机自启注册表 Run 项；StartMinimized 让开机启动只驻留托盘。
-	LaunchAtStartup    bool   `json:"launchAtStartup"`
-	StartMinimized     bool   `json:"startMinimized"`
-	TerminalCommand    string `json:"terminalCommand"`
-	IDEPath            string `json:"idePath"`
-	PollSeconds        int    `json:"pollSeconds"`
-	AutoCheckUpdates   bool   `json:"autoCheckUpdates"`
-	AutoInstallUpdates bool   `json:"autoInstallUpdates"`
-	Notifications      bool   `json:"notifications"`
-	AccentColor        string `json:"accentColor"`
-	FontFamily         string `json:"fontFamily"`
+	LaunchAtStartup    bool    `json:"launchAtStartup"`
+	StartMinimized     bool    `json:"startMinimized"`
+	TerminalCommand    string  `json:"terminalCommand"`
+	IDEPath            string  `json:"idePath"`
+	PollSeconds        int     `json:"pollSeconds"`
+	AutoCheckUpdates   bool    `json:"autoCheckUpdates"`
+	AutoInstallUpdates bool    `json:"autoInstallUpdates"`
+	Notifications      bool    `json:"notifications"`
+	AccentColor        string  `json:"accentColor"`
+	FontFamily         string  `json:"fontFamily"`
+	WindowMaterial     string  `json:"windowMaterial,omitempty"`
+	MaterialOpacity    float64 `json:"materialOpacity,omitempty"`
 }
 
 func Defaults() Settings {
-	return Settings{Language: "zh", Theme: theme.Default, CloseToTray: true, TerminalCommand: "auto", PollSeconds: 2, AutoCheckUpdates: true, AutoInstallUpdates: false, Notifications: true}
+	return Settings{
+		Language:           "zh",
+		Theme:              theme.Default,
+		CloseToTray:        true,
+		TerminalCommand:    "auto",
+		PollSeconds:        2,
+		AutoCheckUpdates:   true,
+		AutoInstallUpdates: false,
+		Notifications:      true,
+		WindowMaterial:     DefaultWindowMaterial,
+		MaterialOpacity:    DefaultMaterialOpacity,
+	}
+}
+
+func NormalizeWindowMaterial(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "transparent":
+		return "transparent"
+	case "opaque":
+		return "opaque"
+	default:
+		return DefaultWindowMaterial
+	}
+}
+
+func ClampMaterialOpacity(v float64) float64 {
+	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return DefaultMaterialOpacity
+	}
+	v = min(max(v, MinMaterialOpacity), MaxMaterialOpacity)
+	return math.Round(v*100) / 100
 }
 
 type Store struct{ Path string }
@@ -52,6 +92,12 @@ func (s Settings) Validate() error {
 	}
 	if !ValidFontFamily(s.FontFamily) {
 		return errors.New("字体名称不能包含控制字符、引号、逗号或分号，且不能超过 64 个字符")
+	}
+	if s.WindowMaterial != "" && s.WindowMaterial != "glass" && s.WindowMaterial != "transparent" && s.WindowMaterial != "opaque" {
+		return errors.New("窗口材质必须是 glass、transparent 或 opaque")
+	}
+	if s.MaterialOpacity != 0 && (math.IsNaN(s.MaterialOpacity) || math.IsInf(s.MaterialOpacity, 0) || s.MaterialOpacity < MinMaterialOpacity || s.MaterialOpacity > MaxMaterialOpacity) {
+		return errors.New("材质不透明度需在 0.50-0.95 之间")
 	}
 	return nil
 }
@@ -89,6 +135,8 @@ func (s *Store) Load() (Settings, error) {
 	if !ValidFontFamily(v.FontFamily) {
 		v.FontFamily = ""
 	}
+	v.WindowMaterial = NormalizeWindowMaterial(v.WindowMaterial)
+	v.MaterialOpacity = ClampMaterialOpacity(v.MaterialOpacity)
 	if v.PollSeconds == 0 {
 		v.PollSeconds = def.PollSeconds
 	}

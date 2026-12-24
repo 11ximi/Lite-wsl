@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
@@ -237,7 +236,7 @@ func (a *App) viewManageModal() {
 		p.Key("manage-modal-"+a.ManageModalOp).Style(s.Width(480), s.MaxWidth(s.Percent(92)), s.Padding(20, 22), s.Gap(14), s.Radius(dialogRadius),
 			s.Background(modalGlassBg(tok)), s.BorderWidth(1), s.BorderColor(tok.Line2),
 			s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.45)}), modalTransition()).
-			Material(glass.Blur{Radius: 24})
+			Material(panelGlassMaterial(tok))
 		if tok.Dark {
 			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}

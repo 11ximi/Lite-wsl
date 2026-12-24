@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -26,7 +25,7 @@ func (a *App) viewConfirm() {
 		if d.Dark {
 			shadows = append(shadows, s.BoxShadow{X: 0, Y: 1, Blur: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true})
 		}
-		p.Key("confirmation").Material(glass.Blur{Radius: 24}).Style(
+		p.Key("confirmation").Material(panelGlassMaterial(d)).Style(
 			s.Width(440), s.MaxWidth(s.Percent(90)), s.Padding(20, 22), s.Gap(14), s.Radius(dialogRadius),
 			s.Background(modalGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.Shadow(shadows[0], shadows[1:]...),
 			modalTransition(),

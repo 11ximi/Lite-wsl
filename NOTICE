@@ -3,7 +3,7 @@ Source: https://github.com/11ximi/lite-wsl
 License: GNU General Public License version 3; see LICENSE.
 
 Lite WSL uses Go and MyGo Native UI to implement Windows WSL management.
-MyGo v1.0.0-beta.14 is licensed under MIT. Other components retain their own licenses;
+MyGo v1.0.0-beta.15 is licensed under MIT. Other components retain their own licenses;
 full notices are included in THIRD_PARTY_NOTICES.txt, including Go runtime,
 MyGo shader, Go modules linked by the Windows build, and the NSIS installer.
 The v0.1.0 release provides corresponding Lite WSL source through its Git tag

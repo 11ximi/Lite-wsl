@@ -4,14 +4,14 @@ Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI �
 
 本文件是所有 AI 编码代理与贡献者的共同约定；`CLAUDE.md` 只引用本文件，规则只在这里维护。界面风格目标为 **Arc 风格**（参照 Arc / Zen 浏览器：竖向侧边栏、Space 分组、命令栏、内容卡片、安静克制），不再以旧 Tern 风格参数为准，设计规范见 [docs/ARC-DESIGN-SYSTEM.md](docs/ARC-DESIGN-SYSTEM.md)；验证证据与边界记录在 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-> **当前阶段**：界面引擎已升级到 MyGo `v1.0.0-beta.14`（预发行版本，保留式、signal 驱动视图）；镜像源移除、Arc 风格迁移与 `.wslconfig` 两种编辑方式已完成（旧 Tern 与镜像实现已清理）。后续重点是真机验收、采样/轮询优化与证据补齐，详见 [TODO.md](TODO.md)。
+> **当前阶段**：界面引擎已升级到 MyGo `v1.0.0-beta.15`（预发行版本，保留式、signal 驱动视图）；镜像源移除、Arc 风格迁移与 `.wslconfig` 两种编辑方式已完成（旧 Tern 与镜像实现已清理）。后续重点是真机验收、采样/轮询优化与证据补齐，详见 [TODO.md](TODO.md)。
 
 ## 技术栈
 
 | 项 | 版本 / 说明 |
 | --- | --- |
 | Go | 1.27.4+（`go.mod` 要求 1.27.4） |
-| UI | `github.com/egoist/mygo` **v1.0.0-beta.14**（预发行版本，`go.mod` 与构建脚本固定，不随意升级）：原生窗口、signal 驱动保留式 `ui`、`style` 属性与动效、绘图、主题、托盘、对话框、官方更新器、`ui.NewTester` headless 测试 |
+| UI | `github.com/egoist/mygo` **v1.0.0-beta.15**（预发行版本，`go.mod` 与构建脚本固定，不随意升级）：原生窗口、signal 驱动保留式 `ui`、`style` 属性与动效、绘图、主题、托盘、对话框、官方更新器、`ui.NewTester` headless 测试 |
 | 其他依赖 | `github.com/11ximi/lite-ui` **v0.5.1**（共享 MyGo 1.0 UI 体系：`tokens` 语义令牌与玻璃、`motion` 动效、`icons` 线形图标、`components` Arc 原语，以及跨应用功能块 `setupui` / `startupui` / `appearanceui` / `languageui` / `updateui`）；`github.com/11ximi/lite-kit` **v0.5.0**（共享纯 Go 基础库：`atomicfile` 原子写与损坏备份、`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
 | 平台 | Windows 为主力（amd64 发布；ARM64 仅做交叉编译与包结构检查，**未经实机验证**）；Linux/WSL 用于开发、测试与 `--demo` 界面预览 |
 | 构建约束 | 纯 Go；Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 自动附加 `mygo_updates`、生产标记与 `-H=windowsgui`，手工交叉编译检查仍须显式传 `-ldflags '-H=windowsgui'` |
@@ -56,7 +56,7 @@ docs/                   ARC-DESIGN-SYSTEM、VERIFICATION、FEATURE-MATRIX、PERF
 go test ./...                                    # 全部测试（不访问真实 WSL、不联网）
 go test -race ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n
 go vet ./...                                     # 静态检查
-go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .   # MyGo 1.0 信号/视图/生命周期静态检查
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.15 vet .   # MyGo 1.0 信号/视图/生命周期静态检查
 gofmt -l .                                       # 与 CI 一致的格式检查（应无输出）
 go run . --demo                                  # Linux/WSL 界面预览（需要桌面显示环境）
 go run . --demo --data-dir /tmp/lite-wsl-dev     # 指定独立数据目录
@@ -68,7 +68,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 ```
 
 - `--demo` 只用于界面预览，使用模拟后端与临时数据目录；**正式运行绝不自动回退到演示数据**。Linux/WSL 不加 `--demo` 会直接报错退出，这是有意行为。
-- `scripts/build-windows.sh` 与 `scripts/build-release-windows.ps1` 固定调用与 `go.mod` 同版本的 MyGo 官方 CLI（当前 `v1.0.0-beta.14`），并在 `GOFLAGS` 中启用 `-tags=mygo_nowebview -gcflags=all=-l` 缩减二进制与压缩包体积；`go.mod`、构建脚本与版本文档的一致性由 `internal/app/mygo_version_test.go` 守护。脚本默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。CLI 注入版本、公钥、更新源与生产标记，通过临时文件与原子改名写出程序及 `.mygo-files`，失败不截断旧 exe。
+- `scripts/build-windows.sh` 与 `scripts/build-release-windows.ps1` 固定调用与 `go.mod` 同版本的 MyGo 官方 CLI（当前 `v1.0.0-beta.15`），并在 `GOFLAGS` 中启用 `-tags=mygo_nowebview -gcflags=all=-l` 缩减二进制与压缩包体积；`go.mod`、构建脚本与版本文档的一致性由 `internal/app/mygo_version_test.go` 守护。脚本默认写入 `/mnt/d/LiteWsl`，不可用时回退 `dist/`；候选验证必须显式设置 `LITE_WSL_OUT_DIR=dist/candidate`。CLI 注入版本、公钥、更新源与生产标记，通过临时文件与原子改名写出程序及 `.mygo-files`，失败不截断旧 exe。
 - 自动更新统一走 MyGo 官方 `mygo.Updater`（Ed25519 签名清单与归档；1.0 新增绑定应用标识符、文件类型、目标平台与版本的 `signature2`，同时保留旧 `signature` 以兼容旧客户端）；`MYGO_UPDATER_PRIVATE_KEY` 只允许经环境变量或 GitHub Actions Secret 提供给签名发布构建，禁止写入仓库、文档或日志；本地候选构建不要求私钥，签名发布缺失私钥必须失败。
 - `scripts/build-installer-nsis.sh` 默认包含静默安装与哈希核对。只打包不改动已安装程序时用：
   `LITE_WSL_INSTALL=0 LITE_WSL_PACKAGE_DIR=/mnt/d/LiteWsl/release bash scripts/build-installer-nsis.sh`。
@@ -87,7 +87,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 ## MyGo 使用约定
 
-- **先查当前版本源码，不要凭印象写 API。** MyGo 固定为 v1.0.0-beta.14（预发行版）；用 `go doc github.com/egoist/mygo/ui <Name>` 或 `go list -m -f '{{.Dir}}' github.com/egoist/mygo` 定位源码、`style` 包与 `docs/ui/`（含 `migration.md`），确认后再写。升级版本时按 `docs/MIGRATION.md` 同步模块、构建 CLI、文档与测试。
+- **先查当前版本源码，不要凭印象写 API。** MyGo 固定为 v1.0.0-beta.15（预发行版）；用 `go doc github.com/egoist/mygo/ui <Name>` 或 `go list -m -f '{{.Dir}}' github.com/egoist/mygo` 定位源码、`style` 包与 `docs/ui/`（含 `migration.md`），确认后再写。升级版本时按 `docs/MIGRATION.md` 同步模块、构建 CLI、文档与测试。
 - **保留模式**：窗口内容通过 `Content: ui.View(...)` 挂载；`a.View()` 与页面组件函数只在挂载时执行一次，元素保持身份、焦点与本地状态。可变显示状态放在 `ui.Signal` / `ui.Memo` 或应用持有的 signal 中，在 handler/effect 内更新，由属性绑定或 `ui.Show`、`ui.For`、`ui.Dynamic` 驱动更新；视图主体和绑定函数中不写 signal，不把每帧重建整棵元素树当作刷新方式。`Invalidate()` 只重绘，不重新执行视图；不要依赖修改普通结构体字段后再 `Invalidate()` 显示变化。
 - **样式与控件**：外观通过 `github.com/egoist/mygo/style`（约定导入为 `s`）的属性表达，如 `.Style(s.Padding(...), s.Gap(...), s.Background(...))`；悬停/按压/焦点/选中状态用 `s.Hover`、`s.Pressed`、`s.Focused`、`s.Checked` 等状态属性，主题色用 `s.Palette` 或现有设计令牌。输入控件接收 signal，交互用 `OnClick`/`OnSubmit` 等 handler，结构变化用 `ui.Show`/`ui.For`/`ui.Dynamic`。元素只在挂载期有效；需要在 handler 中操作焦点或几何时用 `.Ref(&el)` 保存句柄并在有效时调用 `Focus()`/`Bounds()`，初始自动聚焦用 `.AutoFocus()`。
 - **信号与上下文**：`c := ui.Current()` 只在视图、handler、effect 或 timer 运行时获取，不能保存到应用状态或传给 goroutine；`c.Size()`、`c.TitleBar()`、`c.Vibrancy()`、`c.WindowActive()` 返回 `ui.Reader`，在绑定中读取或显式 `.Get()`。后台结果只能经 `c.Post` / `a.Dispatch`（真实应用为 `win.Update`）回到 UI 主线程后再写 signal，并检查窗口存活标志；禁止从 goroutine 直接改 signal。
@@ -152,7 +152,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 - **常规设置点击即生效**：语言、托盘、通知、开机自启/静默启动、更新开关与外观（主题/强调色/字体）切换后立即持久化并应用，没有底部「保存设置」按钮；写入系统（如自启注册表）失败时必须回滚内存值并显示错误。`a.persistSettings(applyStartup)` 是统一入口，`SaveSettings` 仅用于轮询秒数输入的校验与保存。
 - **界面文字走 `a.t("English source text", args...)` / `i18n.TFor(lang, text, args...)`**：键就是英文源文，简体中文译文集中写在 `internal/i18n/zh_cn.go`（上下文消歧用 `a.tc(text, ctx)`，键为 `text|context`）。`TestCatalogComplete` 与 `TestViewI18nKeysExist` 由 `lite-kit/i18n/i18ncheck` 静态 AST 扫描 `internal/` 中的 `a.t` / `a.tc` 字面量，要求译文非空、与源文不同且占位符一致，缺失词条或死键都会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
 - **语言约定**：标识符、类型名、API 与 git 提交信息用**英文**；注释与面向本语言用户的项目说明可以用中文，沿用文件内既有风格。注释写完整句子，解释「为什么」和不变量（尤其是锁、代际、取消与失败不回滚等语义）。
-- **新依赖要克制**：先看标准库与 MyGo v1.0.0-beta.14 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架；新增或升级依赖时同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE` 中的版本与授权文本。
+- **新依赖要克制**：先看标准库与 MyGo v1.0.0-beta.15 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架；新增或升级依赖时同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE` 中的版本与授权文本。
 - **测试约定**：
   - 每个领域包（`platform`、`wsl`、`tasks`、`settings`、`config`、`actions`、`i18n`、`theme`）的公开行为都要有单元测试；文件系统测试用 `t.TempDir()`，外部进程用假 `platform.Runner`，网络类逻辑用 `httptest` / 注入假实现。
   - 界面测试用 `ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: ...})` + `fakeBackend` + 临时目录，不触碰真实桌面 API；`a.View` 只挂载一次，状态通过 signal 绑定更新，测试用 `ui.TakeTurn(t)`（并行时）与 `tester.Advance` 推进虚拟时钟，不使用 sleep。测试中的异步操作经 `async` 同步执行，必要时用 `tester.Frame` 刷新帧。
@@ -202,7 +202,7 @@ go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
 
 ## AI 代理工作约定
 
-- **先读后写**：改界面前读本文件的「设计语言（Arc）」、当前 `internal/app/view_*.go`、`design.go`、`motion.go`，并优先查 `github.com/11ximi/lite-ui` 现有令牌/组件/功能块；并确认旧 Tern 参数不再作为依据；改 MyGo API 前查 v1.0.0-beta.14 源码与 `docs/ui/migration.md`；改 WSL 行为前读 `internal/wsl` 与 `docs/FEATURE-MATRIX.md` 的证据边界。
+- **先读后写**：改界面前读本文件的「设计语言（Arc）」、当前 `internal/app/view_*.go`、`design.go`、`motion.go`，并优先查 `github.com/11ximi/lite-ui` 现有令牌/组件/功能块；并确认旧 Tern 参数不再作为依据；改 MyGo API 前查 v1.0.0-beta.15 源码与 `docs/ui/migration.md`；改 WSL 行为前读 `internal/wsl` 与 `docs/FEATURE-MATRIX.md` 的证据边界。
 - **完成前验证**：按「常用命令」跑格式、vet、测试、按需 race 与 Windows 交叉编译；界面改动必须导出 PNG 查看。
 - **如实报告**：区分模拟验证、headless 渲染与真实 Windows/WSL 验证；未执行或无法执行的步骤明确说明，不把测试通过说成真实系统已验证。
 - **只做真实功能**：不做占位按钮、假数据、空壳入口；`--demo` 模拟数据只在显式 `--demo` 时使用。

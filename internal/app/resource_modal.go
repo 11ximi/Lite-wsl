@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
@@ -199,7 +198,7 @@ func (a *App) viewResourceModal() {
 			}), s.MaxHeight(s.Percent(90)), s.Radius(dialogRadius), s.Overflow(s.Clip),
 			s.Background(modalGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
 			s.Shadow(s.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}), modalTransition()).
-			Material(glass.Blur{Radius: 24})
+			Material(panelGlassMaterial(d))
 		if d.Dark {
 			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}

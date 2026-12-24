@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/config"
@@ -20,7 +19,7 @@ func (a *App) viewWSLConfigEditor() {
 		c := ui.Current()
 		modalH := func() float32 { return min(float32(620), max(float32(400), c.Size().Get().Height-56)) }
 		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
-		p.Key("wslconfig-editor").Material(glass.Blur{Radius: 24}).Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.Height(modalH), s.MaxHeight(s.Percent(90)),
+		p.Key("wslconfig-editor").Material(panelGlassMaterial(d)).Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.Height(modalH), s.MaxHeight(s.Percent(90)),
 			s.Radius(dialogRadius), s.Overflow(s.Clip), s.Background(modalGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
 			s.Shadow(s.BoxShadow{X: 0, Y: 22, Blur: 56, Spread: -8, Color: s.RGBA(0, 0, 0, 0.50)}), drawerTransition())
 		if d.Dark {

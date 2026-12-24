@@ -120,7 +120,11 @@ func runSetupCommand(f setupFlags) {
 	}
 
 	if isSetup && strings.TrimSpace(targetDir) == "" {
-		targetDir = sys.DefaultInstallDir()
+		if installed := strings.TrimSpace(sys.ReadInstalledDir()); installed != "" && setup.IsUpgrade(installed) {
+			targetDir = installed
+		} else {
+			targetDir = sys.DefaultInstallDir()
+		}
 	}
 
 	if silent {

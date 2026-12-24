@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.6.0}"
+version="${version:-0.6.1}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 package_dir="${LITE_WSL_PACKAGE_DIR:-$install_dir}"
 install_mode="${LITE_WSL_INSTALL:-1}"
@@ -54,14 +54,15 @@ win_stage="$(wslpath -w "$stage")"
 
 echo "==> 编译安装包（NSIS）"
 # NSIS 通过 Windows 本地路径读取暂存文件；中文脚本以 UTF-8 BOM 编码。
-python3 - "$win_install_dir" "$win_package_dir" "$win_stage" "$version" "$stage/installer.nsi" <<'PYEOF'
+default_instdir="${LITE_WSL_DEFAULT_INSTDIR:-\$LOCALAPPDATA\\Programs\\LiteWsl}"
+python3 - "$default_instdir" "$win_package_dir" "$win_stage" "$version" "$stage/installer.nsi" <<'PYEOF'
 import sys
-install_dir, package_dir, stage_dir, version, output = sys.argv[1:]
+default_instdir, package_dir, stage_dir, version, output = sys.argv[1:]
 with open("installer/lite-wsl.nsi", encoding="utf-8-sig") as f:
     source = f.read()
 defines = "Unicode true\n" + "".join(
     f'!define {key} "{value}"\n' for key, value in (
-        ("OUTDIR", package_dir), ("INSTDIR_ROOT", install_dir),
+        ("OUTDIR", package_dir), ("INSTDIR_ROOT", default_instdir),
         ("STAGE_WIN", stage_dir), ("APP_VERSION", version),
     )
 )

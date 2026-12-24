@@ -4,7 +4,7 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.6.0，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
+- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.6.1，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
 - 安装包采用极薄自解压引导壳 + **内置 Arc 风格图形安装/卸载向导**（`LiteWsl.exe --setup` / `--uninstall`），与主程序共享同一套原生 UI、浅/深主题与中英双语，无需独立 `LiteWslUninstall.exe`，覆盖安装会自动清理旧版遗留文件。
 - 默认安装到 `D:\LiteWsl`，安装向导中可自由修改；卸载向导默认保留用户数据，可按需勾选清理 `%AppData%\Lite WSL`（绝不触碰任何 WSL 发行版或虚拟磁盘）。应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖升级不会丢失设置。
 - 设置中可手动检查更新，或开启「自动下载、安装并重启」：使用 MyGo 官方签名更新源（内置 Ed25519 公钥验签、替换应用文件后重启）；有运行中的任务时等待任务完成。
@@ -23,13 +23,13 @@
 
 ## 构建与测试
 
-要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v1.0.0-beta.14`（当前为预发行版本）。界面使用 MyGo 1.0 的 signal 驱动保留式视图：视图只挂载一次，状态通过 signal 与绑定更新，不再每帧重建整棵元素树。Windows 正式构建使用固定版本的 MyGo 官方 CLI 注入版本、更新源与公钥；发布签名更新清单需要 `MYGO_UPDATER_PRIVATE_KEY`，本地候选构建不要求私钥。
+要求 Go 1.27.4+，固定依赖 `github.com/egoist/mygo v1.0.0-beta.15`（当前为预发行版本）。界面使用 MyGo 1.0 的 signal 驱动保留式视图：视图只挂载一次，状态通过 signal 与绑定更新，不再每帧重建整棵元素树。Windows 正式构建使用固定版本的 MyGo 官方 CLI 注入版本、更新源与公钥；发布签名更新清单需要 `MYGO_UPDATER_PRIVATE_KEY`，本地候选构建不要求私钥。
 
 ```sh
 go test ./...          # 不访问真实 WSL、不联网
 go vet ./...
 gofmt -l .
-go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.15 vet .
 
 go run . --demo        # Linux/WSL 界面预览（需要桌面显示环境）
 LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh

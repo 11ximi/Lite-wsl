@@ -168,6 +168,7 @@ type App struct {
 	OnRelaunchConfirmed               func()
 	OnQuitPrompt                      func()
 	ThemeApply                        func(string)
+	MaterialApply                     func(mode string, opacity float64)
 	SystemDark                        func() bool
 	RuntimeApply                      func(settings.Settings)
 	// StartupApply 把开机自启与静默启动写入系统（真实应用注入注册表实现，测试留空）。

@@ -38,7 +38,7 @@ Lite WSL v0.1.0 使用本仓库的 GPL v3 文本与对应源码标签发布。�
 
 ## MyGo 0.9.2 → 1.0 界面引擎迁移
 
-本仓库固定 `github.com/egoist/mygo v1.0.0-beta.14`（预发行版本）；构建脚本固定调用同一版本的官方 CLI。MyGo 1.0 用保留式、signal 驱动的原生 `ui` 取代了 0.9 每帧重建的即时模式 API，因此升级不仅是依赖版本号变化。
+本仓库固定 `github.com/egoist/mygo v1.0.0-beta.15`（预发行版本）；构建脚本固定调用同一版本的官方 CLI。MyGo 1.0 用保留式、signal 驱动的原生 `ui` 取代了 0.9 每帧重建的即时模式 API，因此升级不仅是依赖版本号变化。
 
 ### 运行模型
 
@@ -52,23 +52,23 @@ Lite WSL v0.1.0 使用本仓库的 GPL v3 文本与对应源码标签发布。�
 
 ### 升级步骤与验证
 
-1. 将 `go.mod` 与 Windows 构建脚本固定的 MyGo 版本同步到 `v1.0.0-beta.14`，保持 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 会注入 `mygo_updates`、生产元数据与 `-H=windowsgui`。
+1. 将 `go.mod` 与 Windows 构建脚本固定的 MyGo 版本同步到 `v1.0.0-beta.15`，保持 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 会注入 `mygo_updates`、生产元数据与 `-H=windowsgui`。
 2. 先预览机械改写，再应用后逐项处理残留：
 
 ```sh
-go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 migrate-ui .
-go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 migrate-ui -write .
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.15 migrate-ui .
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.15 migrate-ui -write .
 ```
 
 3. 手动迁移机械工具无法判断的状态、条件结构、输入绑定、动效和组件接口，并清除已解决或不可保留的迁移提示；不得把整窗改成每帧 `Dynamic` 来规避 signal 建模。
 4. 按常规运行 `gofmt -l .`、`go vet ./...`、`go test ./...`、按需 `-race` 与 Windows 交叉编译，并运行 MyGo 1.0 静态检查：
 
 ```sh
-go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.15 vet .
 ```
 
 5. headless 测试通过 `ui.NewTester` / `ui.NewTesterWith` 驱动真实视图；时间用 `Tester.Advance` 推进，不 sleep。并行测试涉及 tester 或 signal 时先调用 `ui.TakeTurn(t)`，并检查 `Tester.Untracked()`、`StaticEffects()` 等信号错误报告。
 
 ### 版本与验证边界
 
-`v1.0.0-beta.14` 仍处于 1.0 预发行阶段，公开 API 可能在 1.0 正式版前调整；升级其他 MyGo 版本时继续同步依赖、构建 CLI、文档与版本一致性测试。自动化与 headless 测试不代替真实 Windows 上的原生窗口、毛玻璃材质、高 DPI、托盘与更新安装验证；实际已执行的命令与未验证项以 [VERIFICATION.md](VERIFICATION.md) 为准。
+`v1.0.0-beta.15` 仍处于 1.0 预发行阶段，公开 API 可能在 1.0 正式版前调整；升级其他 MyGo 版本时继续同步依赖、构建 CLI、文档与版本一致性测试。自动化与 headless 测试不代替真实 Windows 上的原生窗口、毛玻璃材质、高 DPI、托盘与更新安装验证；实际已执行的命令与未验证项以 [VERIFICATION.md](VERIFICATION.md) 为准。
