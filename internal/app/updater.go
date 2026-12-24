@@ -13,7 +13,15 @@ import (
 	"lite-wsl/internal/platform"
 )
 
-const Version = "0.5.0"
+const Version = "0.5.1"
+
+// CurrentVersion 优先读取 MyGo 生产构建注入的版本号，开发运行回退到 Version 常量。
+func CurrentVersion() string {
+	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
+		return v
+	}
+	return Version
+}
 
 // 检查更新覆盖元数据请求与重试；下载与安装由官方 MyGo 更新器执行并验签。
 const (

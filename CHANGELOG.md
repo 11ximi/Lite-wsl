@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.1
+
+- 升级到 `github.com/11ximi/lite-kit v0.5.0`：设置、动作库、备份历史与 `.wslconfig` 的原子写与损坏文件备份统一改用 `lite-kit/atomicfile`，删除重复实现；卸载新增同卷零拷贝快速路径（跨卷自动回退 `--uninstall-worker`），临时卸载进程改为唯一文件名并支持 `--wait-pid` 等待父进程退出（新增 `setup.RunWorker`）；数据目录与版本号读取改用 MyGo 官方 `mygo.App.Path(PathUserData)` / `mygo.App.Version()`（目录仍为 `%AppData%\Lite WSL`，开发运行回退内置版本常量）。
+- 设置页与安装向导：「静默启动」在未开启「开机自动启动」时禁用，关闭开机自启时自动取消静默启动，避免无效选项。
+- 内部清理：残留的 `tern*` 命名与旧 Tern 注释改为 `arc*`/Arc 描述。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go mod tidy`（无差异）、`mygo vet`、`go test ./... -count=1`、重点包 `-race`、Windows amd64/ARM64 交叉编译；未在真实 Windows 验证同卷快速卸载、跨卷 worker 与注册表自启写入，详见 [v0.5.1 发行说明](docs/releases/v0.5.1.md)。
+
 ## v0.5.0
 
 - 公共基础库抽取到 `github.com/11ximi/lite-kit v0.4.0`（纯 Go、不依赖 MyGo）：`internal/i18n` 改为英文原文为键的目录并复用 `lite-kit/i18n` + `i18ncheck` 静态校验；`internal/theme` 复用 `lite-kit/theme`（强调色统一归一化为小写 `#rrggbb`）；自动更新状态机委托 `lite-kit/updater`；`internal/setup` 作为 `lite-kit/setup` 的适配层；内存工作集裁剪复用 `lite-kit/platform`；新增 `tools/ci`（`lite-kit/packaging` 本地校验命令）；同步更新 `THIRD_PARTY_NOTICES.txt`。

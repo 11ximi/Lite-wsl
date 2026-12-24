@@ -219,6 +219,29 @@ func TestUninstallOptionallyRemovesUserData(t *testing.T) {
 	}
 }
 
+// lite-kit 交接后的静默卸载进程必须实际完成清理并安排自删。
+func TestRunWorkerUninstallsAndSchedulesSelfDelete(t *testing.T) {
+	src := writeStage(t)
+	target := filepath.Join(t.TempDir(), "LiteWsl")
+	sys := &fakeSystem{pid: 100, tempDir: t.TempDir()}
+	if err := Install(context.Background(), sys, InstallOptions{
+		SourceDir: src,
+		TargetDir: target,
+		Version:   "0.5.1",
+	}, nil); err != nil {
+		t.Fatalf("Install failed: %v", err)
+	}
+	if err := RunWorker(context.Background(), sys, UninstallOptions{TargetDir: target}, 4321, nil); err != nil {
+		t.Fatalf("RunWorker failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(target, AppExe)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("worker did not remove installed binary: %v", err)
+	}
+	if sys.selfDeleted == "" {
+		t.Fatal("worker did not schedule deletion of its own copy")
+	}
+}
+
 func TestSpawnUninstallWorker(t *testing.T) {
 	tmp := t.TempDir()
 	exe := filepath.Join(tmp, AppExe)

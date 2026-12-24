@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/11ximi/lite-kit/atomicfile"
 )
 
 func WSLConfigPath(home string) string { return filepath.Join(home, ".wslconfig") }
@@ -62,40 +64,19 @@ func saveFile(path string, d *Document, precheck func() error) (string, error) {
 			_ = os.Remove(backup)
 		}
 	}
-	f, e := os.CreateTemp(filepath.Dir(path), ".wslconfig-*.tmp")
-	if e != nil {
-		discard()
-		return "", e
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if e = f.Chmod(0600); e != nil {
-		f.Close()
-		discard()
-		return "", e
-	}
-	if _, e = f.Write(content); e != nil {
-		f.Close()
-		discard()
-		return "", e
-	}
-	if e = f.Sync(); e != nil {
-		f.Close()
-		discard()
-		return "", e
-	}
-	if e = f.Close(); e != nil {
-		discard()
-		return "", e
-	}
-	// 冲突校验放到 rename 之前：临时文件已就绪，窗口尽可能小。
-	if precheck != nil {
-		if e = precheck(); e != nil {
-			discard()
-			return "", e
-		}
-	}
-	if e = os.Rename(tmp, path); e != nil {
+	if e := atomicfile.WriteFileWith(path, content, atomicfile.Options{
+		DirPerm:  0o700,
+		FilePerm: 0o600,
+		Rename: func(src, dst string) error {
+			// 冲突校验放到 rename 之前：临时文件已就绪，窗口尽可能小。
+			if precheck != nil {
+				if err := precheck(); err != nil {
+					return err
+				}
+			}
+			return os.Rename(src, dst)
+		},
+	}); e != nil {
 		discard()
 		return "", e
 	}

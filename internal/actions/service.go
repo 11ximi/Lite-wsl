@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"lite-wsl/internal/wsl"
 )
 
@@ -151,31 +152,7 @@ func (s *Service) Save(list []Action) error {
 	if e := ValidateAll(list); e != nil {
 		return e
 	}
-	b, e := json.MarshalIndent(list, "", "  ")
-	if e != nil {
-		return e
-	}
-	if e := os.MkdirAll(filepath.Dir(s.Path), 0700); e != nil {
-		return e
-	}
-	f, e := os.CreateTemp(filepath.Dir(s.Path), ".actions-*.tmp")
-	if e != nil {
-		return e
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, e = f.Write(append(b, '\n')); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Sync(); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Close(); e != nil {
-		return e
-	}
-	if e = os.Rename(tmp, s.Path); e != nil {
+	if e := atomicfile.WriteJSON(s.Path, list, 0o600); e != nil {
 		return e
 	}
 	s.mu.Lock()
@@ -201,31 +178,7 @@ func (s *Service) ExportTo(path string) error {
 	if e := ValidateAll(list); e != nil {
 		return e
 	}
-	b, e := json.MarshalIndent(list, "", "  ")
-	if e != nil {
-		return e
-	}
-	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-		return e
-	}
-	f, e := os.CreateTemp(filepath.Dir(path), ".actions-export-*.tmp")
-	if e != nil {
-		return e
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, e = f.Write(append(b, '\n')); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Sync(); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Close(); e != nil {
-		return e
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.WriteJSON(path, list, 0o600)
 }
 
 func (s *Service) Import(path string) error {

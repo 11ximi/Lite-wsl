@@ -1,10 +1,35 @@
 package main
 
 import (
+	"flag"
+	"testing"
+
 	"github.com/egoist/mygo"
 	"lite-wsl/internal/app"
-	"testing"
 )
+
+// lite-kit 卸载交接启动的静默清理进程参数必须能被标准 flag 解析，否则会直接退出。
+func TestSetupFlagsAcceptLiteKitWorkerArgs(t *testing.T) {
+	var f setupFlags
+	fs := flag.NewFlagSet("lite-wsl", flag.ContinueOnError)
+	addSetupFlags(fs, &f)
+	args := []string{"--uninstall-worker", "--dir", `D:\LiteWsl`, "--wait-pid", "4321", "--silent", "--remove-user-data"}
+	if err := fs.Parse(args); err != nil {
+		t.Fatalf("flag parse failed: %v", err)
+	}
+	if !f.worker || !f.silent || !f.removeData || f.waitPID != 4321 || f.dir != `D:\LiteWsl` {
+		t.Fatalf("unexpected parsed flags: %+v", f)
+	}
+	var g setupFlags
+	gs := flag.NewFlagSet("lite-wsl", flag.ContinueOnError)
+	addSetupFlags(gs, &g)
+	if err := gs.Parse([]string{"--uninstall", "--silent", "--remove-data", "--dir", `D:\LiteWsl`}); err != nil {
+		t.Fatalf("flag parse failed: %v", err)
+	}
+	if !g.uninstall || !g.silent || !g.removeData {
+		t.Fatalf("unexpected parsed flags: %+v", g)
+	}
+}
 
 func TestShouldHideOnClose(t *testing.T) {
 	tests := []struct {

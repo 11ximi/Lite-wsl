@@ -12,7 +12,7 @@ Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI �
 | --- | --- |
 | Go | 1.27.4+（`go.mod` 要求 1.27.4） |
 | UI | `github.com/egoist/mygo` **v1.0.0-beta.14**（预发行版本，`go.mod` 与构建脚本固定，不随意升级）：原生窗口、signal 驱动保留式 `ui`、`style` 属性与动效、绘图、主题、托盘、对话框、官方更新器、`ui.NewTester` headless 测试 |
-| 其他依赖 | `github.com/11ximi/lite-kit` **v0.4.0**（共享纯 Go 基础库：`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
+| 其他依赖 | `github.com/11ximi/lite-kit` **v0.5.0**（共享纯 Go 基础库：`atomicfile` 原子写与损坏备份、`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
 | 平台 | Windows 为主力（amd64 发布；ARM64 仅做交叉编译与包结构检查，**未经实机验证**）；Linux/WSL 用于开发、测试与 `--demo` 界面预览 |
 | 构建约束 | 纯 Go；Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 自动附加 `mygo_updates`、生产标记与 `-H=windowsgui`，手工交叉编译检查仍须显式传 `-ldflags '-H=windowsgui'` |
 | 版本号 | `mygo.json` 的 `version` 为发行版本来源（同步规则见「版本与发行」） |
@@ -28,7 +28,7 @@ content_default.go      默认窗口内容（!frame_probe）
 content_probe.go        帧探针变体入口（frame_probe，非发行构建）
 frame_probe.go          真实窗口帧间隔探针（frame_probe，非发行构建）
 internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表、工作集裁剪（`lite-kit/platform` 适配）
-internal/setup          Lite WSL 的安装/卸载适配层（基于 `lite-kit/setup`：Win32 进程快照、原子写入与全量清理、注册表与自启、COM 快捷方式、临时卸载进程）
+internal/setup          Lite WSL 的安装/卸载适配层（基于 `lite-kit/setup`：Win32 进程快照、原子写入与全量清理、注册表与自启、COM 快捷方式、同卷快速卸载与临时卸载进程）
 internal/wsl            WSL 命令与解析/解码、能力探测、生命周期、导入导出克隆、资源、管理、VHDX
 internal/tasks          任务状态机、互斥键、历史上限、取消语义（只取消客户端等待）
 internal/settings       settings.json 校验、原子持久化、损坏文件备份回退

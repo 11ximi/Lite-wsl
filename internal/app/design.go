@@ -36,8 +36,7 @@ const (
 	uiFont   = theme.DefaultUIFontStack
 	monoFont = theme.DefaultMonoFontStack
 
-	// 严格照搬 Tern theme.css / prefs.css 真实像素规范：
-	// --fs-chrome: 13px, --fs-meta: 12px, --fs-copy: 14px, --ctl-h: 28px, .nav-row: 30px。
+	// Arc 桌面字号与密度基线（正文 13px，次级 12px，段文 14px，控件高 28px，导航行 30px）。
 	captionSize   float32 = 12
 	metaSize      float32 = 12
 	bodySize      float32 = 13
@@ -51,7 +50,7 @@ const (
 	chromeTrack float32 = 0
 	titleTrack  float32 = 0
 
-	// 图标字号阶梯（对齐 Tern .ico 14–16px）。
+	// 图标字号阶梯（12–18px 控件图标，28px 空态图标）。
 	iconXs    float32 = 12
 	iconSm    float32 = 14
 	iconMd    float32 = 15
@@ -174,7 +173,7 @@ func tokensFor(t theme.Theme, dark bool) designTokens {
 	}
 	panelSurface := surface
 
-	// 4 级发丝线（对齐 Tern --l1..--l4：6%/9%/14%/22% 浅色、7%/10%/15%/24% 深色）。
+	// 4 级发丝线（浅色 6%/9%/14%/22%、深色 7%/10%/15%/24%）。
 	var line1, line2, line3, line4 s.Color
 	if dark {
 		line1 = mix(surface, text, 0.07)

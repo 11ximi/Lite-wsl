@@ -134,7 +134,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.5.0 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.5.1 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -224,19 +224,29 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 			if behaviorMatch {
 				sep()
 				settingRow(a.t("Close window to tray"), a.t("Exit directly when the tray is unavailable."), func() {
-					ternSwitch("close-to-tray", a.t("Close window to tray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
+					arcSwitch("close-to-tray", a.t("Close window to tray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
 				})
 				sep()
 				settingRow(a.t("Launch at startup"), a.t("Start Lite WSL automatically when you sign in to Windows."), func() {
-					ternSwitch("launch-at-startup", a.t("Launch at startup"), &a.Settings.LaunchAtStartup, func(bool) { a.invalidate() })
+					arcSwitch("launch-at-startup", a.t("Launch at startup"), &a.Settings.LaunchAtStartup, func(on bool) {
+						if !on {
+							a.Settings.StartMinimized = false
+						}
+						a.invalidate()
+					})
 				})
 				sep()
 				settingRow(a.t("Start minimized"), a.t("Start in the system tray without showing the main window; requires launch at startup."), func() {
-					ternSwitch("start-minimized", a.t("Start minimized"), &a.Settings.StartMinimized, func(bool) { a.invalidate() })
+					disabled := func() bool {
+						a.revisionSignal().Get()
+						return !a.Settings.LaunchAtStartup
+					}
+					arcSwitch("start-minimized", a.t("Start minimized"), &a.Settings.StartMinimized, func(bool) { a.invalidate() }).
+						Disabled(disabled).AccessDisabled(disabled)
 				})
 				sep()
 				settingRow(a.t("Desktop notifications"), a.t("Notify when tasks finish, fail or a new release is found."), func() {
-					ternSwitch("notifications", a.t("Desktop notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
+					arcSwitch("notifications", a.t("Desktop notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
 				})
 				sep()
 				settingRow(a.t("Resource poll seconds"), a.t("2–120 seconds; only running distributions."), func() {
@@ -315,7 +325,7 @@ func (a *App) viewUpdates() {
 	})
 	// 更新设置与常规设置平铺在同一卡片内，不再单独包一层分组卡片与标题。
 	settingRow(a.t("Automatic checks"), a.t("Checks signed stable releases from GitHub."), func() {
-		ternSwitch("updates-auto", a.t("Check for updates automatically"), &automatic, func(enabled bool) {
+		arcSwitch("updates-auto", a.t("Check for updates automatically"), &automatic, func(enabled bool) {
 			if err := a.Updates.SetAutomatic(enabled); err != nil {
 				a.SettingsErr = err.Error()
 			} else {
@@ -326,7 +336,7 @@ func (a *App) viewUpdates() {
 	})
 	insetSeparator()
 	settingRow(a.t("Automatic install"), a.t("Installs signed updates and restarts; waits for running tasks."), func() {
-		ternSwitch("updates-auto-install", a.t("Download, install and restart automatically"), &autoInstall, func(enabled bool) {
+		arcSwitch("updates-auto-install", a.t("Download, install and restart automatically"), &autoInstall, func(enabled bool) {
 			if err := a.Updates.SetAutoInstall(enabled); err != nil {
 				a.SettingsErr = err.Error()
 			} else {

@@ -121,8 +121,8 @@ func backdropTransition() s.Attr { return backdropTransitionAttr }
 // errorBannerTransition 返回错误横幅轻下滑入动画（300ms easeOut）。
 func errorBannerTransition() s.Attr { return errorBannerTransitionAttr }
 
-// ternSwitch 使用原生 Switch 的可访问行为并保留调用方将布尔值写回业务模型。
-func ternSwitch(key, label string, on *bool, changed ...func(bool)) ui.Element {
+// arcSwitch 使用原生 Switch 的可访问行为并保留调用方将布尔值写回业务模型。
+func arcSwitch(key, label string, on *bool, changed ...func(bool)) ui.Element {
 	model := bindBoolModel(on)
 	// 开关不渲染可见的重复标签：行标题已是同一文案，控件统一贴右对齐；
 	// label 仍作为无障碍名称与测试查找名保留。
@@ -138,13 +138,13 @@ func ternSwitch(key, label string, on *bool, changed ...func(bool)) ui.Element {
 	return btn
 }
 
-// ternMeter 以真实比例呈现进度条；旧值由 Transition 尺寸过渡平滑追到测量值。
-func ternMeter(key string, ratio float32, barColor s.Color) {
-	ternMeterOf(key, func() float32 { return ratio }, barColor)
+// arcMeter 以真实比例呈现进度条；旧值由 Transition 尺寸过渡平滑追到测量值。
+func arcMeter(key string, ratio float32, barColor s.Color) {
+	arcMeterOf(key, func() float32 { return ratio }, barColor)
 }
 
-// ternMeterOf 让调用方把进度绑定到 Signal，测量值变化时弹簧追至新比例。
-func ternMeterOf(key string, ratio func() float32, barColor s.Color) {
+// arcMeterOf 让调用方把进度绑定到 Signal，测量值变化时弹簧追至新比例。
+func arcMeterOf(key string, ratio func() float32, barColor s.Color) {
 	d := design()
 	normalized := func() float32 {
 		r := ratio()

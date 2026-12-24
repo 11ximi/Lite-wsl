@@ -390,7 +390,7 @@ func (u *SetupUI) viewBody(d designTokens) {
 					}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
 				})
 			})
-			ternMeterOf("setup-progress", func() float32 { return u.progressSig.Get() }, accent)
+			arcMeterOf("setup-progress", func() float32 { return u.progressSig.Get() }, accent)
 			ui.Text(u.t("Please keep this window open while it runs")).Style(s.FontSize(captionSize), s.TextColor(d.Text4))
 		})
 
@@ -467,14 +467,16 @@ func (u *SetupUI) setupOptionCard(d designTokens, rows func()) {
 }
 
 // setupOptionRow 渲染一行带标题、说明与开关的选项，开关直接绑定 SetupUI 的信号。
-func (u *SetupUI) setupOptionRow(d designTokens, sig *ui.Signal[bool], key, title, desc string) {
+func (u *SetupUI) setupOptionRow(d designTokens, sig *ui.Signal[bool], key, title, desc string) ui.Element {
+	var sw ui.Element
 	ui.Row().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(16), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(500), s.TextColor(d.Text))
 			ui.Text(desc).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 		})
-		ui.Switch(sig, "").Key(key).Label(title)
+		sw = ui.Switch(sig, "").Key(key).Label(title)
 	})
+	return sw
 }
 
 func (u *SetupUI) viewInstallReady(d designTokens, isUpgrade bool, errText string) {
@@ -524,9 +526,16 @@ func (u *SetupUI) viewInstallReady(d designTokens, isUpgrade bool, errText strin
 			insetSeparator()
 			u.setupOptionRow(d, u.startMenuSig, "setup-opt-startmenu", u.t("Create Start Menu shortcuts"), u.t("Find and launch Lite WSL from the Start menu"))
 			insetSeparator()
-			u.setupOptionRow(d, u.startupSig, "setup-opt-startup", u.t("Launch at startup"), u.t("Run Lite WSL automatically when you sign in to Windows"))
+			u.setupOptionRow(d, u.startupSig, "setup-opt-startup", u.t("Launch at startup"), u.t("Run Lite WSL automatically when you sign in to Windows")).
+				OnChange(func() {
+					if !u.startupSig.Peek() {
+						u.silentSig.Set(false)
+					}
+				})
 			insetSeparator()
-			u.setupOptionRow(d, u.silentSig, "setup-opt-silent", u.t("Start minimized"), u.t("Stay in the system tray without opening the main window"))
+			silentDisabled := func() bool { return !u.startupSig.Get() }
+			u.setupOptionRow(d, u.silentSig, "setup-opt-silent", u.t("Start minimized"), u.t("Stay in the system tray without opening the main window")).
+				Disabled(silentDisabled).AccessDisabled(silentDisabled)
 		})
 	})
 }

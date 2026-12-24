@@ -713,7 +713,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 			headerBadge, diskColor, !running, nil, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
 					ui.Show(func() bool { return running && snap().diskHasBar }, func() {
-						ternMeterOf("chart-disk-bar", func() float32 { return snap().diskRatio }, diskColor)
+						arcMeterOf("chart-disk-bar", func() float32 { return snap().diskRatio }, diskColor)
 					}, func() {
 						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
 							ui.Text(emptyText).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))

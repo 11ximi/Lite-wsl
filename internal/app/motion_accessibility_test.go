@@ -65,7 +65,7 @@ func TestMeterReducedMotionJumpsToMeasuredValue(t *testing.T) {
 		ratio := ui.NewSignal(float32(0.1))
 		view := func() {
 			a.configureDesign()
-			ui.Column().Style(s.Width(200)).Children(func() { ternMeterOf("meter", ratio.Get, design().Accent) })
+			ui.Column().Style(s.Width(200)).Children(func() { arcMeterOf("meter", ratio.Get, design().Accent) })
 		}
 		tt := ui.NewTesterWith(view, 220, 20, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 		before := pixel(t, tt, 150, 2)
