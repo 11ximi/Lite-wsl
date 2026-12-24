@@ -173,15 +173,15 @@ type App struct {
 	SystemDark                        func() bool
 	RuntimeApply                      func(settings.Settings)
 	// StartupApply 把开机自启与静默启动写入系统（真实应用注入注册表实现，测试留空）。
-	StartupApply                           func(enabled, silent bool) error
-	Demo                                   bool
-	ActionDraft                            actions.Action
-	SettingsPoll, SettingsMsg, SettingsErr string
-	NotifiedVersion                        string
-	AccentDraft                            string
-	FontDraft                              string
-	FontChoices                            []string
-	FontChoicesLoaded                      bool
+	StartupApply              func(enabled, silent bool) error
+	Demo                      bool
+	ActionDraft               actions.Action
+	SettingsPoll, SettingsErr string
+	NotifiedVersion           string
+	AccentDraft               string
+	FontDraft                 string
+	FontChoices               []string
+	FontChoicesLoaded         bool
 	// ListFonts 仅供测试注入已安装字体；nil 时读取 MyGo/ui.FontFamilies()。
 	ListFonts func() []string
 }

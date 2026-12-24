@@ -153,7 +153,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.6.3 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.6.4 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -583,7 +583,8 @@ func (a *App) viewWSLConfigStickyBar(barBg s.Color) {
 }
 
 // viewSettingsStickyBar 仅在 .wslconfig 编辑页展示显式保存栏；常规设置全部点击即生效，
-// 右下角与左侧版本栏保持 34 DIP 等高基线，展示已保存或错误状态。
+// 右下角与左侧版本栏保持 34 DIP 等高基线，只展示错误或默认的已保存状态
+// （不再放“设置已保存”常驻提示：默认文案已表达保存状态，失败态才需要显式提示）。
 func (a *App) viewSettingsStickyBar(isModal bool) {
 	d := design()
 	barBg := tintedSurface(d, d.WellBg, 0.34, 0.46)
@@ -595,14 +596,10 @@ func (a *App) viewSettingsStickyBar(isModal bool) {
 		return
 	}
 	ui.Row().Key("settings-sticky-bar").Style(s.NoShrink(true), s.Width(s.Fill), s.Height(34), s.Padding(0, 18), s.Gap(6), s.Align(s.Center), s.Background(barBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1)).Children(func() {
-		switch {
-		case a.SettingsErr != "":
+		if a.SettingsErr != "" {
 			ui.Icon(iconSVG("alert")).Style(s.FontSize(iconSm), s.TextColor(d.Danger), s.NoShrink(true))
 			ui.Text(a.SettingsErr).Style(s.FontSize(metaSize), s.TextColor(d.Danger), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-		case a.SettingsMsg != "":
-			ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
-			ui.Text(a.SettingsMsg).Style(s.FontSize(metaSize), s.TextColor(d.Success), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-		default:
+		} else {
 			ui.Text(a.t("All changes saved")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		}
 	})

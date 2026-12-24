@@ -579,7 +579,6 @@ func (a *App) persistSettings(applyStartup bool) error {
 		}
 	}
 	a.SettingsErr = ""
-	a.SettingsMsg = a.t("Settings saved")
 	a.ApplyTheme()
 	if a.RuntimeApply != nil {
 		a.RuntimeApply(a.Settings)

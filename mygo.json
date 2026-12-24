@@ -2,7 +2,7 @@
   "name": "LiteWsl",
   "slug": "lite-wsl",
   "identifier": "io.lite-wsl.desktop",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "windows": {
     "displayName": "Lite WSL",
     "installDirName": "LiteWsl",
