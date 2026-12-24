@@ -26,7 +26,7 @@ func TestTrayMenuReflectsDistrosAndActions(t *testing.T) {
 	shown, refreshed, quit := false, false, false
 	menu := a.BuildTrayMenu(func() { shown = true }, func() { refreshed = true }, func() { quit = true })
 	items := menu.Items()
-	if len(items) == 0 || items[0].Label != a.t("tray.show") || items[1].Label != a.t("tray.terminal") {
+	if len(items) == 0 || items[0].Label != a.t("Show window") || items[1].Label != a.t("Open default terminal") {
 		t.Fatalf("tray top-level items unexpected: %+v", items)
 	}
 	items[0].Click(items[0], nil)
@@ -42,7 +42,7 @@ func TestTrayMenuReflectsDistrosAndActions(t *testing.T) {
 	}
 	var group *mygo.MenuItem
 	for _, item := range items {
-		if item.Label == a.t("tray.distros") {
+		if item.Label == a.t("Distribution actions") {
 			group = item
 			break
 		}
@@ -54,20 +54,20 @@ func TestTrayMenuReflectsDistrosAndActions(t *testing.T) {
 		t.Fatalf("distro order changed: %+v", group.Submenu)
 	}
 	ubuntuOps := group.Submenu[0].Submenu
-	if !hasMenuItem(ubuntuOps, a.t("tray.stopDistro")) || hasMenuItem(ubuntuOps, a.t("tray.startDistro")) {
+	if !hasMenuItem(ubuntuOps, a.t("Stop distribution…")) || hasMenuItem(ubuntuOps, a.t("Start distribution")) {
 		t.Fatalf("running distro actions wrong: %+v", ubuntuOps)
 	}
 	debianOps := group.Submenu[1].Submenu
-	if !hasMenuItem(debianOps, a.t("tray.startDistro")) || hasMenuItem(debianOps, a.t("tray.stopDistro")) {
+	if !hasMenuItem(debianOps, a.t("Start distribution")) || hasMenuItem(debianOps, a.t("Stop distribution…")) {
 		t.Fatalf("stopped distro actions wrong: %+v", debianOps)
 	}
 	// Stop requires confirmation; start runs the lifecycle action.
-	findMenuItem(ubuntuOps, a.t("tray.stopDistro")).Click(nil, nil)
+	findMenuItem(ubuntuOps, a.t("Stop distribution…")).Click(nil, nil)
 	if a.Confirm == nil || a.Confirm.Kind != "stop" || a.Confirm.Distro.Name != "Ubuntu" {
 		t.Fatalf("stop did not open confirmation: %+v", a.Confirm)
 	}
 	a.Confirm = nil
-	findMenuItem(debianOps, a.t("tray.startDistro")).Click(nil, nil)
+	findMenuItem(debianOps, a.t("Start distribution")).Click(nil, nil)
 	if calls := fb.callsOf("lifecycle:start"); len(calls) != 1 || calls[0].target != "Debian" {
 		t.Fatalf("start action not invoked: %+v", calls)
 	}
@@ -79,7 +79,7 @@ func TestTrayMenuReflectsDistrosAndActions(t *testing.T) {
 	menu = a.BuildTrayMenu(func() {}, func() {}, func() {})
 	foundEmpty := false
 	for _, item := range menu.Items() {
-		if item.Label == a.t("tray.noDistros") && item.Disabled {
+		if item.Label == a.t("No distributions") && item.Disabled {
 			foundEmpty = true
 		}
 	}
@@ -161,10 +161,10 @@ func TestDiagnosticReportAndCopy(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 1000, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	if !tt.HasText(a.t("diag.title")) {
+	if !tt.HasText(a.t("Health & diagnostics")) {
 		t.Fatal("diagnostics section not rendered")
 	}
-	click(t, tt, a.t("diag.copy"))
+	click(t, tt, a.t("Copy report"))
 	if !strings.Contains(copied, "模拟失败") || a.Toast == "" {
 		t.Fatalf("copy failed: %q toast=%q", copied, a.Toast)
 	}
@@ -243,15 +243,15 @@ func TestWSLConfigTemplateHeadlessUI(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 1000, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	if !tt.HasText(a.t("template.title")) {
+	if !tt.HasText(a.t("Scenario templates")) {
 		t.Fatal("template panel not rendered")
 	}
-	click(t, tt, a.t("template.network"))
+	click(t, tt, a.t("Mirrored networking"))
 	tt.Frame()
-	if !tt.HasText(a.t("template.apply")) || !tt.HasText("networkingMode") {
+	if !tt.HasText(a.t("Apply to draft")) || !tt.HasText("networkingMode") {
 		t.Fatal("template diff preview not rendered")
 	}
-	click(t, tt, a.t("template.apply"))
+	click(t, tt, a.t("Apply to draft"))
 	tt.Frame()
 	if a.activeTemplatePreview() != nil || !strings.Contains(a.WSLConfigText, "networkingMode = mirrored") {
 		t.Fatal("template apply via UI failed")
@@ -289,12 +289,12 @@ func TestBackupHistoryAndArchiveVerification(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1100, 1000, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	if !tt.HasText(a.t("backup.historyTitle")) || !tt.HasText("ubuntu-backup.tar") {
+	if !tt.HasText(a.t("Backup history")) || !tt.HasText("ubuntu-backup.tar") {
 		t.Fatal("backup history UI not rendered")
 	}
 	var verify *ui.AccessInfo
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleButton && node.Name == a.t("backup.verifyArchive") && node.Bounds.W > 0 {
+		if node.Role == ui.RoleButton && node.Name == a.t("Verify archive") && node.Bounds.W > 0 {
 			n := node
 			verify = &n
 		}

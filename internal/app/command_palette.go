@@ -46,12 +46,12 @@ func (a *App) buildPaletteItems() []paletteItem {
 	var all []paletteItem
 
 	// 发行版
-	gDistros := a.t("cmd.groupDistros")
+	gDistros := a.t("Distributions")
 	for _, d := range a.Distros {
 		distro := d
 		sub := a.stateLabel(string(distro.State))
 		if distro.Default {
-			sub += " · " + a.t("distro.default")
+			sub += " · " + a.t("Default")
 		}
 		all = append(all, paletteItem{
 			id:       "distro:" + identity(distro),
@@ -69,12 +69,12 @@ func (a *App) buildPaletteItems() []paletteItem {
 	}
 
 	// 当前发行版与全局快捷操作
-	gActions := a.t("cmd.groupActions")
+	gActions := a.t("Quick actions")
 	if sel, ok := a.SelectedDistro(); ok {
 		all = append(all, paletteItem{
 			id:    "act:terminal",
 			group: gActions,
-			label: a.t("distro.terminal") + " · " + sel.Name,
+			label: a.t("Terminal") + " · " + sel.Name,
 			icon:  "terminal",
 			run:   func() { a.Launch("terminal", sel, "") },
 		})
@@ -83,14 +83,14 @@ func (a *App) buildPaletteItems() []paletteItem {
 				paletteItem{
 					id:    "act:stop",
 					group: gActions,
-					label: a.t("distro.stop") + " · " + sel.Name,
+					label: a.t("Stop") + " · " + sel.Name,
 					icon:  "stop",
 					run:   func() { a.AskLifecycle("stop", sel) },
 				},
 				paletteItem{
 					id:    "act:restart",
 					group: gActions,
-					label: a.t("distro.restart") + " · " + sel.Name,
+					label: a.t("Restart") + " · " + sel.Name,
 					icon:  "refresh",
 					run:   func() { a.AskLifecycle("restart", sel) },
 				},
@@ -99,7 +99,7 @@ func (a *App) buildPaletteItems() []paletteItem {
 			all = append(all, paletteItem{
 				id:    "act:start",
 				group: gActions,
-				label: a.t("distro.start") + " · " + sel.Name,
+				label: a.t("Start") + " · " + sel.Name,
 				icon:  "play",
 				run:   func() { a.runLifecycle("start", sel) },
 			})
@@ -108,14 +108,14 @@ func (a *App) buildPaletteItems() []paletteItem {
 			paletteItem{
 				id:    "act:explorer",
 				group: gActions,
-				label: a.t("distro.explorer") + " · " + sel.Name,
+				label: a.t("Explorer") + " · " + sel.Name,
 				icon:  "folder",
 				run:   func() { a.Launch("explorer", sel, "") },
 			},
 			paletteItem{
 				id:    "act:ide",
 				group: gActions,
-				label: a.t("distro.ide") + " · " + sel.Name,
+				label: a.t("Open in IDE") + " · " + sel.Name,
 				icon:  "code",
 				run:   func() { a.Launch("ide", sel, "") },
 			},
@@ -124,12 +124,12 @@ func (a *App) buildPaletteItems() []paletteItem {
 
 	if a.Update.Available {
 		all = append(all, paletteItem{
-			id: "act:update", group: gActions, label: a.t("update.available") + " " + a.Update.Version,
+			id: "act:update", group: gActions, label: a.t("New version available") + " " + a.Update.Version,
 			icon: "download",
 			run: func() {
 				a.OpenSettings()
 				a.SettingsTab = 0
-				a.SettingsQuery = a.t("update.title")
+				a.SettingsQuery = a.t("Software updates")
 			},
 		})
 	}
@@ -137,7 +137,7 @@ func (a *App) buildPaletteItems() []paletteItem {
 		paletteItem{
 			id:       "act:edit-wslconfig",
 			group:    gActions,
-			label:    a.t("cmd.editWslConfig"),
+			label:    a.t("Edit .wslconfig file directly"),
 			subtitle: a.WSLConfigPath,
 			icon:     "file-text",
 			run:      func() { a.OpenWSLConfigEditor() },
@@ -145,7 +145,7 @@ func (a *App) buildPaletteItems() []paletteItem {
 		paletteItem{
 			id:       "act:refresh",
 			group:    gActions,
-			label:    a.t("common.refresh"),
+			label:    a.t("Refresh"),
 			icon:     "refresh",
 			shortcut: "F5",
 			run:      func() { a.Refresh() },
@@ -153,7 +153,7 @@ func (a *App) buildPaletteItems() []paletteItem {
 		paletteItem{
 			id:       "act:sidebar",
 			group:    gActions,
-			label:    a.t("sidebar.toggle"),
+			label:    a.t("Toggle sidebar"),
 			icon:     "sidebar",
 			shortcut: "Ctrl+B",
 			run:      func() { a.SidebarCollapsed = !a.SidebarCollapsed; a.SidebarHoverOpen = false },
@@ -161,20 +161,20 @@ func (a *App) buildPaletteItems() []paletteItem {
 		paletteItem{
 			id:    "act:shutdown",
 			group: gActions,
-			label: a.t("distro.shutdown"),
+			label: a.t("Shut down WSL"),
 			icon:  "power",
 			run:   func() { a.AskLifecycle("shutdown", wsl.Distro{}) },
 		},
 	)
 
 	// 页面导航
-	gPages := a.t("cmd.groupPages")
+	gPages := a.t("Navigation")
 	for _, p := range []struct{ page, label, icon string }{
-		{"distros", a.t("page.distros"), "distros"},
-		{"install", a.t("page.install"), "plus"},
-		{"backup", a.t("page.backup"), "backup"},
-		{"actions", a.t("page.actions"), "actions"},
-		{"activity", a.t("page.activity"), "load"},
+		{"distros", a.t("Distributions"), "distros"},
+		{"install", a.t("Discover & install"), "plus"},
+		{"backup", a.t("Import & backup"), "backup"},
+		{"actions", a.t("Custom actions"), "actions"},
+		{"activity", a.t("Activity"), "load"},
 	} {
 		target := p.page
 		all = append(all, paletteItem{
@@ -191,22 +191,22 @@ func (a *App) buildPaletteItems() []paletteItem {
 	}
 
 	// 设置分类（全局 .wslconfig 跳转到工作区配置页）
-	gSettings := a.t("cmd.groupSettings")
+	gSettings := a.t("Settings")
 	for _, s := range []struct {
 		tab   int
 		label string
 		icon  string
 		key   string
 	}{
-		{0, a.t("settings.catGeneral"), "sliders", "Ctrl+,"},
-		{2, a.t("settings.appearance"), "palette", ""},
-		{3, a.t("settings.launchers"), "wrench", ""},
+		{0, a.t("General"), "sliders", "Ctrl+,"},
+		{2, a.t("Appearance"), "palette", ""},
+		{3, a.t("External tools"), "wrench", ""},
 	} {
 		tab := s.tab
 		all = append(all, paletteItem{
 			id:       "settings:" + s.icon,
 			group:    gSettings,
-			label:    a.t("page.settings") + " · " + s.label,
+			label:    a.t("Settings") + " · " + s.label,
 			icon:     s.icon,
 			shortcut: s.key,
 			run: func() {
@@ -218,7 +218,7 @@ func (a *App) buildPaletteItems() []paletteItem {
 	all = append(all, paletteItem{
 		id:    "settings:globe",
 		group: gSettings,
-		label: a.t("settings.global"),
+		label: a.t("WSL configuration"),
 		icon:  "globe",
 		run: func() {
 			a.SettingsOpen = false
@@ -345,7 +345,7 @@ func (a *App) viewCommandPalette() {
 				s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconMd), s.TextColor(d.Text3), s.NoShrink(true))
 				inp := ui.TextInput(query)
-				inp.Placeholder(a.t("cmd.placeholder")).Key("command-palette-input").Label(a.t("cmd.placeholder"))
+				inp.Placeholder(a.t("Search distros, pages, or commands…")).Key("command-palette-input").Label(a.t("Search distros, pages, or commands…"))
 				inp.OnChange(func() { refresh(query.Peek(), true) })
 				inp.OnSubmit(runSelected)
 				inp.AutoFocus()
@@ -354,7 +354,7 @@ func (a *App) viewCommandPalette() {
 					a.FocusCommandPalette = false
 				}
 				ui.Show(func() bool { return query.Get() != "" }, func() {
-					iconButton(a.t("filter.clearSearch"), "close").Style(s.Width(20), s.Height(20)).OnClick(func() {
+					iconButton(a.t("Clear search"), "close").Style(s.Width(20), s.Height(20)).OnClick(func() {
 						query.Set("")
 						a.FocusCommandPalette = true
 						refresh("", true)
@@ -367,7 +367,7 @@ func (a *App) viewCommandPalette() {
 			ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(32, 16), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
 					ui.Icon(iconSVG("search")).Style(s.FontSize(20), s.TextColor(d.Text4))
-					ui.Text(a.t("cmd.empty")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
+					ui.Text(a.t("No matching commands or distributions")).Style(s.FontSize(bodySize), s.TextColor(d.Text3))
 				})
 			}, func() {
 				ui.ScrollView().Key("command-palette-list").Style(s.MaxHeight(maxH - 80)).Children(func() {
@@ -425,7 +425,7 @@ func (a *App) viewCommandPalette() {
 
 			ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 14), s.Align(s.Center),
 				s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-				ui.Text(a.t("cmd.hint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+				ui.Text(a.t("↑↓ Select · Enter Run · Esc Close")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 			})
 		})
 	})

@@ -12,7 +12,7 @@ Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI �
 | --- | --- |
 | Go | 1.27.4+（`go.mod` 要求 1.27.4） |
 | UI | `github.com/egoist/mygo` **v1.0.0-beta.14**（预发行版本，`go.mod` 与构建脚本固定，不随意升级）：原生窗口、signal 驱动保留式 `ui`、`style` 属性与动效、绘图、主题、托盘、对话框、官方更新器、`ui.NewTester` headless 测试 |
-| 其他依赖 | `golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
+| 其他依赖 | `github.com/11ximi/lite-kit` **v0.4.0**（共享纯 Go 基础库：`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
 | 平台 | Windows 为主力（amd64 发布；ARM64 仅做交叉编译与包结构检查，**未经实机验证**）；Linux/WSL 用于开发、测试与 `--demo` 界面预览 |
 | 构建约束 | 纯 Go；Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 自动附加 `mygo_updates`、生产标记与 `-H=windowsgui`，手工交叉编译检查仍须显式传 `-ldflags '-H=windowsgui'` |
 | 版本号 | `mygo.json` 的 `version` 为发行版本来源（同步规则见「版本与发行」） |
@@ -27,17 +27,18 @@ setup_entry.go          自研安装/卸载入口（--setup / --uninstall / --un
 content_default.go      默认窗口内容（!frame_probe）
 content_probe.go        帧探针变体入口（frame_probe，非发行构建）
 frame_probe.go          真实窗口帧间隔探针（frame_probe，非发行构建）
-internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表、工作集裁剪
-internal/setup          纯 Go 自研安装/卸载引擎（Win32 进程快照、原子写入与全量清理、注册表、COM 快捷方式、临时卸载进程）
+internal/platform       可注入执行器 Runner（输出截断上限、隐藏控制台）、进程、注册表、工作集裁剪（`lite-kit/platform` 适配）
+internal/setup          Lite WSL 的安装/卸载适配层（基于 `lite-kit/setup`：Win32 进程快照、原子写入与全量清理、注册表与自启、COM 快捷方式、临时卸载进程）
 internal/wsl            WSL 命令与解析/解码、能力探测、生命周期、导入导出克隆、资源、管理、VHDX
 internal/tasks          任务状态机、互斥键、历史上限、取消语义（只取消客户端等待）
 internal/settings       settings.json 校验、原子持久化、损坏文件备份回退
 internal/config         INI 保留式编辑（.wslconfig / wsl.conf）、结构化字段校验、冲突检测与锁
 internal/actions        自定义动作、scope 匹配、变量展开、JSON 导入导出（1 MiB / 1000 条上限）
 internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
-internal/i18n           中英词条目录（catalog / visual / workbench / setup）
-internal/theme          内置 Arc Light/Dark 主题（跟随系统/浅色/深色）与强调色工具
+internal/i18n           中英词条目录（英文原文为键：`i18n.go` 适配 `lite-kit/i18n`，`zh_cn.go` 存放简体中文译文）
+internal/theme          Arc Light/Dark 主题、强调色与字体工具（`lite-kit/theme` 适配）
 internal/app            状态、页面、自研安装/卸载向导、主题与设计 token、动效、确认流、轮询、托盘、演示后端
+tools/ci                `lite-kit/packaging` 包装的本地 CI 命令（version / installer / collect）
 scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
 installer/              lite-wsl.nsi（极薄无界面自解压引导壳） / lite-wsl.iss 安装器脚本
 assets/                 应用图标
@@ -92,7 +93,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 - **信号与上下文**：`c := ui.Current()` 只在视图、handler、effect 或 timer 运行时获取，不能保存到应用状态或传给 goroutine；`c.Size()`、`c.TitleBar()`、`c.Vibrancy()`、`c.WindowActive()` 返回 `ui.Reader`，在绑定中读取或显式 `.Get()`。后台结果只能经 `c.Post` / `a.Dispatch`（真实应用为 `win.Update`）回到 UI 主线程后再写 signal，并检查窗口存活标志；禁止从 goroutine 直接改 signal。
 - **线程与测试**：视图、handler、effect 与回调只在 UI 主线程；`App.async` 在测试中同步执行——测试依赖这一行为保持断言同步。
 - **生命周期**：`Poller.Stop` 只取消上下文并让代际失效，**绝不等待** Fetch/Apply 返回，不阻塞事件循环；已取消代际的结果不得提交。窗口隐藏/失焦时轮询降频（后台最少 30 秒），回到前台立即抓取一次。任务完成的回调只通知 `RequestRefresh`，不从任务 goroutine 直接读取界面状态。
-- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。常规主题在 `c.Vibrancy()`（`ui.Reader[bool]`，在绑定或布局计算中读取）为真时窗口根元素（`c.Root()`）通过 `s.Transparent` 保持透明，由顶栏与近中性半透明壳层透出材质；**透明玻璃是视觉核心，主题与强调色只作点缀**：壳层/玻璃底色仅混入极少量主题色，强调色主要用于主按钮、文字高亮、焦点环、选中态与状态圆点等前景元素。主区域圆角工作区使用中性透明玻璃（`workspacePaneBg`，仅混入极少量强调色），内容卡片保持实底保证可读。只有存在叠层（弹窗/设置模态/悬停侧栏覆盖在页面内容上）时才提高不透明度避免上下层信息重叠；设置页/设置模态使用专用 `settingsGlassBg`，普通主区域保持单层透明玻璃；无材质环境（Windows 10 / Linux/headless）必须回退不透明主题色。顶栏必须通过 `c.TitleBar()`（`ui.Reader[ui.TitleBar]`）的高度与 `Right` 安全区让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。标题栏、侧栏与工作区卡片的间隙必须由 `shellChrome` 半透明玻璃连续填充，不得留下完全透明直接露出材质的“缝”；工作区卡片叠在壳层上时需按合成效果统一调校透明度（当前壳层 Dark 0.22 / Light 0.68（浅色玻璃基色向白混合 30%，避免叠暗色桌面显灰），工作区 0.58/0.74，设置页 0.80/0.88，模态 0.86/0.90，模态侧栏 0.86/0.91）。模态统一使用 `Material(glass.Blur)` + 半透明玻璃底（`modalGlassBg` / 设置专用 `settingsGlassBg`），内层不得重复铺同色半透明底；透明玻璃不得让上层信息与下层信息叠在一起。新增页面与模态需通过 `TestAllPagesKeepGlassWithVibrancy`、`TestNoRawTransparentSeamsAroundWorkspace`、`TestEveryDialogUsesGlassMaterial` 与 `TestArcGlassRendersTransparentRootWithVibrancy`。
+- **窗口外壳**：`mainWindowOptions` 使用 `TitleBarStyle: mygo.TitleBarHidden`、`TitleBarHeight: 36`、最小 `960×640`、`Vibrancy: mygo.VibrancyAcrylic`，保留原生边缘、阴影与三键。常规主题在 `c.Vibrancy()`（`ui.Reader[bool]`，在绑定或布局计算中读取）为真时窗口根元素（`c.Root()`）通过 `s.Transparent` 保持透明，由顶栏与近中性半透明壳层透出材质；**透明玻璃是视觉核心，主题与强调色只作点缀**：壳层/玻璃底色仅混入极少量主题色，强调色主要用于主按钮、文字高亮、焦点环、选中态与状态圆点等前景元素。主区域圆角工作区使用中性透明玻璃（`workspacePaneBg`，仅混入极少量强调色），内容卡片保持实底保证可读。只有存在叠层（弹窗/设置模态/悬停侧栏覆盖在页面内容上）时才提高不透明度避免上下层信息重叠；设置页/设置模态使用专用 `settingsGlassBg`，普通主区域保持单层透明玻璃；无材质环境（Windows 10 / Linux/headless）必须回退不透明主题色。顶栏必须通过 `c.TitleBar()`（`ui.Reader[ui.TitleBar]`）的高度与 `Right` 安全区让出系统按钮并加 `DragWindow()`；`titlebar_test.go` 覆盖注入 `Right: 138` 的情况。标题栏、侧栏与工作区卡片的间隙必须由 `shellChrome` 半透明玻璃连续填充，不得留下完全透明直接露出材质的“缝”；工作区卡片叠在壳层上时需按合成效果统一调校透明度（当前壳层 Dark 0.16 / Light 0.60（中性玻璃基色去色偏，浅色再向白混合 18% 避免叠暗色桌面显灰），工作区 0.52/0.64（中性、不混强调色），设置页 0.72/0.82，模态 0.85/0.88，模态侧栏 0.85/0.89）。模态统一使用 `Material(glass.Blur)` + 半透明玻璃底（`modalGlassBg` / 设置专用 `settingsGlassBg`），内层不得重复铺同色半透明底；透明玻璃不得让上层信息与下层信息叠在一起。新增页面与模态需通过 `TestAllPagesKeepGlassWithVibrancy`、`TestNoRawTransparentSeamsAroundWorkspace`、`TestEveryDialogUsesGlassMaterial` 与 `TestArcGlassRendersTransparentRootWithVibrancy`。
 - **任务与确认**：`tasks.Manager` 回调在锁外触发，可安全重入；同一互斥键同时只允许一个任务；历史有数量上限（默认 100）；完成后清空 `Cancel`。关闭窗口/退出遇长任务必须拦截并确认。
 - **时间与测试**：轮询等定时器通过注入的 `Timer` 在测试中用假时钟推进，**测试不 sleep、不依赖墙钟时序**。MyGo 1.0 headless 测试的视图只挂载一次，时间由 `Tester.Advance` 推进（输入步骤底部自动推进 16 ms 虚拟时钟），并行使用 tester/signal 的测试先调用 `ui.TakeTurn(t)`，并检查 `Tester.Untracked()` 与 `StaticEffects()`。需要超时的测试用 `context.WithTimeout` 或通道，不等待真实秒数。
 - **新交互用 MyGo 原生控件/能力**：按钮、列表、下拉、弹窗、快捷键、焦点环优先复用 `ui` 1.0 控件、base 控件与现有 `design.go` helper；不要自造一套近似控件。输入控件绑定 signal，结构与文本变化通过绑定/`ui.Show`/`ui.For`/`ui.Dynamic`，不在视图主体轮询状态。所有可交互元素提供可访问标签（`Role`、`Label`）与键盘操作，真实窗口的无障碍行为使用 MyGo 原生控件提供的 UIA 信息。
@@ -143,12 +144,12 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 - **不内置镜像源**：镜像源功能按产品要求移除。在线安装只使用 WSL 官方目录（`wsl --list --online` 与 `wsl --install -d <name> --no-launch`，经 `Backend.Install`），不下载 rootfs、不做测速/校验/回退，也不在设置页、发现与安装页保留镜像源入口或 `mirrors.json`。删除相关代码、测试、词条与文档，不留下隐藏开关或死代码。
 - **在线安装参数**：安装名称必须通过校验；已存在同名发行版或目标被占用时在调用前拒绝；旧版 WSL 不支持 `--no-launch` 时给出清晰错误。
 - **凭据**：不在 `actions.json`、`settings.json` 或日志中保存口令；sudo 只在交互终端运行。
-- **桌面集成**：托盘创建失败保留窗口入口；关闭到托盘只在托盘可用时生效；退出时 `quitting` 标志必须放行（`shouldHideOnClose` / `shouldPromptBusyOnClose` 的规则不得回退）。
+- **桌面集成**：托盘创建失败保留窗口入口；关闭到托盘只在托盘可用时生效；退出时 `quitting` 标志必须放行（`shouldHideOnClose` / `shouldPromptBusyOnClose` 的规则不得回退）。开机自启写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Lite WSL` 值（静默启动追加 `--minimized`）；设置页与安装向导都会写入，卸载时清除；`--minimized` 启动时窗口以 `Hidden` 创建并只驻留托盘（托盘不可用时回退显示窗口）。安装目录保留 `卸载 Lite WSL.lnk`（`LiteWsl.exe --uninstall`），并加入卸载清理清单。
 - **授权**：仓库按 GPL v3 发布；参考项目存在 GPL-3.0 与 BUSL-1.1 元数据冲突，只可参考行为，不得复制其源码、品牌、图标或前端资产；新增第三方依赖或资产需同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE`。
 
 ## 代码规范
 
-- **界面文字走 `a.t("key", args...)` / `i18n.T(lang, key, args...)`**：所有可见文字的中英文都写入 `internal/i18n/`（`catalog.go`、`visual.go`、`workbench.go`）。`TestCatalogComplete` 要求双向非空且不能中英相同（`app.title` 除外），`TestViewI18nKeysExist` 静态扫描 `a.t("...")`，缺失词条会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
+- **界面文字走 `a.t("English source text", args...)` / `i18n.TFor(lang, text, args...)`**：键就是英文源文，简体中文译文集中写在 `internal/i18n/zh_cn.go`（上下文消歧用 `a.tc(text, ctx)`，键为 `text|context`）。`TestCatalogComplete` 与 `TestViewI18nKeysExist` 由 `lite-kit/i18n/i18ncheck` 静态 AST 扫描 `internal/` 中的 `a.t` / `a.tc` 字面量，要求译文非空、与源文不同且占位符一致，缺失词条或死键都会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
 - **语言约定**：标识符、类型名、API 与 git 提交信息用**英文**；注释与面向本语言用户的项目说明可以用中文，沿用文件内既有风格。注释写完整句子，解释「为什么」和不变量（尤其是锁、代际、取消与失败不回滚等语义）。
 - **新依赖要克制**：先看标准库与 MyGo v1.0.0-beta.14 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架；新增或升级依赖时同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE` 中的版本与授权文本。
 - **测试约定**：
@@ -163,7 +164,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 ```sh
 # 导出常规预览（每个主题主页/设置/窄窗/空态/确认框等）
-LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestExportPreviews|TestWorkbenchV2Previews' -count=1
+LITE_WSL_PREVIEW_DIR="$PWD/dist/previews" go test ./internal/app -run 'TestExportPreviews|TestExportSetupPreviews|TestWorkbenchV2Previews' -count=1
 
 # 导出设备缩放与减弱动效矩阵（1×/1.25×/1.5×/2× × 浅深 × 中英 × 常规/减弱动效）
 LITE_WSL_GALLERY_DIR="$PWD/dist/gallery" go test ./internal/app -run TestGalleryAtDeviceScales -count=1
@@ -187,7 +188,7 @@ go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
 ## 版本与发行（CHANGELOG / Release）
 
 - **版本号唯一来源是 `mygo.json` 的 `version`**（不带 `v` 前缀格式是 `0.2.2`）。发版时同步更新：
-  - `mygo.json`、`internal/i18n/visual.go` 的 `settings.versionTag`（中英）、`installer/lite-wsl.nsi` 的 `APP_VERSION`、`scripts/build-installer-nsis.sh` 的兜底版本、`README.md` 的下载段、`docs/releases/vX.Y.Z.md`、`CHANGELOG.md`。
+  - `mygo.json`、`internal/app/updater.go` 的 `Version`、`internal/app/view_settings.go` 与 `internal/i18n/zh_cn.go` 的 `vX.Y.Z · settings.json`（含 `version_test.go` / `updates_backup_test.go`）、`installer/lite-wsl.nsi` 的 `APP_VERSION`、`scripts/build-installer-nsis.sh` 的兜底版本、`README.md` 的下载段、`docs/releases/vX.Y.Z.md`、`CHANGELOG.md`。
   - 改完后跑 `go test ./internal/app -run TestDisplayedVersionMatchesManifest`。
 - **发行说明**（`docs/releases/vX.Y.Z.md`）：标题 `# Lite WSL vX.Y.Z`；说明本轮范围、平台与包名（x64/ARM64）、升级方式与默认安装目录、验证边界（ARM64 未实机验证、未执行的写操作等）。
 - **CHANGELOG.md**：按版本倒序，标题 `## vX.Y.Z`；每版用简洁条目说明用户可感知的变化与限制，链接到对应发行说明。只写实际完成的内容，未验证项明确写出。

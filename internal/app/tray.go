@@ -42,7 +42,7 @@ func (a *App) trayToolTip() string {
 			running++
 		}
 	}
-	return a.t("tray.tooltip", running)
+	return a.t("Lite WSL · %d running", running)
 }
 
 func (a *App) trayTerminalDistro() (wsl.Distro, bool) {
@@ -63,36 +63,36 @@ func (a *App) trayTerminalDistro() (wsl.Distro, bool) {
 // BuildTrayMenu 生成托盘右键菜单：窗口、默认终端、刷新、按发行版分组的快捷操作与退出。
 func (a *App) BuildTrayMenu(show, refresh, quit func()) *mygo.Menu {
 	items := []*mygo.MenuItem{
-		{Label: a.t("tray.show"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
-		{Label: a.t("tray.terminal"), Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: a.t("Show window"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+		{Label: a.t("Open default terminal"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			if d, ok := a.trayTerminalDistro(); ok {
 				a.Launch("terminal", d, "")
 			} else {
-				a.Toast = a.t("tray.selectDistro")
+				a.Toast = a.t("Select or set a default distribution first")
 				a.invalidate()
 			}
 		}},
-		{Label: a.t("tray.refresh"), Click: func(*mygo.MenuItem, *mygo.Window) { refresh() }},
+		{Label: a.t("Refresh"), Click: func(*mygo.MenuItem, *mygo.Window) { refresh() }},
 		mygo.Separator(),
 	}
 	if len(a.Distros) == 0 {
-		items = append(items, &mygo.MenuItem{Label: a.t("tray.noDistros"), Disabled: true})
+		items = append(items, &mygo.MenuItem{Label: a.t("No distributions"), Disabled: true})
 	} else {
-		group := &mygo.MenuItem{Label: a.t("tray.distros"), Submenu: nil}
+		group := &mygo.MenuItem{Label: a.t("Distribution actions"), Submenu: nil}
 		for _, distro := range a.Distros {
 			d := distro
 			sub := []*mygo.MenuItem{
-				{Label: a.t("tray.openTerminal"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("terminal", d, "") }},
-				{Label: a.t("tray.openExplorer"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("explorer", d, "") }},
+				{Label: a.t("Open terminal"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("terminal", d, "") }},
+				{Label: a.t("Open File Explorer"), Click: func(*mygo.MenuItem, *mygo.Window) { a.Launch("explorer", d, "") }},
 			}
 			if d.State == wsl.Running {
-				sub = append(sub, &mygo.MenuItem{Label: a.t("tray.stopDistro"), Click: func(*mygo.MenuItem, *mygo.Window) {
+				sub = append(sub, &mygo.MenuItem{Label: a.t("Stop distribution…"), Click: func(*mygo.MenuItem, *mygo.Window) {
 					show()
 					a.AskLifecycle("stop", d)
 					a.invalidate()
 				}})
 			} else if d.State == wsl.Stopped {
-				sub = append(sub, &mygo.MenuItem{Label: a.t("tray.startDistro"), Click: func(*mygo.MenuItem, *mygo.Window) {
+				sub = append(sub, &mygo.MenuItem{Label: a.t("Start distribution"), Click: func(*mygo.MenuItem, *mygo.Window) {
 					a.runLifecycle("start", d)
 					a.invalidate()
 				}})
@@ -104,7 +104,7 @@ func (a *App) BuildTrayMenu(show, refresh, quit func()) *mygo.Menu {
 		}
 		items = append(items, group)
 	}
-	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: a.t("tray.quit"), Click: func(*mygo.MenuItem, *mygo.Window) { quit() }})
+	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: a.t("Quit"), Click: func(*mygo.MenuItem, *mygo.Window) { quit() }})
 	return mygo.NewMenu(items)
 }
 

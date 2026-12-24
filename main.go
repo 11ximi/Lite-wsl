@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
-	"sync"
 	"sync/atomic"
 	"time"
 
+	kitplatform "github.com/11ximi/lite-kit/platform"
 	"github.com/egoist/mygo"
 
 	"lite-wsl/internal/actions"
@@ -20,6 +20,7 @@ import (
 	"lite-wsl/internal/config"
 	"lite-wsl/internal/platform"
 	"lite-wsl/internal/settings"
+	"lite-wsl/internal/setup"
 	"lite-wsl/internal/tasks"
 	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
@@ -42,8 +43,12 @@ func main() {
 	setupSource := flag.String("source", "", "安装源目录（默认使用当前程序所在目录）")
 	setupDir := flag.String("dir", "", "安装或卸载目标目录")
 	setupRemoveData := flag.Bool("remove-data", false, "卸载时同时删除用户配置目录")
+	minimizedStart := flag.Bool("minimized", false, "静默启动：仅驻留系统托盘，不显示主窗口")
 	flag.Parse()
 
+	if setup.IsUninstallerName(os.Args[0]) {
+		*uninstallMode = true
+	}
 	if *setupMode || *uninstallMode || *uninstallWorker {
 		runSetupCommand(*setupMode, *uninstallMode, *uninstallWorker, *setupSilent, *setupSource, *setupDir, *setupRemoveData)
 		return
@@ -97,6 +102,21 @@ func main() {
 	if loadErr != nil {
 		a.Toast = loadErr.Error()
 	}
+	// 开机自启以 Windows 当前用户 Run 注册表项为准：启动时用它校准设置页显示，
+	// 设置保存时再写回，避免安装向导写入后与应用设置不一致。
+	if runtime.GOOS == "windows" && !*demo {
+		sys := setup.DefaultSystem()
+		if enabled, silent := sys.ReadAutostart(); enabled != a.Settings.LaunchAtStartup || silent != a.Settings.StartMinimized {
+			a.Settings.LaunchAtStartup, a.Settings.StartMinimized = enabled, silent
+		}
+		a.StartupApply = func(enabled, silent bool) error {
+			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			return sys.SetAutostart(filepath.Dir(exe), enabled, silent)
+		}
+	}
 	a.ThemeApply = func(name string) {
 		if name == "system" {
 			mygo.Theme.SetSource(mygo.ThemeSystem)
@@ -121,7 +141,14 @@ func main() {
 			updater = app.NewAutoUpdater(a, platform.ExecRunner{}, app.Version, runtime.GOARCH)
 			a.Updates = updater
 		}
-		win := mygo.NewWindow(mainWindowOptions(a))
+		opts := mainWindowOptions(a)
+		// 静默启动由 --minimized 触发（开机自启 Run 项带同一参数）：窗口先不显示，
+		// 托盘初始化失败时再回退显示窗口，避免用户失去入口。
+		opts.Hidden = *minimizedStart
+		if *minimizedStart {
+			a.SetWindowVisible(false)
+		}
+		win := mygo.NewWindow(opts)
 		if e := win.SetIcon(app.WindowIcon()); e != nil {
 			log.Println("窗口图标不可用:", e)
 		}
@@ -170,6 +197,10 @@ func main() {
 			}
 		}
 		setupTray()
+		if *minimizedStart && tray == nil {
+			win.Show()
+			win.Focus()
+		}
 
 		// quitting 区分用户主动退出与普通关窗；退出时 OnClose 不能再拦成托盘。
 		var quitting atomic.Bool
@@ -216,34 +247,15 @@ func main() {
 			a.NotifyChanged()
 		})
 		mygo.App.OnQuitCanceled(func() { quitting.Store(false); a.Confirm = nil; a.NotifyChanged() })
-		var hideTrimMu sync.Mutex
-		var hideTrimTimer *time.Timer
-		cancelHideTrim := func() {
-			hideTrimMu.Lock()
-			if hideTrimTimer != nil {
-				hideTrimTimer.Stop()
-				hideTrimTimer = nil
-			}
-			hideTrimMu.Unlock()
-		}
-		scheduleHideTrim := func() {
-			hideTrimMu.Lock()
-			if hideTrimTimer != nil {
-				hideTrimTimer.Stop()
-			}
-			// 晚于 MyGo 内部的 frameIdle(2s) 触发：等待 D3D11 纹理/字形图集/shaping
-			// 缓存释放后，再回收 Go 堆并裁剪进程工作集，显著降低托盘与最小化驻留内存。
-			hideTrimTimer = time.AfterFunc(2500*time.Millisecond, func() {
-				if alive.Load() && (!win.IsVisible() || win.IsMinimized()) {
-					platform.TrimProcessMemory()
-				}
-			})
-			hideTrimMu.Unlock()
-		}
+		hideTrimmer := kitplatform.NewIdleTrimmer(kitplatform.DefaultIdleTrimDelay, func() bool {
+			return alive.Load() && (!win.IsVisible() || win.IsMinimized())
+		})
+		cancelHideTrim := hideTrimmer.Cancel
+		scheduleHideTrim := hideTrimmer.Schedule
 
 		win.OnClosed(func() {
 			alive.Store(false)
-			cancelHideTrim()
+			hideTrimmer.Close()
 			cancelApp()
 			if poller != nil {
 				poller.Stop()
@@ -254,7 +266,7 @@ func main() {
 		})
 		mygo.App.OnQuit(func() {
 			alive.Store(false)
-			cancelHideTrim()
+			hideTrimmer.Close()
 			cancelApp()
 			if poller != nil {
 				poller.Stop()
@@ -385,6 +397,9 @@ func main() {
 		a.Loading = true
 		if os.Getenv("LITE_WSL_STARTUP_LOG") != "" {
 			_ = os.WriteFile(os.Getenv("LITE_WSL_STARTUP_LOG"), []byte(fmt.Sprintf("main_start=%s window_ready=%s elapsed_ms=%.1f endpoint=window_content_created\n", processStarted.Format(time.RFC3339Nano), time.Now().Format(time.RFC3339Nano), float64(time.Since(processStarted).Microseconds())/1000)), 0600)
+		}
+		if *minimizedStart {
+			poller.Configure(time.Duration(a.Settings.PollSeconds)*time.Second, false)
 		}
 		poller.Start(appContext)
 		if updater != nil {

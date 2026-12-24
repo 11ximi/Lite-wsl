@@ -13,9 +13,9 @@ func (a *App) viewBackup() {
 	beginPageSignals(a)
 	d := design()
 	ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-		pageHeader(a.t("page.backup"), a.t("desc.backup"), nil)
+		pageHeader(a.t("Import & backup"), a.t("Move, preserve or clone an environment with tar archives."), nil)
 		ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.viewBackupBody(d) })
-		ui.Text(a.t("task.cancelHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Padding(0, 4))
+		ui.Text(a.t("Cancel only stops the UI wait; it does not roll back or stop the WSL job.")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Padding(0, 4))
 		ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.viewBackupHistory() })
 	})
 }
@@ -25,20 +25,20 @@ func (a *App) viewBackupBody(d designTokens) {
 	panel().Style(s.Gap(14)).Children(func() {
 		switch a.BackupTab {
 		case 0:
-			sectionHeading(a.t("backup.importTitle"), a.t("backup.importHint"), "")
-			ui.Text(a.t("backup.importNew")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+			sectionHeading(a.t("Import a tar archive"), a.t("Create a new WSL 2 distribution alongside your existing environments."), "")
+			ui.Text(a.t("Import creates a new distribution from an archive. Enter a new name.")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
 			separator()
-			field("import-name", a.t("backup.name"), a.t("backup.nameHint"), &a.ImportName)
-			a.pathField("import-dir", "import-directory", a.t("backup.dir"), a.t("backup.dirHint"), &a.ImportDir, "new-directory")
-			a.pathField("import-archive", "import-file", a.t("backup.archive"), a.t("backup.archiveHint"), &a.ImportArchive, "open-tar")
+			field("import-name", a.t("New distribution name"), a.t("Use an unregistered name, such as Ubuntu-Work."), &a.ImportName)
+			a.pathField("import-dir", "import-directory", a.t("Install directory (absolute, must not exist)"), a.t("For example D:\\WSL\\Ubuntu-Work; the directory must not exist."), &a.ImportDir, "new-directory")
+			a.pathField("import-archive", "import-file", a.t("tar archive path (absolute)"), a.t("Enter a full Windows path, such as D:\\Backups\\ubuntu.tar."), &a.ImportArchive, "open-tar")
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-				actionButton(a.t("backup.verifyArchive"), "check", secondary).Disabled(a.ArchiveVerifying || strings.TrimSpace(a.ImportArchive) == "").OnClick(func() {
+				actionButton(a.t("Verify archive"), "check", secondary).Disabled(a.ArchiveVerifying || strings.TrimSpace(a.ImportArchive) == "").OnClick(func() {
 					a.VerifyArchive(a.ImportArchive)
 					a.invalidate()
 				})
 				if a.ArchiveVerifying && a.archiveVerifyMatches(a.ImportArchive) {
 					ui.Icon(iconSVG("refresh")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
-					ui.Text(a.t("backup.verifying")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
+					ui.Text(a.t("Verifying archive…")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
 				}
 			})
 			if a.archiveVerifyMatches(a.ImportArchive) {
@@ -46,14 +46,14 @@ func (a *App) viewBackupBody(d designTokens) {
 				notice(a.ArchiveVerifyMsg, false)
 			}
 		case 1:
-			sectionHeading(a.t("backup.exportTitle"), a.t("backup.exportHint"), "")
+			sectionHeading(a.t("Preserve an environment"), a.t("Export the selected distribution to a new tar file without overwriting archives."), "")
 			a.viewBackupTarget()
-			a.pathField("export-path", "export-file", a.t("backup.archive"), a.t("backup.archiveHint"), &a.ExportPath, "save-tar")
+			a.pathField("export-path", "export-file", a.t("tar archive path (absolute)"), a.t("Enter a full Windows path, such as D:\\Backups\\ubuntu.tar."), &a.ExportPath, "save-tar")
 		case 2:
-			sectionHeading(a.t("backup.cloneTitle"), a.t("backup.cloneHint"), "")
+			sectionHeading(a.t("Clone an existing environment"), a.t("Create a copy through a temporary archive, cleaned up after the task."), "")
 			a.viewBackupTarget()
-			field("clone-name", a.t("backup.name"), a.t("backup.nameHint"), &a.CloneName)
-			a.pathField("clone-dir", "clone-directory", a.t("backup.dir"), a.t("backup.dirHint"), &a.CloneDir, "new-directory")
+			field("clone-name", a.t("New distribution name"), a.t("Use an unregistered name, such as Ubuntu-Work."), &a.CloneName)
+			a.pathField("clone-dir", "clone-directory", a.t("Install directory (absolute, must not exist)"), a.t("For example D:\\WSL\\Ubuntu-Work; the directory must not exist."), &a.CloneDir, "new-directory")
 		}
 		notice(a.BackupErr, true)
 		notice(a.BackupMsg, false)
@@ -61,11 +61,11 @@ func (a *App) viewBackupBody(d designTokens) {
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
 			switch a.BackupTab {
 			case 0:
-				actionButton(a.t("backup.import"), "install", primary).OnClick(func() { a.DoImport(); a.invalidate() })
+				actionButton(a.t("Import tar"), "install", primary).OnClick(func() { a.DoImport(); a.invalidate() })
 			case 1:
-				actionButton(a.t("backup.export"), "backup", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoExport(); a.invalidate() })
+				actionButton(a.t("Export tar"), "backup", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoExport(); a.invalidate() })
 			case 2:
-				actionButton(a.t("backup.clone"), "distros", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoClone(); a.invalidate() })
+				actionButton(a.t("Clone"), "distros", primary).Disabled(!a.backupTargetAvailable()).OnClick(func() { a.DoClone(); a.invalidate() })
 			}
 		})
 	})
@@ -77,7 +77,7 @@ func (a *App) viewBackupHistory() {
 	}
 	d := design()
 	panel().Style(s.Gap(10)).Children(func() {
-		sectionHeading(a.t("backup.historyTitle"), a.t("backup.historyHint"), "")
+		sectionHeading(a.t("Backup history"), a.t("Records SHA-256, size and time of successful exports; backup files are never deleted."), "")
 		if a.BackupHistoryErr != "" {
 			notice(a.BackupHistoryErr, true)
 		}
@@ -94,7 +94,7 @@ func (a *App) viewBackupHistory() {
 						ui.Textf("%s · %s", e.Distro, formatBytesIEC(uint64(max(e.Size, 0)))).Style(s.FontSize(metaSize), s.TextColor(d.Text2), s.SingleLine(true))
 						ui.Text(filepath.Base(e.Path)+" · "+e.CreatedAt+" · "+shortHash(e.SHA256)).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true)).Tooltip(e.Path + "\nSHA-256 " + e.SHA256)
 					})
-					actionButton(a.t("backup.verifyArchive"), "check", ghost).Disabled(a.ArchiveVerifying).OnClick(func() {
+					actionButton(a.t("Verify archive"), "check", ghost).Disabled(a.ArchiveVerifying).OnClick(func() {
 						a.VerifyArchive(e.Path)
 						a.invalidate()
 					})
@@ -106,7 +106,7 @@ func (a *App) viewBackupHistory() {
 			})
 		}
 		if len(a.BackupHistory) == 0 {
-			ui.Text(a.t("backup.historyEmpty")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+			ui.Text(a.t("No backup history yet")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
 		}
 	})
 }
@@ -141,8 +141,8 @@ func (a *App) backupTargetAvailable() bool { _, ok := a.backupDistro(); return o
 
 func (a *App) viewBackupTabs() {
 	a.BackupTab = max(0, min(2, a.BackupTab))
-	seg := ui.Segmented(pageChoiceSignal(a, &a.BackupTab), a.t("backup.importTab"), a.t("backup.exportTab"), a.t("backup.cloneTab"))
-	seg.Key("backup-tabs").Label(a.t("page.backup")).Style(s.Width(s.Fill), s.Height(38))
+	seg := ui.Segmented(pageChoiceSignal(a, &a.BackupTab), a.t("Import"), a.t("Export"), a.t("Clone environment"))
+	seg.Key("backup-tabs").Label(a.t("Import & backup")).Style(s.Width(s.Fill), s.Height(38))
 }
 
 func (a *App) viewBackupTarget() {
@@ -153,9 +153,9 @@ func (a *App) viewBackupTarget() {
 		value = identity(target)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
-		ui.Text(a.t("backup.target")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
+		ui.Text(a.t("Target distribution")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
 		if len(a.Distros) == 0 {
-			ui.Text(a.t("backup.noDistros")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+			ui.Text(a.t("No distributions to export or clone. Install or import one first.")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
 			return
 		}
 		options := make([]string, 0, len(a.Distros))
@@ -172,6 +172,6 @@ func (a *App) viewBackupTarget() {
 			}
 			return id
 		})
-		sel.Key("backup-target").OnChange(func() { a.BackupTarget = sig.Get(); a.BackupErr, a.BackupMsg = "", ""; a.invalidate() }).Label(a.t("backup.target")).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2))
+		sel.Key("backup-target").OnChange(func() { a.BackupTarget = sig.Get(); a.BackupErr, a.BackupMsg = "", ""; a.invalidate() }).Label(a.t("Target distribution")).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2))
 	})
 }

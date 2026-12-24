@@ -80,7 +80,7 @@ func (a *App) viewManagement(d wsl.Distro) {
 	tok := design()
 	rev := a.revisionSignal()
 	ui.Show(func() bool { rev.Get(); return a.DetailBusy }, func() {
-		ui.Text(a.t("status.loading")).Style(s.FontSize(metaSize), s.TextColor(tok.Muted))
+		ui.Text(a.t("Loading…")).Style(s.FontSize(metaSize), s.TextColor(tok.Muted))
 	}, func() {
 		caps := a.DetailCaps
 		path := d.Path
@@ -89,7 +89,7 @@ func (a *App) viewManagement(d wsl.Distro) {
 		}
 		pathMeta := ""
 		if path != "" {
-			pathMeta = fmt.Sprintf(a.t("manage.currentPath"), path)
+			pathMeta = fmt.Sprintf(a.t("Current path: %s"), path)
 		}
 		vhdMeta := ""
 		if a.DetailInfo.VHDKnown {
@@ -97,11 +97,11 @@ func (a *App) viewManagement(d wsl.Distro) {
 			if a.DetailInfo.VHDCapacityKnown {
 				capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
 			}
-			vhdMeta = fmt.Sprintf(a.t("manage.vhdMeta"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
+			vhdMeta = fmt.Sprintf(a.t("VHDX file %s · virtual capacity %s"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText)
 		}
 		diskMeta := vhdMeta
 		if a.DetailInfo.DiskUsage.Known {
-			diskMeta = fmt.Sprintf(a.t("manage.diskUsageMeta"),
+			diskMeta = fmt.Sprintf(a.t("Linux used %s / %s · free %s"),
 				formatBytesIEC(a.DetailInfo.DiskUsage.UsedBytes),
 				formatBytesIEC(a.DetailInfo.DiskUsage.TotalBytes),
 				formatBytesIEC(a.DetailInfo.DiskUsage.AvailableBytes))
@@ -114,55 +114,55 @@ func (a *App) viewManagement(d wsl.Distro) {
 
 		// 1. 存储与位置
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			settingGroupLabel(a.t("manage.groupStorage"))
+			settingGroupLabel(a.t("Storage & location"))
 			settingGroup().Children(func() {
-				manageRow("disk", tok.Accent, a.t("manage.diskAnalysis"), a.t("manage.diskAnalysisDesc"), diskMeta, func() {
-					actionButton(a.t("manage.refreshAnalysis"), "refresh", ghost).OnClick(func() {
+				manageRow("disk", tok.Accent, a.t("Disk space"), a.t("Shows Linux filesystem usage separately from the VHDX file size and virtual capacity. Stopped distros are not started automatically."), diskMeta, func() {
+					actionButton(a.tc("Refresh", "analysis"), "refresh", ghost).OnClick(func() {
 						a.LoadDetails()
 						a.invalidate()
 					})
 				})
 				insetSeparator()
-				manageRow("disk", tok.Success, a.t("manage.compact"), a.t("manage.compactDesc"), "", func() {
+				manageRow("disk", tok.Success, a.t("Compact and reclaim space"), a.t("Reclaim Windows disk space released by deleted Linux files; the distro must be stopped."), "", func() {
 					if d.Version != 2 {
-						badge(a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
+						badge(a.t("WSL 2 only"), tok.Text3, tok.SubtleFill)
 						return
 					}
 					if !caps.Compact {
-						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						badge(a.t("Unsupported by WSL"), tok.Text3, tok.SubtleFill)
 						return
 					}
 					if d.State != wsl.Stopped {
-						badge(a.t("manage.requiresStopped"), tok.Warning, tok.WarningSoft)
+						badge(a.t("Requires stopping distro"), tok.Warning, tok.WarningSoft)
 						return
 					}
-					actionButton(a.t("manage.compactBtn"), "disk", secondary).OnClick(func() {
+					actionButton(a.t("Compact now"), "disk", secondary).OnClick(func() {
 						a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: "compact"}
 						a.invalidate()
 					})
 				})
 				insetSeparator()
-				manageRow("folder", tok.Accent, a.t("manage.move"), a.t("manage.moveDesc"), pathMeta, func() {
+				manageRow("folder", tok.Accent, a.t("Move installation"), a.t("Move the distribution virtual disk and registration to a new absolute path. Stop the distro first."), pathMeta, func() {
 					if !caps.Move {
-						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						badge(a.t("Unsupported by WSL"), tok.Text3, tok.SubtleFill)
 						return
 					}
-					actionButton(a.t("manage.moveBtn"), "move", secondary).OnClick(func() {
+					actionButton(a.t("Move…"), "move", secondary).OnClick(func() {
 						a.openManageModal("move", "")
 						a.invalidate()
 					})
 				})
 				insetSeparator()
-				manageRow("disk", tok.Accent, a.t("manage.resize"), a.t("manage.resizeDesc"), vhdMeta, func() {
+				manageRow("disk", tok.Accent, a.t("Expand disk"), a.t("Expand the maximum WSL 2 virtual disk (VHDX) capacity. Shut down all WSL first."), vhdMeta, func() {
 					if !caps.Resize {
-						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						badge(a.t("Unsupported by WSL"), tok.Text3, tok.SubtleFill)
 						return
 					}
 					if d.Version != 2 {
-						badge(a.t("manage.wsl2Only"), tok.Text3, tok.SubtleFill)
+						badge(a.t("WSL 2 only"), tok.Text3, tok.SubtleFill)
 						return
 					}
-					actionButton(a.t("manage.resizeBtn"), "plus", secondary).OnClick(func() {
+					actionButton(a.t("Resize…"), "plus", secondary).OnClick(func() {
 						a.openManageModal("resize", "")
 						a.invalidate()
 					})
@@ -172,25 +172,25 @@ func (a *App) viewManagement(d wsl.Distro) {
 
 		// 2. 环境设置
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			settingGroupLabel(a.t("manage.groupEnv"))
+			settingGroupLabel(a.t("Environment"))
 			settingGroup().Children(func() {
-				manageRow("user", tok.Success, a.t("manage.user"), a.t("manage.userDesc"), "", func() {
+				manageRow("user", tok.Success, a.t("Set default user"), a.t("Set the default Linux user when launching a terminal (must already exist)."), "", func() {
 					if !caps.DefaultUser {
-						badge(a.t("manage.notSupported"), tok.Text3, tok.SubtleFill)
+						badge(a.t("Unsupported by WSL"), tok.Text3, tok.SubtleFill)
 						return
 					}
-					actionButton(a.t("manage.userBtn"), "user", secondary).OnClick(func() {
+					actionButton(a.t("Change…"), "user", secondary).OnClick(func() {
 						a.openManageModal("user", "")
 						a.invalidate()
 					})
 				})
 				insetSeparator()
-				manageRow("star", tok.Warning, a.t("manage.defaultTitle"), a.t("manage.defaultDesc"), "", func() {
+				manageRow("star", tok.Warning, a.t("Default distribution"), a.t("Use this distribution when running wsl.exe without specifying a name."), "", func() {
 					if d.Default {
-						badge(a.t("manage.isDefault"), tok.Accent, tok.AccentSoft)
+						badge(a.tc("Default", "manage"), tok.Accent, tok.AccentSoft)
 						return
 					}
-					actionButton(a.t("distro.setDefault"), "star", secondary).OnClick(func() {
+					actionButton(a.t("Set default"), "star", secondary).OnClick(func() {
 						a.runLifecycle("default", d)
 						a.invalidate()
 					})
@@ -200,10 +200,10 @@ func (a *App) viewManagement(d wsl.Distro) {
 
 		// 3. 危险操作
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			ui.Text(a.t("detail.dangerZone")).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(tok.Danger), s.Padding(0, 4))
+			ui.Text(a.t("Danger zone")).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(tok.Danger), s.Padding(0, 4))
 			ui.Column().Style(s.Width(s.Fill), s.Radius(cardRadius), s.Background(tok.DangerSoft), s.BorderWidth(1), s.BorderColor(mix(tok.DangerSoft, tok.Danger, 0.25))).Children(func() {
-				manageRow("trash", tok.Danger, a.t("confirm.unregister.title"), a.t("detail.dangerHint"), "", func() {
-					actionButton(a.t("distro.unregister"), "trash", dangerSolid).OnClick(func() {
+				manageRow("trash", tok.Danger, a.t("Unregister distribution"), a.t("Unregistering permanently removes this distribution and its virtual disk. Export a backup first."), "", func() {
+					actionButton(a.t("Unregister"), "trash", dangerSolid).OnClick(func() {
 						a.AskLifecycle("unregister", d)
 						a.invalidate()
 					})
@@ -260,11 +260,11 @@ func (a *App) viewManageModal() {
 			title, desc, iconName, reqBadge := "", "", "wrench", ""
 			switch op {
 			case "move":
-				title, desc, iconName, reqBadge = a.t("manage.move"), a.t("manage.moveDesc"), "folder", a.t("manage.requiresStopped")
+				title, desc, iconName, reqBadge = a.t("Move installation"), a.t("Move the distribution virtual disk and registration to a new absolute path. Stop the distro first."), "folder", a.t("Requires stopping distro")
 			case "resize":
-				title, desc, iconName, reqBadge = a.t("manage.resize"), a.t("manage.resizeDesc"), "disk", a.t("manage.requiresShutdown")
+				title, desc, iconName, reqBadge = a.t("Expand disk"), a.t("Expand the maximum WSL 2 virtual disk (VHDX) capacity. Shut down all WSL first."), "disk", a.t("Requires WSL shutdown")
 			case "user":
-				title, desc, iconName = a.t("manage.user"), a.t("manage.userDesc"), "user"
+				title, desc, iconName = a.t("Set default user"), a.t("Set the default Linux user when launching a terminal (must already exist)."), "user"
 			}
 
 			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
@@ -280,7 +280,7 @@ func (a *App) viewManageModal() {
 						ui.Text(reqBadge).Style(s.FontSize(captionSize), s.TextColor(tok.Warning))
 					}
 				})
-				iconButton(a.t("common.close"), "close").OnClick(func() {
+				iconButton(a.t("Close"), "close").OnClick(func() {
 					a.ManageModalOp = ""
 					a.ManageValue = ""
 					a.invalidate()
@@ -292,20 +292,20 @@ func (a *App) viewManageModal() {
 			switch op {
 			case "move":
 				if cur := d.Path; cur != "" {
-					ui.Textf(a.t("manage.currentPath"), cur).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(tok.Text2))
+					ui.Textf(a.t("Current path: %s"), cur).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(tok.Text2))
 				}
-				a.pathField("manage-move-input", "manage-directory", title, a.t("manage.movePlaceholder"), &a.ManageValue, "new-directory")
+				a.pathField("manage-move-input", "manage-directory", title, a.t("e.g. D:\\WSL\\Ubuntu"), &a.ManageValue, "new-directory")
 			case "resize":
 				if a.DetailInfo.VHDKnown {
 					capText := "—"
 					if a.DetailInfo.VHDCapacityKnown {
 						capText = formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
 					}
-					ui.Textf(a.t("manage.currentVhd"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText).
+					ui.Textf(a.t("File size %s / Virtual %s"), formatBytesIEC(uint64(max(a.DetailInfo.VHDBytes, 0))), capText).
 						Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(tok.Text2))
 				}
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(a.t("manage.presets")).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(tok.Text3))
+					ui.Text(a.t("Presets")).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(tok.Text3))
 					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
 						for _, preset := range []string{"64GB", "128GB", "256GB", "512GB", "1TB"} {
 							pVal := preset
@@ -321,20 +321,20 @@ func (a *App) viewManageModal() {
 						}
 					})
 				})
-				field("manage-resize-input", title, a.t("manage.resizePlaceholder"), &a.ManageValue)
+				field("manage-resize-input", title, a.t("e.g. 256GB"), &a.ManageValue)
 			case "user":
-				field("manage-user-input", title, a.t("manage.userPlaceholder"), &a.ManageValue)
+				field("manage-user-input", title, a.t("e.g. ubuntu"), &a.ManageValue)
 			}
 
 			separator()
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				actionButton(a.t("common.cancel"), "", secondary).OnClick(func() {
+				actionButton(a.t("Cancel"), "", secondary).OnClick(func() {
 					a.ManageModalOp = ""
 					a.ManageValue = ""
 					a.invalidate()
 				})
 				val := strings.TrimSpace(a.ManageValue)
-				actionButton(a.t("common.confirm"), "check", primary).Disabled(val == "").OnClick(func() {
+				actionButton(a.t("Confirm"), "check", primary).Disabled(val == "").OnClick(func() {
 					a.ManageModalOp = ""
 					a.Confirm = &Confirm{Kind: "manage", Distro: d, Input: op, Text: val}
 					a.invalidate()
@@ -347,10 +347,10 @@ func (a *App) viewManageModal() {
 func (a *App) runManagement(d wsl.Distro, op, value string) {
 	b, ok := a.Backend.(AdvancedBackend)
 	if !ok {
-		a.DetailErr = a.t("manage.unsupported")
+		a.DetailErr = a.t("Management capabilities are unavailable. Refresh details or use Store WSL supporting these options.")
 		return
 	}
-	_, e := a.Tasks.Submit(a.taskContext(), "manage:"+d.Name, "manage", a.t("detail.management")+" "+d.Name, func(ctx context.Context, stage func(string)) error { stage(op); return b.Manage(ctx, d, op, value) })
+	_, e := a.Tasks.Submit(a.taskContext(), "manage:"+d.Name, "manage", a.t("Manage")+" "+d.Name, func(ctx context.Context, stage func(string)) error { stage(op); return b.Manage(ctx, d, op, value) })
 	if e != nil {
 		a.DetailErr = e.Error()
 	}

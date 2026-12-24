@@ -97,25 +97,25 @@ func parseResourceIssues(note string) []resourceIssue {
 func (a *App) resourceIssueCopy(kind resourceIssueKind) (reasonKey, hintKey string) {
 	switch kind {
 	case resourceIssueService:
-		return "mon.issueService", "mon.issueServiceHint"
+		return "WSL is failing or not responding", "It may have crashed or its service failed; try restarting WSL."
 	case resourceIssueSample:
-		return "mon.issueSample", "mon.issueSampleHint"
+		return "The resource sampling command failed inside the distribution", "WSL or the distribution may be temporarily unhealthy; restart WSL if this persists."
 	case resourceIssueStopped:
-		return "mon.issueStopped", "mon.issueStoppedHint"
+		return "The distribution is not running", "Start the distribution to resume resource sampling."
 	case resourceIssueFormat:
-		return "mon.issueFormat", "mon.issueFormatHint"
+		return "The sampling output could not be parsed", "The app may not understand this WSL output; no system data was changed. Update the app or report it."
 	case resourceIssuePermission:
-		return "mon.issuePermission", "mon.issuePermissionHint"
+		return "This account cannot access WSL", "Check account permissions or the WSL service configuration; restarting WSL usually will not fix this."
 	case resourceIssueUnavailable:
-		return "mon.issueUnavailable", "mon.issueUnavailableHint"
+		return "WSL is not installed or unavailable", "Check that Windows Subsystem for Linux is installed and enabled."
 	case resourceIssueFeature:
-		return "mon.issueFeature", "mon.issueFeatureHint"
+		return "The Windows WSL feature is not enabled", "Enable WSL in Windows Features and restart Windows."
 	case resourceIssueVirtualization:
-		return "mon.issueVirtualization", "mon.issueVirtualizationHint"
+		return "Virtualization is unavailable", "Enable virtualization in firmware or check the Virtual Machine Platform feature."
 	case resourceIssueCanceled:
-		return "mon.issueCanceled", "mon.issueCanceledHint"
+		return "Resource sampling was canceled", "The operation did not finish; refresh the resource data to try again."
 	default:
-		return "mon.issueOther", "mon.issueOtherHint"
+		return "Resource sampling could not complete", "Check that the distribution is healthy; restart WSL if the failure persists."
 	}
 }
 
@@ -150,17 +150,17 @@ func (a *App) resourceNotice() string {
 		}
 		subject := strings.TrimSpace(group.names[0])
 		if len(group.names) > 1 {
-			subject = a.t("mon.multipleDistros", len(group.names))
+			subject = a.t("%d distributions", len(group.names))
 		}
 		reasonKey, hintKey := a.resourceIssueCopy(group.kind)
 		if subject == "" {
-			parts = append(parts, a.t("mon.sampleIssueNoName", a.t(reasonKey), a.t(hintKey)))
+			parts = append(parts, a.t("%s. %s", a.t(reasonKey), a.t(hintKey)))
 			continue
 		}
-		parts = append(parts, a.t("mon.sampleIssue", subject, a.t(reasonKey), a.t(hintKey)))
+		parts = append(parts, a.t("%s: %s. %s", subject, a.t(reasonKey), a.t(hintKey)))
 	}
 	if a.ResourceTimeout {
-		parts = append(parts, a.t("mon.sampleTimeout"))
+		parts = append(parts, a.t("Sampling timed out; the system may be busy or unresponsive. Retry later, and restart WSL if this keeps happening."))
 	}
 	return strings.Join(parts, " ")
 }
@@ -235,11 +235,11 @@ func (a *App) restartWSL() {
 		return
 	}
 	if a.Tasks != nil && a.Tasks.BusyAny() {
-		a.Toast = a.t("mon.restartBusy")
+		a.Toast = a.t("A task is still running. Wait for it to finish or cancel it before restarting WSL.")
 		return
 	}
 	a.ResourceRestarting = true
-	a.Toast = a.t("mon.restarting")
+	a.Toast = a.t("Restarting WSL…")
 	async(a, func(ctx context.Context) (bool, error) {
 		if err := a.Backend.Lifecycle(ctx, "shutdown", wsl.Distro{}); err != nil {
 			return false, err
@@ -249,7 +249,7 @@ func (a *App) restartWSL() {
 	}, func(_ bool, err error) {
 		a.ResourceRestarting = false
 		if err != nil {
-			a.Toast = a.t("mon.restartFailed", a.localizeFailureReason(err.Error()))
+			a.Toast = a.t("Failed to restart WSL: %s", a.localizeFailureReason(err.Error()))
 			return
 		}
 		a.ResourceFailure = 0
@@ -259,7 +259,7 @@ func (a *App) restartWSL() {
 		a.Resources = map[string]wsl.Resources{}
 		a.ResourceHistory = map[string]*distroResourceHistory{}
 		a.RebuildResourceLabels()
-		a.Toast = a.t("mon.restarted")
+		a.Toast = a.t("WSL has been restarted.")
 		a.Refresh()
 	})
 }

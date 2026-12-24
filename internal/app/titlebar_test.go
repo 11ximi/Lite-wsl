@@ -44,11 +44,11 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 						t.Fatalf("按钮侵入原生窗口按钮安全区: %s %+v", node.Name, node.Bounds)
 					}
 				}
-				drag, ok := tt.AccessByRole(ui.RoleGroup, a.t("titlebar.drag"))
+				drag, ok := tt.AccessByRole(ui.RoleGroup, a.t("Application title bar drag area"))
 				if !ok || drag.Bounds.X+drag.Bounds.W > nativeLeft || drag.Bounds.Y < 0 || drag.Bounds.Y+drag.Bounds.H > applicationTitleBarHeight {
 					t.Fatalf("拖动区越界或侵占原生按钮区: %+v", drag.Bounds)
 				}
-				cmd, ok := tt.AccessNamed(a.t("cmd.trigger"))
+				cmd, ok := tt.AccessNamed(a.t("Command palette"))
 				if !ok || cmd.Bounds.Y < 0 || cmd.Bounds.Y+cmd.Bounds.H > applicationTitleBarHeight || cmd.Bounds.X+cmd.Bounds.W > nativeLeft {
 					t.Fatalf("命令栏入口位置异常：%v %+v", ok, cmd.Bounds)
 				}
@@ -59,9 +59,9 @@ func TestTitleBarBrandAndNativeButtonReservation(t *testing.T) {
 					t.Fatalf("窄窗应回退为紧凑搜索图标按钮，实际宽度=%.1f", cmd.Bounds.W)
 				}
 				// 全局入口集成在标题栏内，同时避开原生窗口三键；宽窗且侧栏展开时不重复展示侧栏已有入口。
-				keys := []string{"common.refresh", "nav.settings"}
+				keys := []string{"Refresh", "Settings"}
 				if float32(width) < workbenchBreakpoint {
-					keys = append(keys, "header.import", "header.install")
+					keys = append(keys, "Import distribution", "Install distribution")
 				}
 				for _, key := range keys {
 					label := a.t(key)

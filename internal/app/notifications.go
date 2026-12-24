@@ -14,12 +14,12 @@ func (a *App) notifyTask(task tasks.Task) {
 	body := task.Title
 	switch task.State {
 	case tasks.Failed:
-		title = a.t("notify.taskFailed")
+		title = a.t("Task failed")
 		if task.Err != "" {
 			body += ": " + task.Err
 		}
 	case tasks.Succeeded:
-		title = a.t("notify.taskDone")
+		title = a.t("Task completed")
 	default:
 		return
 	}
@@ -31,5 +31,5 @@ func (a *App) notifyUpdate(version string) {
 		return
 	}
 	a.NotifiedVersion = version
-	a.Notify(a.t("notify.updateTitle", version), a.t("notify.updateBody"))
+	a.Notify(a.t("Update available: %s", version), a.t("Open Settings → Software updates to install."))
 }

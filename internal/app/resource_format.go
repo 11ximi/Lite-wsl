@@ -9,9 +9,9 @@ import (
 
 // resourceValues 仅格式化现有后端数据；不存在的数据明确显示不可用。
 func (a *App) formatResourceValues(x wsl.Distro) (string, string, string) {
-	missing := a.t("resource.unavailable")
+	missing := a.t("Unavailable")
 	if x.State != wsl.Running {
-		missing = a.t("resource.stopped")
+		missing = a.t("Available when running")
 		return missing, missing, missing
 	}
 	r, ok := a.Resources[x.Name]

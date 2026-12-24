@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -1)"
-version="${version:-0.4.13}"
+version="${version:-0.5.0}"
 install_dir="${LITE_WSL_INSTALL_DIR:-/mnt/d/LiteWsl}"
 package_dir="${LITE_WSL_PACKAGE_DIR:-$install_dir}"
 install_mode="${LITE_WSL_INSTALL:-1}"
@@ -86,7 +86,7 @@ installed="$install_dir/LiteWsl.exe"
 [ -f "$installed" ] || { echo "安装后未找到 $installed" >&2; exit 1; }
 cmp -s dist/candidate/LiteWsl.exe "$installed" || { echo "安装后的程序与候选构建不一致" >&2; exit 1; }
 [ -f "$install_dir/LiteWsl.ico" ] || { echo "安装后未找到 $install_dir/LiteWsl.ico" >&2; exit 1; }
-for stale in lite-wsl.exe lite-wsl.ico Uninstall.exe LiteWslUninstall.exe; do
+for stale in lite-wsl.exe lite-wsl.ico LiteWslUninstall.exe; do
   if [ -e "$install_dir/$stale" ]; then
     echo "安装后仍存在旧文件名 $install_dir/$stale" >&2
     exit 1

@@ -95,18 +95,18 @@ func TestDetailGlobalConfigStickyBarAndTemplateRefresh(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	if tt.HasText(a.t("wslconf.unsaved")) {
+	if tt.HasText(a.t("Unsaved changes")) {
 		t.Fatal("未修改时不应显示未保存提示")
 	}
 	a.WSLConfigText = "[wsl2]\nmemory = 8GB\n"
 	a.invalidate()
 	tt.Frame()
-	if !tt.HasText(a.t("wslconf.unsaved")) {
+	if !tt.HasText(a.t("Unsaved changes")) {
 		t.Fatal("修改后底部保存条未刷新未保存状态")
 	}
-	click(t, tt, a.t("template.balanced"))
+	click(t, tt, a.t("Everyday development"))
 	tt.Frame()
-	if !tt.HasText(a.t("template.draftOnly")) {
+	if !tt.HasText(a.t("Changes apply to the draft only and are not written yet.")) {
 		t.Fatal("模板预览未在详情工作区刷新")
 	}
 }
@@ -127,10 +127,10 @@ func TestWSLConfigEditorRefreshesOnTyping(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	if tt.HasText(a.t("wslconf.unsaved")) {
+	if tt.HasText(a.t("Unsaved changes")) {
 		t.Fatal("初始空文本不应显示未保存")
 	}
-	if _, ok := tt.AccessNamed(a.t("wslconf.clear")); ok {
+	if _, ok := tt.AccessNamed(a.t("Clear file")); ok {
 		t.Fatal("空文本不应出现清空按钮")
 	}
 	tt.Type("memory = 4GB")
@@ -138,13 +138,13 @@ func TestWSLConfigEditorRefreshesOnTyping(t *testing.T) {
 	if a.WSLConfigText != "memory = 4GB" {
 		t.Fatalf("输入未进入草稿: %q", a.WSLConfigText)
 	}
-	if !tt.HasText(a.t("wslconf.unsaved")) {
+	if !tt.HasText(a.t("Unsaved changes")) {
 		t.Fatal("输入后未保存标记未刷新")
 	}
-	if _, ok := tt.AccessNamed(a.t("wslconf.clear")); !ok {
+	if _, ok := tt.AccessNamed(a.t("Clear file")); !ok {
 		t.Fatal("输入后清空按钮未出现")
 	}
-	if !tt.HasText(fmt.Sprintf(a.t("wslconf.stats"), 1, len("memory = 4GB"))) {
+	if !tt.HasText(fmt.Sprintf(a.t("%d lines · %d bytes"), 1, len("memory = 4GB"))) {
 		t.Fatalf("行数/字节统计未刷新: %s", texts(tt))
 	}
 }
@@ -157,8 +157,8 @@ func TestActionEditorShowsValidationError(t *testing.T) {
 	a.Page = "actions"
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
-	click(t, tt, a.t("actions.add"))
-	click(t, tt, a.t("actions.save"))
+	click(t, tt, a.t("Add action"))
+	click(t, tt, a.t("Save action"))
 	tt.Frame()
 	if a.ActionErr == "" || !a.ActionEditorOpen {
 		t.Fatalf("空动作应校验失败并保持对话框打开: err=%q open=%v", a.ActionErr, a.ActionEditorOpen)
@@ -179,7 +179,7 @@ func TestConfirmReplacedWhileOpenRefreshesDialog(t *testing.T) {
 	a.AskLifecycle("stop", a.Distros[0])
 	a.invalidate()
 	tt.Frame()
-	if !tt.HasText(a.t("confirm.stop.body", "Ubuntu")) {
+	if !tt.HasText(a.t("Stopping %s terminates all its processes; unsaved work is lost.", "Ubuntu")) {
 		t.Fatal("停止确认未显示")
 	}
 	release := make(chan struct{})
@@ -187,7 +187,7 @@ func TestConfirmReplacedWhileOpenRefreshesDialog(t *testing.T) {
 	a.Tasks.Submit(context.Background(), "busy", "x", "长任务", func(context.Context, func(string)) error { <-release; return nil })
 	a.RequestQuit()
 	tt.Frame()
-	if tt.HasText(a.t("confirm.stop.body", "Ubuntu")) || !tt.HasText(a.t("quit.busy")) {
+	if tt.HasText(a.t("Stopping %s terminates all its processes; unsaved work is lost.", "Ubuntu")) || !tt.HasText(a.t("Tasks are still running. Quitting releases this app's polling and background resources but does not stop WSL jobs. Quit anyway?")) {
 		t.Fatalf("确认框未随确认目标刷新: %s", texts(tt))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"lite-wsl/internal/i18n"
 	"lite-wsl/internal/wsl"
 )
 
@@ -100,10 +101,10 @@ func TestResourceHistoryComputesCoreAndProcessUsage(t *testing.T) {
 	if top := topMemoryProcesses(last.Processes, 2); len(top) != 2 || top[0].Name != "render" || top[1].Name != "worker" {
 		t.Fatalf("top mem=%+v", top)
 	}
-	if got := strings.Join(strings.Fields(a.t("mon.netRate")), " "); !strings.Contains(got, "下行") || strings.Contains(got, "收") {
+	if got := strings.Join(strings.Fields(a.t("Down %s · Up %s")), " "); !strings.Contains(got, "下行") || strings.Contains(got, "收") {
 		t.Fatalf("network wording still old: %q", got)
 	}
-	if a.t("mon.sharedNic") != "mon.sharedNic (需要添加词条)" || a.t("mon.sharedNicShort") != "mon.sharedNicShort (需要添加词条)" {
+	if i18n.Has("Shared NIC") || i18n.Has("mon.sharedNic") {
 		t.Fatal("共享网卡词条不应继续存在")
 	}
 }
@@ -114,7 +115,7 @@ func TestCPUAndMemoryModalsShowProcessesAndTaskManager(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	cpuBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("mon.cpu"))
+	cpuBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("CPU usage"))
 	if !ok {
 		t.Fatal("CPU card is not clickable")
 	}
@@ -128,7 +129,7 @@ func TestCPUAndMemoryModalsShowProcessesAndTaskManager(t *testing.T) {
 			t.Fatalf("CPU modal missing %q: %s", want, texts(tt))
 		}
 	}
-	click(t, tt, a.t("mon.taskManager"))
+	click(t, tt, a.t("Task Manager"))
 	if got := fb.callsOf("launch:taskmgr"); len(got) != 1 || got[0].target != "Ubuntu" {
 		t.Fatalf("task manager launch=%+v", got)
 	}
@@ -137,7 +138,7 @@ func TestCPUAndMemoryModalsShowProcessesAndTaskManager(t *testing.T) {
 	if a.ResourceModal != "" {
 		t.Fatal("Esc did not close resource modal")
 	}
-	memBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("mon.memory"))
+	memBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("Memory"))
 	if !ok {
 		t.Fatal("memory card is not clickable")
 	}
@@ -169,7 +170,7 @@ func TestStoppedResourceMonitorShowsBannerMutedCardsAndDoesNotAutoStart(t *testi
 	if calls := fb.callsOf("lifecycle:start"); len(calls) != 0 {
 		t.Fatalf("stopped distro was auto-started: %+v", calls)
 	}
-	cpuBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("mon.cpu"))
+	cpuBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("CPU usage"))
 	if !ok {
 		t.Fatal("stopped CPU card missing")
 	}
@@ -178,7 +179,7 @@ func TestStoppedResourceMonitorShowsBannerMutedCardsAndDoesNotAutoStart(t *testi
 	if a.ResourceModal != "cpu" || !tt.HasText("Debian 当前已停止") {
 		t.Fatal("stopped detail modal should repeat the not-running reminder")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("mon.taskManager")); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("Task Manager")); ok {
 		t.Fatal("stopped modal should not offer task manager")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -189,7 +190,7 @@ func TestStoppedResourceMonitorShowsBannerMutedCardsAndDoesNotAutoStart(t *testi
 	if calls := fb.callsOf("lifecycle:start"); len(calls) != 0 {
 		t.Fatalf("opening stopped details started distro: %+v", calls)
 	}
-	click(t, tt, a.t("mon.startDistro"))
+	click(t, tt, a.t("Start distribution"))
 	if calls := fb.callsOf("lifecycle:start"); len(calls) != 1 {
 		t.Fatalf("start button did not start distro: %+v", calls)
 	}
@@ -202,7 +203,7 @@ func TestDistroConfigAutoLoadsForRunningOnly(t *testing.T) {
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	click(t, tt, "Ubuntu")
 	click(t, tt, "配置")
-	click(t, tt, a.t("conf.tabDistro"))
+	click(t, tt, a.t("Distro (wsl.conf)"))
 	if !a.ConfLoaded || len(fb.callsOf("readconf")) != 1 {
 		t.Fatalf("running distro config not auto-loaded: loaded=%v calls=%+v", a.ConfLoaded, fb.callsOf("readconf"))
 	}

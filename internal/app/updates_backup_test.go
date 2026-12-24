@@ -203,7 +203,7 @@ func TestUpdateCardKeepsActionsVisibleWithLongReleaseNotes(t *testing.T) {
 			a, _ := newTestApp(t, fb)
 			updates := &fakeUpdates{automatic: true}
 			a.Updates = updates
-			a.SettingsQuery = a.t("update.title")
+			a.SettingsQuery = a.t("Software updates")
 			a.OpenSettings()
 			long := "# Lite WSL v0.2.4\n\n" + strings.Repeat("这是一段很长的发行说明，绝不应该撑满整个设置卡片。", 120) + "\n\n- 更多条目"
 			a.Update = UpdateInfo{Available: true, Version: "0.2.4", Notes: long, PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.2.4"}
@@ -298,7 +298,7 @@ func TestUpdateAndBackupPreviews(t *testing.T) {
 		}
 		a.Updates = &fakeUpdates{automatic: true}
 		a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "downloading",
-			Stage: a.t("update.downloadingBytes", "3.0 MiB", "8.0 MiB"), Downloaded: 3 << 20, Total: 8 << 20}
+			Stage: a.t("%s / %s", "3.0 MiB", "8.0 MiB"), Downloaded: 3 << 20, Total: 8 << 20}
 		a.SettingsQuery = "更新"
 		a.OpenSettings()
 		render(fmt.Sprintf("settings-update-downloading-%s", map[bool]string{false: "light", true: "dark"}[dark]), a, dark)
@@ -379,11 +379,11 @@ func TestSettingsBottomFootersShareBaseline(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	left, ok := tt.AccessNamed(a.t("settings.versionTag"))
+	left, ok := tt.AccessNamed(a.t("v0.5.0 · settings.json"))
 	if !ok {
 		t.Fatal("找不到设置版本页脚")
 	}
-	right, ok := tt.AccessNamed(a.t("settings.savedStatus"))
+	right, ok := tt.AccessNamed(a.t("All changes saved"))
 	if !ok {
 		t.Fatal("找不到设置保存状态")
 	}

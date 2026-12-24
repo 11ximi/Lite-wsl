@@ -22,7 +22,7 @@ func applicationTitleBarLayout(width float32, bar ui.TitleBar) titleBarLayout {
 
 func (a *App) viewBrandButton() {
 	d := design()
-	ui.ButtonBase().Key("titlebar-brand").Label(a.t("nav.distros")).Style(s.Gap(7), s.Padding(0, 4), s.NoShrink(true), s.Align(s.Center)).Children(func() {
+	ui.ButtonBase().Key("titlebar-brand").Label(a.t("Distributions")).Style(s.Gap(7), s.Padding(0, 4), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 		if src := brandIcon(); src != nil {
 			ui.Image(func() ui.ImageSource { return src }).Style(s.Width(18), s.Height(18), s.Radius(4), s.Overflow(s.Clip), s.NoShrink(true))
 		} else {
@@ -36,9 +36,26 @@ func (a *App) viewBrandButton() {
 	})
 }
 
+func (a *App) pageTitle() string {
+	switch a.Page {
+	case "distros":
+		return a.t("Distributions")
+	case "install":
+		return a.t("Discover & install")
+	case "backup":
+		return a.t("Import & backup")
+	case "actions":
+		return a.t("Custom actions")
+	case "settings":
+		return a.t("Settings")
+	default:
+		return a.Page
+	}
+}
+
 func (a *App) viewSidebarToggleButton(width float32) {
-	iconButton(a.t("sidebar.toggle"), "sidebar").
-		Tooltip(a.t("sidebar.toggle") + " (Ctrl+B)").OnClick(func() {
+	iconButton(a.t("Toggle sidebar"), "sidebar").
+		Tooltip(a.t("Toggle sidebar") + " (Ctrl+B)").OnClick(func() {
 		if width < workbenchBreakpoint {
 			a.Page = "distros"
 			a.DetailOpen = false
@@ -80,7 +97,7 @@ func (a *App) viewApplicationTitleBar() {
 			})
 			ui.Text(func() string {
 				rev.Get()
-				return a.t("page." + a.Page)
+				return a.pageTitle()
 			}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.MinWidth(0))
 		}, func() {
 			a.viewBrandButton()
@@ -88,15 +105,15 @@ func (a *App) viewApplicationTitleBar() {
 			ui.Text("/").Style(s.FontSize(metaSize), s.TextColor(d.Text4))
 			ui.Text(func() string {
 				rev.Get()
-				return a.t("page." + a.Page)
+				return a.pageTitle()
 			}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.MinWidth(0))
 		})
 
-		ui.Box().Key("titlebar-drag").Style(s.Grow(1), s.Height(s.Fill)).Role(ui.RoleGroup).Label(a.t("titlebar.drag")).DragWindow()
+		ui.Box().Key("titlebar-drag").Style(s.Grow(1), s.Height(s.Fill)).Role(ui.RoleGroup).Label(a.t("Application title bar drag area")).DragWindow()
 
 		ui.Show(func() bool { return width() >= 900 }, func() {
-			btn := ui.ButtonBase().Key("titlebar-command").Label(a.t("cmd.trigger")).
-				Tooltip(a.t("cmd.trigger")+" (Ctrl+K)").
+			btn := ui.ButtonBase().Key("titlebar-command").Label(a.t("Command palette")).
+				Tooltip(a.t("Command palette")+" (Ctrl+K)").
 				Style(s.Height(26), s.Padding(0, 10), s.Gap(7), s.Radius(pillRadius), s.NoShrink(true), s.Align(s.Center),
 					s.Width(func() s.Length { return s.Px(min(float32(280), max(float32(180), width()*0.24))) }),
 					s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2),
@@ -105,7 +122,7 @@ func (a *App) viewApplicationTitleBar() {
 			applyPressScale(btn)
 			btn.Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
-				ui.Text(a.t("cmd.placeholder")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+				ui.Text(a.t("Search distros, pages, or commands…")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 				ui.Text("Ctrl+K").Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true), s.NoShrink(true))
 			}).OnClick(func() {
 				a.OpenCommandPalette()
@@ -113,31 +130,31 @@ func (a *App) viewApplicationTitleBar() {
 			})
 			ui.Box().Key("titlebar-drag-right").Style(s.Grow(1), s.Height(s.Fill)).DragWindow()
 		}, func() {
-			iconButton(a.t("cmd.trigger"), "search").Tooltip(a.t("cmd.trigger") + " (Ctrl+K)").OnClick(func() {
+			iconButton(a.t("Command palette"), "search").Tooltip(a.t("Command palette") + " (Ctrl+K)").OnClick(func() {
 				a.OpenCommandPalette()
 				a.invalidate()
 			})
 		})
 
 		ui.Show(func() bool { rev.Get(); return a.Update.Available }, func() {
-			iconButton(a.t("update.available")+" "+a.Update.Version, "download").
-				Tooltip(a.t("update.available") + " " + a.Update.Version).OnClick(func() {
+			iconButton(a.t("New version available")+" "+a.Update.Version, "download").
+				Tooltip(a.t("New version available") + " " + a.Update.Version).OnClick(func() {
 				a.OpenSettings()
 				a.SettingsTab = 0
-				a.SettingsQuery = a.t("update.title")
+				a.SettingsQuery = a.t("Software updates")
 				a.invalidate()
 			})
 		}, nil)
-		iconButton(a.t("common.refresh"), "refresh").OnClick(func() { a.Refresh(); a.invalidate() })
+		iconButton(a.t("Refresh"), "refresh").OnClick(func() { a.Refresh(); a.invalidate() })
 		ui.Show(func() bool {
 			rev.Get()
 			return width() < workbenchBreakpoint || a.SidebarCollapsed
 		}, func() {
-			iconButton(a.t("header.install"), "plus").OnClick(func() { a.Page = "install"; a.invalidate() })
-			iconButton(a.t("header.import"), "backup").OnClick(func() { a.Page = "backup"; a.BackupTab = 0; a.invalidate() })
-			iconButton(a.t("nav.actions"), "actions").OnClick(func() { a.Page = "actions"; a.invalidate() })
+			iconButton(a.t("Install distribution"), "plus").OnClick(func() { a.Page = "install"; a.invalidate() })
+			iconButton(a.t("Import distribution"), "backup").OnClick(func() { a.Page = "backup"; a.BackupTab = 0; a.invalidate() })
+			iconButton(a.t("Custom actions"), "actions").OnClick(func() { a.Page = "actions"; a.invalidate() })
 		}, nil)
-		iconButton(a.t("distro.shutdown"), "power").OnClick(func() { a.AskLifecycle("shutdown", wsl.Distro{}); a.invalidate() })
-		iconButton(a.t("nav.settings"), "settings").OnClick(func() { a.OpenSettings(); a.invalidate() })
+		iconButton(a.t("Shut down WSL"), "power").OnClick(func() { a.AskLifecycle("shutdown", wsl.Distro{}); a.invalidate() })
+		iconButton(a.t("Settings"), "settings").OnClick(func() { a.OpenSettings(); a.invalidate() })
 	})
 }

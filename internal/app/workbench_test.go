@@ -25,30 +25,30 @@ func TestWorkbenchActionsAndLayout(t *testing.T) {
 					if _, ok := tt.AccessByRole(ui.RoleDialog, ""); ok {
 						t.Fatal("发行版工作区不应打开模态框")
 					}
-					for _, label := range []string{a.t("distro.terminal") + " Ubuntu", a.t("distro.stop") + " Ubuntu", a.t("distro.explorer"), a.t("detail.configuration"), a.t("detail.management")} {
+					for _, label := range []string{a.t("Terminal") + " Ubuntu", a.t("Stop") + " Ubuntu", a.t("Explorer"), a.t("Configuration"), a.t("Manage")} {
 						node, ok := tt.AccessNamed(label)
 						if !ok || node.Bounds.W <= 0 || node.Bounds.X < 0 || node.Bounds.Y < 0 || node.Bounds.X+node.Bounds.W > float32(width) || node.Bounds.Y+node.Bounds.H > 600 {
 							t.Fatalf("工作区操作不可达: %s %+v", label, node.Bounds)
 						}
 					}
-					if _, ok := tt.AccessNamed(a.t("distro.unregister") + " Ubuntu"); ok {
+					if _, ok := tt.AccessNamed(a.t("Unregister") + " Ubuntu"); ok {
 						t.Fatal("注销入口不应与高频操作并列")
 					}
-					terminal, _ := tt.AccessNamed(a.t("distro.terminal") + " Ubuntu")
+					terminal, _ := tt.AccessNamed(a.t("Terminal") + " Ubuntu")
 					tok := tokensFor(theme.Resolve(themeID, false), theme.IsDark(themeID, false))
 					bg := pixel(t, tt, int(terminal.Bounds.X+4), int(terminal.Bounds.Y+terminal.Bounds.H/2))
 					if bg != tok.AccentFill || contrast(tok.OnAccent, bg) < 4.5 {
 						t.Fatalf("终端主操作颜色或对比度错误: bg=%+v", bg)
 					}
-					click(t, tt, a.t("detail.configuration"))
-					if !tt.HasText(a.t("wslconf.editFile")) {
+					click(t, tt, a.t("Configuration"))
+					if !tt.HasText(a.t("Edit file")) {
 						t.Fatalf("工作区配置页未展示全局 .wslconfig 入口")
 					}
-					click(t, tt, a.t("conf.tabDistro"))
+					click(t, tt, a.t("Distro (wsl.conf)"))
 					if !a.ConfLoaded {
 						t.Fatal("运行中发行版配置应自动读取")
 					}
-					save, ok := tt.AccessNamed(a.t("settings.saveConf"))
+					save, ok := tt.AccessNamed(a.t("Save wsl.conf"))
 					if !ok || save.Disabled || save.Bounds.Y+save.Bounds.H > 600 {
 						t.Fatalf("自动读取后保存应可用且留在视口: %+v", save)
 					}

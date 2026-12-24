@@ -235,11 +235,24 @@ func (a *App) configNetworkMode() {
 	for _, mode := range networkingModes {
 		opts = append(opts, struct{ value, label string }{mode, mode})
 	}
-	hint := a.t("wslconf.net." + value)
-	if strings.Contains(hint, "需要添加词条") {
-		hint = a.t("conf.networkHint")
+	var hint string
+	switch value {
+	case "nat":
+		hint = a.t("Default: isolated virtual NIC with NAT; best general compatibility.")
+	case "mirrored":
+		hint = a.t("Mirrors Windows network interfaces and IP; supports IPv6, VPN, and LAN access (Win11 22H2+).")
+	case "bridged":
+		hint = a.t("Bridges to a physical NIC (deprecated in newer WSL; requires Hyper-V switch setup).")
+	case "virtioproxy":
+		hint = a.t("Forwards traffic through a virtio proxy; useful in restricted or corporate networks.")
+	case "consomme":
+		hint = a.t("User-mode networking stack (experimental); does not rely on Hyper-V virtual switches.")
+	case "none":
+		hint = a.t("Disables networking; only the local loopback (lo) interface remains.")
+	default:
+		hint = a.t("mirrored/bridged require matching Windows and Store WSL support; bridged is deprecated in newer WSL. Advanced text preserves unknown options. Restart WSL explicitly to apply.")
 	}
-	a.configDropdownRow("wsl-networking-mode", a.t("conf.network"), hint, "wsl2", "networkingMode", value, opts)
+	a.configDropdownRow("wsl-networking-mode", a.t("Networking mode"), hint, "wsl2", "networkingMode", value, opts)
 }
 
 func (a *App) configAutoMemoryReclaim() {
@@ -249,20 +262,25 @@ func (a *App) configAutoMemoryReclaim() {
 		return
 	}
 	value, _ := doc.Get("experimental", "autoMemoryReclaim")
-	currentLabel := a.t("wslconf.defaultOption")
+	currentLabel := a.t("Default (unset)")
 	if value != "" {
 		currentLabel = value
 	}
-	opts := []struct{ value, label string }{{"", a.t("wslconf.defaultOption")}, {"disabled", "disabled"}, {"gradual", "gradual"}, {"dropcache", "dropcache"}}
-	hintKey := "wslconf.reclaim.default"
-	if value != "" {
-		hintKey = "wslconf.reclaim." + value
+	opts := []struct{ value, label string }{{"", a.t("Default (unset)")}, {"disabled", "disabled"}, {"gradual", "gradual"}, {"dropcache", "dropcache"}}
+	var hint string
+	switch value {
+	case "":
+		hint = a.t("Follows the current WSL version default policy.")
+	case "disabled":
+		hint = a.t("Disabled: allocated memory stays in the VM until WSL shuts down.")
+	case "gradual":
+		hint = a.t("Gradual (recommended): slowly releases cached memory after ~5 min idle.")
+	case "dropcache":
+		hint = a.t("Drop cache: immediately frees cached memory when idle; lowest RAM usage, slower warm-up.")
+	default:
+		hint = a.t("Automatically reclaim cached memory when idle (experimental).")
 	}
-	hint := a.t(hintKey)
-	if strings.Contains(hint, "需要添加词条") {
-		hint = a.t("wslconf.reclaimHint")
-	}
-	a.configDropdownRow("wsl-auto-reclaim", a.t("wslconf.autoReclaim"), hint, "experimental", "autoMemoryReclaim", currentLabel, opts)
+	a.configDropdownRow("wsl-auto-reclaim", a.t("Auto memory reclaim"), hint, "experimental", "autoMemoryReclaim", currentLabel, opts)
 }
 
 func (a *App) configGlobalBool(key, label, hint, section, name string, defaultOn bool) {
@@ -294,75 +312,75 @@ func (a *App) viewStructuredDistro() {
 	d := design()
 	if !a.ConfLoaded {
 		if x, ok := a.SelectedDistro(); ok && x.State != wsl.Running {
-			notice(a.t("conf.stoppedReadHint"), false)
+			notice(a.t("The distribution is stopped. Reading and saving require confirmation before starting it."), false)
 		} else if a.ConfBusy {
-			notice(a.t("conf.loading"), false)
+			notice(a.t("Reading /etc/wsl.conf automatically…"), false)
 		} else {
-			notice(a.t("conf.readFirst"), false)
+			notice(a.t("Read configuration before editing or saving."), false)
 		}
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(14), s.Radius(rowRadius), s.Background(d.SubtleFill)).Children(func() {
-		ui.Text(a.t("conf.structuredHint")).Style(s.FontSize(metaSize), s.TextColor(d.Muted), s.LineHeight(1.35))
+		ui.Text(a.t("Empty fields preserve existing settings. Use advanced text to delete keys.")).Style(s.FontSize(metaSize), s.TextColor(d.Muted), s.LineHeight(1.35))
 		x, ok := a.SelectedDistro()
 		if ok && x.Version != 1 {
-			a.configBool("systemd", a.t("conf.systemdHint"), "boot", "systemd")
+			a.configBool("systemd", a.t("true / false; WSL 2 with systemd-capable Store WSL (0.67.6+)."), "boot", "systemd")
 		}
-		a.configField("default-user", a.t("manage.user"), a.t("conf.userHint"), "user", "default", &a.ConfText, &a.ConfErr)
-		a.configBool(a.t("conf.interop"), a.t("wslconf.interopHint"), "interop", "enabled")
+		a.configField("default-user", a.t("Set default user"), a.t("User must already exist. Applies after restarting the distribution."), "user", "default", &a.ConfText, &a.ConfErr)
+		a.configBool(a.t("Windows interoperability"), a.t("Allow launching Windows executables (e.g. explorer.exe, code) directly from Linux."), "interop", "enabled")
 	})
 }
 
 func (a *App) viewStructuredGlobal() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		settingGroupLabel(a.t("wslconf.groupMemory"))
+		settingGroupLabel(a.t("Memory & processor"))
 		settingGroup().Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(14)).Children(func() {
 				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16)).Children(func() {
-					a.configField("memory", a.t("conf.memory"), a.t("wslconf.memoryHint"), "wsl2", "memory", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField("processors", a.t("conf.cpu"), a.t("wslconf.cpuHint"), "wsl2", "processors", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField("swap", a.t("conf.swap"), a.t("wslconf.swapHint"), "wsl2", "swap", &a.WSLConfigText, &a.WSLConfigErr)
-					a.configField("vmIdleTimeout", a.t("wslconf.vmIdleTimeout"), a.t("wslconf.vmIdleHint"), "wsl2", "vmIdleTimeout", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("memory", a.t("Memory limit"), a.t("e.g. 8GB. Shared memory cap across WSL 2 distros; defaults to ~50% of host RAM."), "wsl2", "memory", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("processors", a.t("Processor limit"), a.t("1–1024. Logical CPU cores assigned to WSL 2; defaults to all host cores."), "wsl2", "processors", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("swap", a.t("Swap size"), a.t("e.g. 0 or 4GB. Virtual swap size; 0 disables swap; defaults to ~25% of host RAM."), "wsl2", "swap", &a.WSLConfigText, &a.WSLConfigErr)
+					a.configField("vmIdleTimeout", a.t("VM idle timeout (ms)"), a.t("Milliseconds before shutting down an idle VM. Default 60000; -1 disables."), "wsl2", "vmIdleTimeout", &a.WSLConfigText, &a.WSLConfigErr)
 				})
-				a.configField("swapFile", a.t("wslconf.swapFile"), a.t("wslconf.swapFileHint"), "wsl2", "swapFile", &a.WSLConfigText, &a.WSLConfigErr)
+				a.configField("swapFile", a.t("Swap file path"), a.t("Leave empty for WSL default. Escape backslashes in Windows paths."), "wsl2", "swapFile", &a.WSLConfigText, &a.WSLConfigErr)
 			})
 		})
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		settingGroupLabel(a.t("wslconf.groupNetwork"))
+		settingGroupLabel(a.t("Networking"))
 		settingGroup().Children(func() {
 			a.configNetworkMode()
 			insetSeparator()
-			a.configGlobalBool("localhost-fwd", a.t("wslconf.localhostFwd"), a.t("wslconf.localhostHint"), "wsl2", "localhostForwarding", true)
+			a.configGlobalBool("localhost-fwd", a.t("Localhost forwarding"), a.t("Allow accessing WSL 2 ports via localhost."), "wsl2", "localhostForwarding", true)
 			insetSeparator()
-			a.configGlobalBool("dns-tunneling", a.t("wslconf.dnsTunneling"), a.t("wslconf.dnsHint"), "wsl2", "dnsTunneling", true)
+			a.configGlobalBool("dns-tunneling", a.t("DNS tunneling"), a.t("Proxy DNS requests through WSL for better VPN/proxy compatibility."), "wsl2", "dnsTunneling", true)
 			insetSeparator()
-			a.configGlobalBool("firewall", a.t("wslconf.firewall"), a.t("wslconf.firewallHint"), "wsl2", "firewall", true)
+			a.configGlobalBool("firewall", a.t("Windows Firewall integration"), a.t("Allow Windows Firewall rules to filter WSL network traffic."), "wsl2", "firewall", true)
 			insetSeparator()
-			a.configGlobalBool("auto-proxy", a.t("wslconf.autoProxy"), a.t("wslconf.autoProxyHint"), "wsl2", "autoProxy", true)
+			a.configGlobalBool("auto-proxy", a.t("Auto proxy"), a.t("Automatically mirror Windows HTTP proxy settings into WSL."), "wsl2", "autoProxy", true)
 		})
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		settingGroupLabel(a.t("wslconf.groupSystem"))
+		settingGroupLabel(a.t("System & virtualization"))
 		settingGroup().Children(func() {
-			a.configGlobalBool("gui-apps", a.t("wslconf.guiApps"), a.t("wslconf.guiAppsHint"), "wsl2", "guiApplications", true)
+			a.configGlobalBool("gui-apps", a.t("GUI applications (WSLg)"), a.t("Enable running Linux GUI apps on Windows."), "wsl2", "guiApplications", true)
 			insetSeparator()
-			a.configGlobalBool("nested-virt", a.t("wslconf.nestedVirt"), a.t("wslconf.nestedHint"), "wsl2", "nestedVirtualization", true)
+			a.configGlobalBool("nested-virt", a.t("Nested virtualization"), a.t("Allow running nested VMs (e.g. KVM) inside WSL 2."), "wsl2", "nestedVirtualization", true)
 			insetSeparator()
-			a.configGlobalBool("page-reporting", a.t("wslconf.pageReporting"), a.t("wslconf.pageRepHint"), "wsl2", "pageReporting", true)
+			a.configGlobalBool("page-reporting", a.t("Page reporting"), a.t("Allow Windows to reclaim unused memory from the WSL 2 VM."), "wsl2", "pageReporting", true)
 			insetSeparator()
 			ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(14)).Children(func() {
-				a.configField("kernel", a.t("wslconf.kernel"), a.t("wslconf.kernelHint"), "wsl2", "kernel", &a.WSLConfigText, &a.WSLConfigErr)
-				a.configField("kernelCommandLine", a.t("wslconf.kernelCmd"), a.t("wslconf.kernelCmdHint"), "wsl2", "kernelCommandLine", &a.WSLConfigText, &a.WSLConfigErr)
+				a.configField("kernel", a.t("Custom kernel path"), a.t("Optional Windows path to a custom Linux kernel (escape backslashes). Leave empty for default."), "wsl2", "kernel", &a.WSLConfigText, &a.WSLConfigErr)
+				a.configField("kernelCommandLine", a.t("Kernel command line"), a.t("Optional extra arguments appended to the kernel command line."), "wsl2", "kernelCommandLine", &a.WSLConfigText, &a.WSLConfigErr)
 			})
 		})
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		settingGroupLabel(a.t("wslconf.groupExp"))
+		settingGroupLabel(a.t("Experimental"))
 		settingGroup().Children(func() {
 			a.configAutoMemoryReclaim()
 			insetSeparator()
-			a.configGlobalBool("sparse-vhd", a.t("wslconf.sparseVhd"), a.t("wslconf.sparseHint"), "experimental", "sparseVhd", false)
+			a.configGlobalBool("sparse-vhd", a.t("Sparse VHD"), a.t("Enable sparse VHD for newly created distributions to reclaim disk space."), "experimental", "sparseVhd", false)
 		})
 	})
 }

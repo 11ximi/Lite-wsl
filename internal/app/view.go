@@ -35,12 +35,12 @@ func isDangerConfirm(kind string) bool {
 
 func (a *App) confirmDistroList(names []string) string {
 	if len(names) == 0 {
-		return a.t("mon.noRunningDistros")
+		return a.t("no running distributions detected")
 	}
 	if len(names) > 3 {
-		return a.t("mon.distroListMore", strings.Join(names[:3], a.t("common.listSep")), len(names))
+		return a.t("%s (%d total distributions)", strings.Join(names[:3], a.t(", ")), len(names))
 	}
-	return strings.Join(names, a.t("common.listSep"))
+	return strings.Join(names, a.t(", "))
 }
 
 func firstActiveTask(list []tasks.Task) (tasks.Task, bool) {
@@ -88,18 +88,18 @@ func (a *App) viewTasksContent() {
 	ui.Column().Style(style.NoShrink(true), style.Width(style.Fill)).Children(func() {
 		ui.Row().Style(style.Height(statusBarHeight), style.NoShrink(true), style.Width(style.Fill), style.Padding(0, 10, 0, 10), style.Gap(6), style.Align(style.Center)).Children(func() {
 			dotColor := d.Success
-			statusTxt := a.t("status.ready")
+			statusTxt := a.t("Workspace ready")
 			if a.Loading {
 				dotColor = d.Accent
-				statusTxt = a.t("status.loading")
+				statusTxt = a.t("Loading…")
 			}
 			if a.Demo {
 				dotColor = d.Accent
-				statusTxt = a.t("status.demo")
+				statusTxt = a.t("Demo mode")
 			}
 			if a.ListErr != "" {
 				dotColor = d.Danger
-				statusTxt = a.t("status.wslMissing")
+				statusTxt = a.t("WSL is unavailable. Check installation and permissions.")
 			}
 			ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(dotColor), style.NoShrink(true))
 			statusLabel := statusTxt
@@ -109,9 +109,9 @@ func (a *App) viewTasksContent() {
 			ui.Text(statusLabel).Style(style.Font(monoFont), style.FontSize(captionSize), style.TextColor(d.Text2), style.SingleLine(true), style.NoShrink(true)).Tooltip(statusTxt)
 			ui.Spacer()
 
-			taskLabel := a.t("nav.activity")
+			taskLabel := a.t("Activity")
 			if active > 0 || failed > 0 {
-				taskLabel = fmt.Sprintf("%s %d / %d", a.t("nav.activity"), active, failed)
+				taskLabel = fmt.Sprintf("%s %d / %d", a.t("Activity"), active, failed)
 			}
 			taskBtn := ui.ButtonBase().Label(taskLabel).Tooltip(taskLabel+"\n"+lastValue+"\n"+lastError).
 				Style(style.Height(20), style.Padding(0, 6), style.Gap(4), style.Radius(4), style.FontSize(captionSize))
@@ -146,7 +146,7 @@ func (a *App) viewTasksContent() {
 					if !ok {
 						cancelTarget = last
 					}
-					cancelBtn := ui.ButtonBase().Label(a.t("task.cancel")+" "+cancelTarget.Title).Tooltip(a.t("task.cancel")+" "+cancelTarget.Title).
+					cancelBtn := ui.ButtonBase().Label(a.t("Cancel task")+" "+cancelTarget.Title).Tooltip(a.t("Cancel task")+" "+cancelTarget.Title).
 						Style(style.Width(20), style.Height(20), style.Align(style.Center), style.Justify(style.Center), style.Radius(4), style.NoShrink(true))
 					cancelBtn.Style(
 						style.Background(style.Transparent), style.TextColor(d.Text3),
@@ -173,8 +173,8 @@ func (a *App) viewActivity() {
 func (a *App) viewActivityContent() {
 	d := design()
 	list := a.Tasks.Snapshot()
-	pageHeader(a.t("nav.activity"), a.t("task.cancelHint"), func() {
-		actionButton(a.t("task.clear"), "check", secondary).OnClick(func() { a.Tasks.ClearFinished() })
+	pageHeader(a.t("Activity"), a.t("Cancel only stops the UI wait; it does not roll back or stop the WSL job."), func() {
+		actionButton(a.t("Clear finished"), "check", secondary).OnClick(func() { a.Tasks.ClearFinished() })
 	})
 	if len(list) == 0 {
 		panel().Children(func() {
@@ -182,7 +182,7 @@ func (a *App) viewActivityContent() {
 				ui.Box().Style(style.Width(44), style.Height(44), style.Radius(cardRadius), style.Background(d.SubtleFill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Icon(iconSVG("load")).Style(style.FontSize(20), style.TextColor(d.Text3))
 				})
-				ui.Text(a.t("task.none")).Style(style.FontSize(bodySize), style.FontWeight(500), style.TextColor(d.Text2))
+				ui.Text(a.t("No tasks")).Style(style.FontSize(bodySize), style.FontWeight(500), style.TextColor(d.Text2))
 			})
 		})
 		return
@@ -210,7 +210,7 @@ func (a *App) viewActivityContent() {
 					ui.Text(t.Title).Style(style.FontSize(bodySize), style.FontWeight(500), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Tooltip(t.Title)
 					badge(a.stateText(t.State), fg, bg)
 					if t.Cancel != nil {
-						actionButton(a.t("task.cancel"), "close", destructive).Label(a.t("task.cancel") + " " + t.Title).Style(style.Height(compactControlHeight)).OnClick(func() {
+						actionButton(a.t("Cancel task"), "close", destructive).Label(a.t("Cancel task") + " " + t.Title).Style(style.Height(compactControlHeight)).OnClick(func() {
 							a.Confirm = &Confirm{Kind: "taskcancel", Input: t.ID}
 							a.invalidate()
 						})
@@ -220,7 +220,7 @@ func (a *App) viewActivityContent() {
 					ui.Text(t.Stage).Style(style.FontSize(metaSize), style.TextColor(d.Text3))
 				}
 				if t.BytesDone > 0 {
-					text := a.t("task.transferred") + fmt.Sprintf(" · %.1f MiB", float64(t.BytesDone)/(1<<20))
+					text := a.t("Transferred") + fmt.Sprintf(" · %.1f MiB", float64(t.BytesDone)/(1<<20))
 					if t.BytesTotal > 0 {
 						text += fmt.Sprintf(" / %.1f MiB", float64(t.BytesTotal)/(1<<20))
 						ternMeter("task-download-"+t.ID, float32(t.BytesDone)/float32(t.BytesTotal), d.Accent)
@@ -238,27 +238,27 @@ func (a *App) viewActivityContent() {
 func (a *App) stateText(s tasks.State) string {
 	switch s {
 	case tasks.Succeeded:
-		return a.t("task.succeeded")
+		return a.t("Completed")
 	case tasks.Failed:
-		return a.t("task.failed")
+		return a.t("Failed")
 	case tasks.Canceled:
-		return a.t("task.canceled")
+		return a.t("Canceled (client wait)")
 	case tasks.Pending:
-		return a.t("task.pending")
+		return a.t("Pending")
 	}
-	return a.t("task.running")
+	return a.t("Task running")
 }
 
 func (a *App) stateLabel(s string) string {
 	switch s {
 	case "running":
-		return a.t("distro.running")
+		return a.t("Running")
 	case "stopped":
-		return a.t("distro.stopped")
+		return a.t("Stopped")
 	case "transition":
-		return a.t("distro.transition")
+		return a.t("Transitioning")
 	}
-	return a.t("distro.unknown")
+	return a.t("Unknown")
 }
 
 func (a *App) stepDistroSelection(delta int) {

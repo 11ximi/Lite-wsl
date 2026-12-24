@@ -33,13 +33,8 @@ type designTokens struct {
 }
 
 const (
-	// 现代几何无衬线 UI 字体栈：优先匹配 MiSans / HarmonyOS / 苹方 / Noto Sans SC / 思源黑体，
-	// 中英文基线与字重统一，彻底告别旧版微软雅黑的生硬锯齿。
-	uiFont = "MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, Source Han Sans CN, Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, sans-serif"
-
-	// 现代开发者等宽字体栈：优先 0xProto Nerd Font Mono / JetBrains Mono / Maple Mono / Cascadia Mono，
-	// 统一用于 Fastfetch、路径、版本号与三栏仪表数字，告别古老 Consolas。
-	monoFont = "0xProto Nerd Font Mono, JetBrains Mono, Maple Mono, Cascadia Mono, Fira Code, Noto Sans Mono CJK SC, Consolas, monospace"
+	uiFont   = theme.DefaultUIFontStack
+	monoFont = theme.DefaultMonoFontStack
 
 	// 严格照搬 Tern theme.css / prefs.css 真实像素规范：
 	// --fs-chrome: 13px, --fs-meta: 12px, --fs-copy: 14px, --ctl-h: 28px, .nav-row: 30px。
@@ -438,11 +433,20 @@ func pagePadFor(width float32) float32 {
 // sidebarBase 在主题壳层色上轻微混入强调色：透明玻璃是主体，主题色只作低饱和染色点缀，
 // 强调色主要用于按钮、高亮、焦点与状态等前景元素。
 func sidebarBase(shell, accent s.Color, dark bool) s.Color {
-	amount := float32(0.08)
+	amount := float32(0.04)
 	if !dark {
-		amount = 0.05
+		amount = 0.02
 	}
 	return mix(shell, accent, amount)
+}
+
+// neutralGlass 把主题表面色向自身亮度灰混合，去掉大部分色相偏移：
+// 玻璃由系统材质透出桌面，主题色只在控件与前景点缀，中性底色避免整窗被主题染色。
+func neutralGlass(c s.Color, amount float32) s.Color {
+	lum := uint8(0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B) + 0.5)
+	out := mix(c, s.RGB(lum, lum, lum), amount)
+	out.A = c.A
+	return out
 }
 
 // shellBaseFor 返回无材质时壳层文字的底色：即 shellChrome 无材质回退的混合壳层。
@@ -455,38 +459,34 @@ func sidebarSurface(d designTokens) s.Color {
 	return sidebarBase(d.Shell, d.Accent, d.Dark)
 }
 
-// shellChrome 返回外层壳层底色：系统材质可用时以低不透明度中性玻璃透出材质（主题色仅轻微染色），
-// 否则回退到不透明的主题壳层。
+// shellChrome 返回外层壳层底色：系统材质可用时以中性半透明玻璃透出材质，
+// 主题色只作低比例点缀；否则回退到不透明的主题壳层。
 func shellChrome(d designTokens) s.Color {
 	c := ui.Current()
 	base := sidebarSurface(d)
 	if c.Vibrancy().Peek() {
+		glassBase := neutralGlass(base, 0.85)
 		if d.Dark {
-			return s.RGBA(base.R, base.G, base.B, 0.22)
+			return s.RGBA(glassBase.R, glassBase.G, glassBase.B, 0.16)
 		}
-		// 浅色玻璃叠在偏暗的桌面材质上容易显灰：基色向白提亮并提高不透明度，
-		// 在保留轻微透感的同时呈现浅色侧栏。
-		light := mix(base, s.RGB(255, 255, 255), 0.30)
-		return s.RGBA(light.R, light.G, light.B, 0.68)
+		// 浅色玻璃叠在偏暗的桌面材质上容易显灰：基色向白轻微提亮并保留足够遮盖。
+		light := mix(glassBase, s.RGB(255, 255, 255), 0.18)
+		return s.RGBA(light.R, light.G, light.B, 0.60)
 	}
 	return base
 }
 
 // workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时以中性半透明玻璃叠在壳层上
-// （Dark 0.58 / Light 0.74，与壳层合成后约 0.67/0.83），仅混入极少量强调色点缀，
-// 让玻璃透出材质同时保证页面文字可读。无材质环境使用不透明 WorkspaceBg。
+// （Dark 0.52 / Light 0.64），不再混入强调色，让系统材质的模糊桌面清晰透出，
+// 同时保持页面文字可读。无材质环境使用不透明 WorkspaceBg。
 func workspacePaneBg(d designTokens) s.Color {
 	c := ui.Current()
 	if c.Vibrancy().Peek() {
-		amount := float32(0.03)
-		if !d.Dark {
-			amount = 0.02
-		}
-		base := mix(d.WorkspaceBg, d.Accent, amount)
+		base := neutralGlass(d.WorkspaceBg, 0.88)
 		if d.Dark {
-			return s.RGBA(base.R, base.G, base.B, 0.58)
+			return s.RGBA(base.R, base.G, base.B, 0.52)
 		}
-		return s.RGBA(base.R, base.G, base.B, 0.74)
+		return s.RGBA(base.R, base.G, base.B, 0.64)
 	}
 	return d.WorkspaceBg
 }
@@ -506,34 +506,40 @@ func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s
 }
 
 // settingsGlassBg 是设置页与设置模态专用的玻璃底色：设置内容层级多、容易与下层页面叠层，
-// 因此比普通工作区更实（Dark 0.80 / Light 0.88），保留透明玻璃但不直接穿透。
+// 因此比普通工作区更实（Dark 0.72 / Light 0.82），保留透明玻璃但不直接穿透。
 func settingsGlassBg(d designTokens) s.Color {
 	base := d.WorkspaceBg
 	if !d.Dark {
 		base = d.Panel
 	}
-	base = mix(base, d.Accent, 0.02)
+	base = neutralGlass(base, 0.88)
 	if d.Dark {
-		return s.RGBA(base.R, base.G, base.B, 0.80)
+		return s.RGBA(base.R, base.G, base.B, 0.72)
 	}
-	return s.RGBA(base.R, base.G, base.B, 0.88)
+	return s.RGBA(base.R, base.G, base.B, 0.82)
 }
 
 // modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
 // 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来。
 func modalGlassBg(d designTokens) s.Color {
-	if d.Dark {
-		return s.RGBA(d.WorkspaceBg.R, d.WorkspaceBg.G, d.WorkspaceBg.B, 0.86)
+	base := d.WorkspaceBg
+	if !d.Dark {
+		base = d.Panel
 	}
-	return s.RGBA(d.Panel.R, d.Panel.G, d.Panel.B, 0.90)
+	base = neutralGlass(base, 0.85)
+	if d.Dark {
+		return s.RGBA(base.R, base.G, base.B, 0.85)
+	}
+	return s.RGBA(base.R, base.G, base.B, 0.88)
 }
 
 // modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
 func modalSidebarBg(d designTokens) s.Color {
+	base := neutralGlass(d.Shell, 0.85)
 	if d.Dark {
-		return s.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.86)
+		return s.RGBA(base.R, base.G, base.B, 0.85)
 	}
-	return s.RGBA(d.Shell.R, d.Shell.G, d.Shell.B, 0.91)
+	return s.RGBA(base.R, base.G, base.B, 0.89)
 }
 
 // applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。

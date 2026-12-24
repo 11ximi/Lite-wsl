@@ -1,29 +1,29 @@
 package i18n
 
 import (
-	"strings"
+	"path/filepath"
 	"testing"
+
+	"github.com/11ximi/lite-kit/i18n/i18ncheck"
 )
 
 func TestCatalogComplete(t *testing.T) {
-	if len(messages) < 60 {
-		t.Fatalf("词条过少: %d", len(messages))
+	i18ncheck.CheckCatalog(t, i18ncheck.Options{
+		Dirs:             []string{filepath.Join("..", "..", "internal")},
+		Translations:     zhCN,
+		MinKeys:          100,
+		AllowMethodNames: []string{"t", "tc"},
+	})
+	if TFor("zh", "Distributions") != "发行版" || TFor("en", "Distributions") != "Distributions" {
+		t.Fatal("lookup failed")
 	}
-	for k, v := range messages {
-		if strings.TrimSpace(v[0]) == "" || strings.TrimSpace(v[1]) == "" {
-			t.Errorf("%s 缺少翻译", k)
-		}
-		if v[0] == v[1] && !strings.Contains(k, "app.title") {
-			t.Errorf("%s 中英相同: %q", k, v[0])
-		}
+	if got := TFor("en", "Version %d", 2); got != "Version 2" {
+		t.Fatalf("unexpected formatted string: %q", got)
 	}
-	if T("zh", "nav.distros") != "发行版" || T("en", "nav.distros") != "Distributions" {
-		t.Fatal("lookup")
+	if got := TCFor("zh", "Install", "setup"); got != "立即安装" {
+		t.Fatalf("context lookup failed: %q", got)
 	}
-	if got := T("en", "distro.version", 2); got != "Version 2" {
-		t.Fatal(got)
-	}
-	if T("en", "missing.key") == "missing.key" {
-		t.Fatal("缺失 key 应显式标记")
+	if got := TFor("zh", "Install"); got != "安装" {
+		t.Fatalf("default Install lookup failed: %q", got)
 	}
 }

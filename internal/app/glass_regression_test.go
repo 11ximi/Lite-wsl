@@ -60,7 +60,8 @@ func TestAllPagesKeepGlassWithVibrancy(t *testing.T) {
 				if got >= 255 {
 					t.Fatalf("页面 %s 主题 %s 没有玻璃效果: 最小 alpha=%d", page, th, got)
 				}
-				if got < 160 {
+				// 中性玻璃调薄后工作区与页内玻璃最薄处约 0.39；仍须明显遮盖，不能接近穿底。
+				if got < 96 {
 					t.Fatalf("页面 %s 主题 %s 玻璃接近完全透明穿底: 最小 alpha=%d", page, th, got)
 				}
 			})

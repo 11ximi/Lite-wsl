@@ -2,6 +2,21 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.5.0 公共基础库抽取（lite-kit）、安装向导改版、开机自启/静默启动、目录内卸载快捷方式与中性玻璃
+
+- 改动：
+  - 抽取 `github.com/11ximi/lite-kit v0.4.0` 公共依赖（纯 Go、不依赖 MyGo）：`internal/i18n` 改为英文原文为键的目录（`i18n.go` + `zh_cn.go`，复用 `lite-kit/i18n` 与 `i18ncheck` 静态校验，删除旧 key 化目录 `catalog.go` / `visual.go` / `workbench.go` / `setup.go`）；`internal/theme` 复用 `lite-kit/theme`（Arc Light/Dark、强调色归一化为小写 `#rrggbb`、字体校验与字体列表排序）；`internal/app/updater.go` 的自动更新状态机委托 `lite-kit/updater`（generation/回滚/进度节流/忙碌延后行为不变，`updater_test.go` 保持通过）；`internal/setup` 改为 `lite-kit/setup` 的 Lite WSL 适配层；`internal/platform/memory.go` 复用 `lite-kit/platform`；新增 `tools/ci`（`lite-kit/packaging` 的版本/安装器/产物 CLI，当前仅本地可用）。同步更新 `go.mod` / `go.sum` 与 `THIRD_PARTY_NOTICES.txt`。
+  - 安装/卸载向导（`internal/app/view_setup.go`、`setup_entry.go`）：头部改为大图标 + 标题 + 版本副标题；安装位置输入 + 「更改…」；选项卡片改为带说明的开关行（桌面快捷方式、开始菜单快捷方式、开机自动启动、静默启动）；完成页与卸载页统一布局；窗口默认尺寸 600×520（最小 560×480）。
+  - 开机自启与静默启动：`internal/settings` 新增 `LaunchAtStartup` / `StartMinimized`；`internal/setup` 经 `System.ReadAutostart` / `SetAutostart` 读写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Lite WSL` 值（静默启动追加 `--minimized`，卸载时清除）；`InstallOptions` 传入自启选择，升级与静默升级默认沿用现有注册表状态；`main.go` 新增 `--minimized` 参数（`WindowOptions.Hidden` 启动、托盘不可用时回退显示窗口、初始轮询按隐藏降频），启动时以注册表校准设置页显示并注入 `App.StartupApply`；设置页常规区新增两个开关并随「保存」持久化/写注册表。
+  - 安装目录卸载入口：安装时在安装目录生成 `卸载 Lite WSL.lnk`（`LiteWsl.exe --uninstall`），加入 `DefaultAppFiles` 与升级清理清单。
+  - 透明玻璃（`internal/app/design.go`、`view_settings.go`）：新增 `neutralGlass` 去主题色偏；壳层 Dark 0.22 → 0.16 / Light 0.68 → 0.60（浅色向白 18%）；工作区 0.58/0.74 → 0.52/0.64（中性，不再混入强调色）；设置页 0.80/0.88 → 0.72/0.82；模态 0.86/0.90 → 0.85/0.88；模态侧栏 0.86/0.91 → 0.85/0.89；`sidebarBase` 强调色混合 8%/5% → 4%/2%；同步更新 `AGENTS.md` 与 `docs/ARC-DESIGN-SYSTEM.md`。
+- 执行：
+  - `gofmt -l .` 无输出；`go vet ./...` 通过；`go mod tidy` 无差异；`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；`go test ./... -count=1` 全部 13 包通过（新增 `internal/app/startup_test.go` 覆盖安装向导自启开关透传、升级沿用与设置页保存/持久化；`internal/i18n/catalog_test.go` 与 `internal/app/i18n_keys_test.go` 改用 `i18ncheck` 静态校验全部英文源文）。
+  - `go test -race -count=1 ./internal/wsl ./internal/app ./internal/backups ./internal/tasks ./internal/config ./internal/actions ./internal/settings ./internal/i18n ./internal/setup ./internal/theme ./internal/platform` 通过。
+  - Windows 交叉编译（`-tags mygo_nowebview -ldflags '-H=windowsgui'`）amd64 与 arm64 均通过。
+  - 导出并目检 `setup-install-dark-zh.png`、`setup-install-light-zh.png`、`settings-dark.png`（可见常规页「开机自动启动」「静默启动」开关）、`workbench-1-zh-dark-1200x840.png`（`LITE_WSL_PREVIEW_DIR` + `TestExportPreviews|TestExportSetupPreviews|TestWorkbenchV2Previews`）：中文与英文无截断，开关与按钮右对齐。
+- 未验证：真实 Windows 上的注册表 Run 写入/删除、`--minimized` 隐藏启动与托盘常驻、安装目录卸载快捷方式双击进入卸载向导、真实 Acrylic 观感（本轮仅有 headless 预览与像素断言）；`tools/ci installer/collect` 未在本地执行（由 GitHub Actions Release workflow 构建发布产物）。
+
 ### v0.4.13 四维性能优化与自研 Arc 安装/卸载向导
 
 - 改动：新增纯 Go `internal/setup` 安装/卸载引擎（Win32 `CreateToolhelp32Snapshot` 单遍进程检测排除自身 PID、原子写入、全量清理 `.mygo-files`/`README.md` 与旧版文件、注册表、COM `IShellLinkW` 快捷方式、临时目录 `--uninstall-worker`）；新增 `internal/app/view_setup.go`、`internal/i18n/setup.go` 与 `setup_entry.go`；`installer/lite-wsl.nsi` 切换为极薄无界面自解压壳（`SilentInstall silent`、`/SOLID lzma` + `DictSize 8`）；构建脚本启用 `-gcflags=all=-l`；新增 `internal/platform/memory_*.go` 托盘隐藏延迟工作集裁剪、窗口隐藏停采样、`viewResourceMonitor` 响应式就地刷新、动效 `Transition` 复用、SVG 懒解析、64×64 标题栏图标解码与类型化 `ApplySnapshot` 零分配比对。版本号同步至 `0.4.13`。

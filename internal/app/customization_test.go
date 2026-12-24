@@ -17,8 +17,8 @@ import (
 
 func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 	a := previewApp(t)
-	a.SetAccentColor("#2db7a3")
-	if a.Settings.AccentColor != "#2DB7A3" || a.AccentDraft != "#2DB7A3" {
+	a.SetAccentColor("#2DB7A3")
+	if a.Settings.AccentColor != "#2db7a3" || a.AccentDraft != "#2db7a3" {
 		t.Fatalf("accent normalize failed: %+v draft=%q", a.Settings, a.AccentDraft)
 	}
 	a.SetFontFamily("Microsoft YaHei UI")
@@ -26,7 +26,7 @@ func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 		t.Fatalf("font not stored: %q", a.Settings.FontFamily)
 	}
 	v, err := a.Store.Load()
-	if err != nil || v.AccentColor != "#2DB7A3" || v.FontFamily != "Microsoft YaHei UI" {
+	if err != nil || v.AccentColor != "#2db7a3" || v.FontFamily != "Microsoft YaHei UI" {
 		t.Fatalf("custom appearance not persisted: %+v %v", v, err)
 	}
 	var accent s.Color
@@ -38,7 +38,7 @@ func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 		font = c.Theme().Font
 	}, 100, 60, ui.TesterOptions{})
 	tt.Frame()
-	if accent != s.Hex("#2DB7A3") {
+	if accent != s.Hex("#2db7a3") {
 		t.Fatalf("custom accent not resolved into design tokens: %+v", accent)
 	}
 	if !strings.HasPrefix(font, "Microsoft YaHei UI, ") || !strings.Contains(font, "Segoe UI") {
@@ -46,7 +46,7 @@ func TestCustomAccentAndFontApplyValidateAndPersist(t *testing.T) {
 	}
 	// Invalid input must be rejected without corrupting the applied value.
 	a.SetAccentColor("bad")
-	if a.SettingsErr == "" || a.Settings.AccentColor != "#2DB7A3" {
+	if a.SettingsErr == "" || a.Settings.AccentColor != "#2db7a3" {
 		t.Fatalf("invalid accent accepted: err=%q accent=%q", a.SettingsErr, a.Settings.AccentColor)
 	}
 	a.SetFontFamily("Bad,Font")
@@ -105,19 +105,22 @@ func TestArcThemesLayerGlassAndDistinctShells(t *testing.T) {
 		if modalGlassBg(d).A == 255 || modalSidebarBg(d).A == 255 {
 			t.Fatalf("%s 模态玻璃底色不应完全不透明: modal=%+v side=%+v", name, modalGlassBg(d), modalSidebarBg(d))
 		}
-		// 主区域需带强调色色相与透明玻璃，不能只是原样工作区色。
-		if pane.R == d.WorkspaceBg.R && pane.G == d.WorkspaceBg.G && pane.B == d.WorkspaceBg.B {
-			t.Fatalf("%s 主区域缺少强调色玻璃色相: pane=%+v base=%+v accent=%+v", name, pane, d.WorkspaceBg, d.Accent)
+		// 主区域是中性半透明玻璃：沿用参考设计的中性表面，不把强调色染进大面积底色。
+		if diff := int(pane.R) - int(pane.G); diff < -6 || diff > 6 {
+			t.Fatalf("%s 主区域玻璃不应带明显色偏: pane=%+v", name, pane)
 		}
-		// 单层工作区只需不是完全透明穿底（与壳层合成后约 0.67/0.83）；叠层场景（设置页/模态）才需要更高不透明度。
-		if float32(pane.A)/255 < 0.55 {
+		if diff := int(pane.G) - int(pane.B); diff < -6 || diff > 6 {
+			t.Fatalf("%s 主区域玻璃不应带明显色偏: pane=%+v", name, pane)
+		}
+		// 单层工作区只需不是完全透明穿底（Dark 0.52 / Light 0.64）；叠层场景（设置页/模态）才需要更高不透明度。
+		if float32(pane.A)/255 < 0.50 {
 			t.Fatalf("%s 主工作区接近完全透明穿底: pane=%+v", name, pane)
 		}
 		sg := settingsGlassBg(d)
 		if sg.A >= 255 || sg.A <= pane.A {
 			t.Fatalf("%s 设置页作为叠层应比普通工作区更实且仍非完全透明: settings=%+v pane=%+v", name, sg, pane)
 		}
-		if float32(modalGlassBg(d).A)/255 < 0.85 || float32(modalSidebarBg(d).A)/255 < 0.85 {
+		if float32(modalGlassBg(d).A)/255 < 0.82 || float32(modalSidebarBg(d).A)/255 < 0.82 {
 			t.Fatalf("%s 模态盖在页面上时过透，下层页面文字会透上来: modal=%+v side=%+v", name, modalGlassBg(d), modalSidebarBg(d))
 		}
 	}
@@ -159,7 +162,7 @@ func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("installed font choices=%v want=%v", got, want)
 	}
-	combo, ok := tt.AccessByRole(ui.RoleComboBox, a.t("settings.font"))
+	combo, ok := tt.AccessByRole(ui.RoleComboBox, a.t("Interface font"))
 	if !ok {
 		t.Fatal("找不到字体下拉选择框")
 	}
@@ -177,7 +180,7 @@ func TestFontPickerListsInstalledFontsAndApplies(t *testing.T) {
 	if a.FontDraft != "Microsoft YaHei UI" {
 		t.Fatalf("选择字体未更新草稿: %q", a.FontDraft)
 	}
-	click(t, tt, a.t("settings.apply")+" "+a.t("settings.font"))
+	click(t, tt, a.t("Apply")+" "+a.t("Interface font"))
 	tt.Frame()
 	if a.Settings.FontFamily != "Microsoft YaHei UI" {
 		t.Fatalf("应用字体失败: %q err=%q", a.Settings.FontFamily, a.SettingsErr)
@@ -189,7 +192,7 @@ func TestSidebarStatusFooterStaysInLowerLeft(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1200, 840, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	node, ok := tt.AccessByRole(ui.RoleButton, a.t("nav.activity"))
+	node, ok := tt.AccessByRole(ui.RoleButton, a.t("Activity"))
 	if !ok {
 		t.Fatal("找不到任务活动页脚按钮")
 	}
@@ -213,13 +216,13 @@ func TestAppearanceUIHasAccentAndFont(t *testing.T) {
 			t.Fatalf("appearance UI missing %q", want)
 		}
 	}
-	btn, ok := tt.AccessByRole(ui.RoleButton, a.t("settings.accentPreset", "#2DB7A3"))
+	btn, ok := tt.AccessByRole(ui.RoleButton, a.t("Accent %s", "#2db7a3"))
 	if !ok {
 		t.Fatal("accent preset button missing")
 	}
 	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
-	if a.Settings.AccentColor != "#2DB7A3" || a.AccentDraft != "#2DB7A3" {
+	if a.Settings.AccentColor != "#2db7a3" || a.AccentDraft != "#2db7a3" {
 		t.Fatalf("accent preset did not apply: %q draft=%q", a.Settings.AccentColor, a.AccentDraft)
 	}
 }
@@ -232,7 +235,7 @@ func TestWSLUpdateActionSubmitsLongTask(t *testing.T) {
 	tt := ui.NewTester(a.View, 1220, 900)
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	click(t, tt, a.t("wslUpdate.action"))
+	click(t, tt, a.t("Check & upgrade"))
 	waitTask(t, a, tasks.Succeeded)
 	calls := fb.callsOf("updatewsl")
 	if len(calls) != 1 {

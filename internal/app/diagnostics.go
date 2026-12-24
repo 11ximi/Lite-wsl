@@ -31,24 +31,24 @@ func (a *App) diagnosticReport() ([]diagnosticRow, string) {
 			current, arch = v, o
 		}
 	}
-	add(a.t("diag.appVersion"), "Lite WSL "+current+" · "+arch, 0)
+	add(a.t("App version"), "Lite WSL "+current+" · "+arch, 0)
 
 	wslVer, kernelVer, winVer := parseWSLVersionSummary(a.DetailInfo.WSLVersion)
 	wslLevel := 0
 	if wslVer == "" {
-		wslVer = a.t("diag.wslUnknown")
+		wslVer = a.t("Not read yet (select a distribution and refresh details)")
 		wslLevel = 1
 	}
-	add(a.t("diag.wslVersion"), wslVer, wslLevel)
+	add(a.t("WSL version"), wslVer, wslLevel)
 	if kernelVer != "" {
-		add(a.t("diag.kernel"), kernelVer, 0)
+		add(a.t("Linux kernel"), kernelVer, 0)
 	}
 	if winVer != "" {
-		add(a.t("diag.windows"), winVer, 0)
+		add(a.t("Windows version"), winVer, 0)
 	}
 
 	if a.ListErr != "" {
-		add(a.t("diag.distroList"), a.t("diag.listError")+": "+a.ListErr, 2)
+		add(a.t("Distribution list"), a.t("List error")+": "+a.ListErr, 2)
 	} else {
 		running, stopped := 0, 0
 		for _, d := range a.Distros {
@@ -58,42 +58,42 @@ func (a *App) diagnosticReport() ([]diagnosticRow, string) {
 				stopped++
 			}
 		}
-		add(a.t("diag.distroList"), a.t("diag.distroSummary", len(a.Distros), running, stopped), 0)
+		add(a.t("Distribution list"), a.t("%d distributions · %d running · %d stopped", len(a.Distros), running, stopped), 0)
 	}
 
 	confLevel := 0
-	confValue := a.t("diag.configUnloaded")
+	confValue := a.t("Not loaded")
 	if a.WSLConfigErr != "" {
 		confLevel = 2
-		confValue = a.t("diag.configError") + ": " + a.WSLConfigErr
+		confValue = a.t("Invalid") + ": " + a.WSLConfigErr
 	} else if strings.TrimSpace(a.WSLConfigText) != "" {
 		if _, err := config.Parse([]byte(a.WSLConfigText)); err != nil {
 			confLevel = 2
-			confValue = a.t("diag.configError") + ": " + err.Error()
+			confValue = a.t("Invalid") + ": " + err.Error()
 		} else {
-			confValue = a.t("diag.configValid") + " · " + a.WSLConfigPath
+			confValue = a.t("Valid") + " · " + a.WSLConfigPath
 		}
 	} else if a.WSLConfigPath != "" {
-		confValue = a.t("diag.configEmpty") + " · " + a.WSLConfigPath
+		confValue = a.t("Empty or not created") + " · " + a.WSLConfigPath
 	}
-	add(a.t("diag.wslconfig"), confValue, confLevel)
+	add(a.t("Global settings (.wslconfig)"), confValue, confLevel)
 
 	if a.ConfErr != "" {
-		add(a.t("diag.wslconf"), a.t("diag.configError")+": "+a.ConfErr, 2)
+		add(a.t("Distribution settings (wsl.conf)"), a.t("Invalid")+": "+a.ConfErr, 2)
 	} else if a.ConfLoaded {
-		add(a.t("diag.wslconf"), a.t("diag.configValid"), 0)
+		add(a.t("Distribution settings (wsl.conf)"), a.t("Valid"), 0)
 	} else {
-		add(a.t("diag.wslconf"), a.t("diag.wslconfUnloaded"), 1)
+		add(a.t("Distribution settings (wsl.conf)"), a.t("Not loaded; load from the Config page of a running distribution"), 1)
 	}
 
 	if a.Update.Error != "" {
-		add(a.t("diag.updateState"), a.t("diag.configError")+": "+a.Update.Error, 2)
+		add(a.t("App update"), a.t("Invalid")+": "+a.Update.Error, 2)
 	} else if a.Update.Available {
-		add(a.t("diag.updateState"), a.t("diag.updateAvailable", a.Update.Version), 0)
+		add(a.t("App update"), a.t("Version %s available", a.Update.Version), 0)
 	} else if a.Update.Checking {
-		add(a.t("diag.updateState"), a.t("update.checking"), 1)
+		add(a.t("App update"), a.t("Checking for updates…"), 1)
 	} else {
-		add(a.t("diag.updateState"), a.t("diag.updateIdle"), 0)
+		add(a.t("App update"), a.t("Not checked or up to date"), 0)
 	}
 
 	if a.Tasks != nil {
@@ -110,9 +110,9 @@ func (a *App) diagnosticReport() ([]diagnosticRow, string) {
 			if last.Err != "" {
 				msg += ": " + last.Err
 			}
-			add(a.t("diag.failedTasks"), a.t("diag.failedCount", n, msg), 2)
+			add(a.t("Recent failures"), a.t("%d failed, latest: %s", n, msg), 2)
 		} else {
-			add(a.t("diag.failedTasks"), a.t("diag.noFailures"), 0)
+			add(a.t("Recent failures"), a.t("No failed tasks"), 0)
 		}
 	}
 
@@ -121,10 +121,10 @@ func (a *App) diagnosticReport() ([]diagnosticRow, string) {
 		if a.DetailInfo.VHDCapacityKnown {
 			value += " / " + formatBytesIEC(uint64(max(a.DetailInfo.VHDCapacity, 0)))
 		}
-		add(a.t("diag.vhd"), value, 0)
+		add(a.t("VHDX file / virtual capacity"), value, 0)
 	}
 	if a.DetailInfo.DiskUsage.Known {
-		add(a.t("diag.diskUsage"), fmt.Sprintf("%s / %s",
+		add(a.t("Linux disk used / total"), fmt.Sprintf("%s / %s",
 			formatBytesIEC(a.DetailInfo.DiskUsage.UsedBytes),
 			formatBytesIEC(a.DetailInfo.DiskUsage.TotalBytes)), 0)
 	}
@@ -134,11 +134,11 @@ func (a *App) diagnosticReport() ([]diagnosticRow, string) {
 func (a *App) copyDiagnosticReport() {
 	_, report := a.diagnosticReport()
 	if a.CopyText == nil {
-		a.Toast = a.t("diag.copyFailed")
+		a.Toast = a.t("Clipboard is unavailable in this environment")
 		return
 	}
 	a.CopyText(report)
-	a.Toast = a.t("diag.copied")
+	a.Toast = a.t("Diagnostic report copied to clipboard")
 	a.invalidate()
 }
 
@@ -149,17 +149,17 @@ func (a *App) viewDiagnosticsSection() {
 		panel().Style(s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(2)).Children(func() {
-					ui.Text(a.t("diag.title")).Style(s.FontSize(sectionSize), s.FontWeight(600))
-					ui.Text(a.t("diag.hint")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+					ui.Text(a.t("Health & diagnostics")).Style(s.FontSize(sectionSize), s.FontWeight(600))
+					ui.Text(a.t("Read-only status and error summary for troubleshooting WSL.")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
 				})
-				actionButton(a.t("diag.refresh"), "refresh", ghost).OnClick(func() {
+				actionButton(a.tc("Refresh", "diagnostics"), "refresh", ghost).OnClick(func() {
 					a.Refresh()
 					if _, ok := a.SelectedDistro(); ok {
 						a.LoadDetails()
 					}
 					a.invalidate()
 				})
-				actionButton(a.t("diag.copy"), "file-text", secondary).OnClick(func() {
+				actionButton(a.t("Copy report"), "file-text", secondary).OnClick(func() {
 					a.copyDiagnosticReport()
 				})
 			})
@@ -182,6 +182,6 @@ func (a *App) viewDiagnosticsSection() {
 				}
 			})
 		})
-		ui.Text(a.t("diag.readonlyHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
+		ui.Text(a.t("Diagnostics only read local state; they do not modify configs or start/stop distributions.")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 	})
 }

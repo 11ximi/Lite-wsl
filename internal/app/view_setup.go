@@ -43,6 +43,8 @@ type SetupUI struct {
 
 	DesktopShortcut bool
 	StartMenu       bool
+	LaunchAtStartup bool
+	StartMinimized  bool
 	LaunchAfter     bool
 	RemoveUserData  bool
 
@@ -58,6 +60,8 @@ type SetupUI struct {
 	targetDirSig *ui.Signal[string]
 	desktopSig   *ui.Signal[bool]
 	startMenuSig *ui.Signal[bool]
+	startupSig   *ui.Signal[bool]
+	silentSig    *ui.Signal[bool]
 	launchSig    *ui.Signal[bool]
 	removeSig    *ui.Signal[bool]
 }
@@ -73,6 +77,11 @@ func NewSetupUI(mode SetupMode, sys setup.System, version, sourceDir, targetDir,
 	if strings.TrimSpace(version) == "" {
 		version = Version
 	}
+	// 升级时沿用当前注册表里的开机自启状态，避免安装向导默认值覆盖用户已有选择。
+	startup, silent := false, false
+	if mode == SetupModeInstall {
+		startup, silent = sys.ReadAutostart()
+	}
 	return &SetupUI{
 		Mode:            mode,
 		Version:         version,
@@ -83,13 +92,18 @@ func NewSetupUI(mode SetupMode, sys setup.System, version, sourceDir, targetDir,
 		System:          sys,
 		DesktopShortcut: true,
 		StartMenu:       true,
+		LaunchAtStartup: startup,
+		StartMinimized:  silent,
 		LaunchAfter:     true,
 		RemoveUserData:  false,
 		stage:           "ready",
 	}
 }
 
-func (u *SetupUI) t(key string, args ...any) string { return i18n.T(u.Lang, key, args...) }
+func (u *SetupUI) t(text string, args ...any) string { return i18n.TFor(u.Lang, text, args...) }
+func (u *SetupUI) tc(text, ctx string, args ...any) string {
+	return i18n.TCFor(u.Lang, text, ctx, args...)
+}
 
 func (u *SetupUI) ensureSignals() {
 	if u.rev == nil {
@@ -109,6 +123,12 @@ func (u *SetupUI) ensureSignals() {
 	}
 	if u.startMenuSig == nil {
 		u.startMenuSig = ui.NewSignal(u.StartMenu)
+	}
+	if u.startupSig == nil {
+		u.startupSig = ui.NewSignal(u.LaunchAtStartup)
+	}
+	if u.silentSig == nil {
+		u.silentSig = ui.NewSignal(u.StartMinimized)
 	}
 	if u.launchSig == nil {
 		u.launchSig = ui.NewSignal(u.LaunchAfter)
@@ -189,6 +209,8 @@ func (u *SetupUI) runWork() {
 	u.TargetDir = strings.TrimSpace(u.targetDirSig.Peek())
 	u.DesktopShortcut = u.desktopSig.Peek()
 	u.StartMenu = u.startMenuSig.Peek()
+	u.LaunchAtStartup = u.startupSig.Peek()
+	u.StartMinimized = u.silentSig.Peek()
 	u.RemoveUserData = u.removeSig.Peek()
 
 	u.mu.Lock()
@@ -199,7 +221,7 @@ func (u *SetupUI) runWork() {
 	u.stage = "working"
 	u.errText = ""
 	u.progressVal = 0.08
-	u.statusKey = "setup.stageCheck"
+	u.statusKey = "Checking running processes…"
 	u.mu.Unlock()
 	u.bump()
 
@@ -225,6 +247,8 @@ func (u *SetupUI) runWork() {
 				Version:         u.Version,
 				DesktopShortcut: u.DesktopShortcut,
 				StartMenu:       u.StartMenu,
+				LaunchAtStartup: u.LaunchAtStartup,
+				StartMinimized:  u.StartMinimized,
 			}, onProgress)
 		}
 
@@ -233,14 +257,14 @@ func (u *SetupUI) runWork() {
 			u.stage = "ready"
 			var running *setup.ErrAppRunning
 			if errors.As(err, &running) {
-				u.errText = u.t("setup.runningError", running.Process)
+				u.errText = u.t("%s is currently running. Quit it from the system tray and try again.", running.Process)
 			} else {
 				u.errText = err.Error()
 			}
 		} else {
 			u.stage = "done"
 			u.progressVal = 1
-			u.statusKey = "setup.stageDone"
+			u.statusKey = "Done"
 		}
 		u.mu.Unlock()
 		u.bump()
@@ -301,7 +325,7 @@ func (u *SetupUI) View() {
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(shellChrome(d)), s.Padding(4, 12, 12, 12)).Children(func() {
 				card := ui.Column().Key("setup-card").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 				applyWorkspaceCard(card, d, workspacePaneBg(d)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(22, 24, 16, 24), s.Gap(16)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(20, 22, 14, 22), s.Gap(14)).Children(func() {
 						u.viewBody(d)
 					})
 					u.viewFooter(d)
@@ -334,7 +358,7 @@ func (u *SetupUI) viewTitleBar(c *ui.Context, d designTokens) {
 		}
 		ui.Text("Lite WSL").Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
 		badge("v"+u.Version, d.Text2, d.SubtleFill)
-		ui.Box().Key("setup-titlebar-drag").Style(s.Grow(1), s.Height(s.Fill)).Role(ui.RoleGroup).Label(u.t("titlebar.drag")).DragWindow()
+		ui.Box().Key("setup-titlebar-drag").Style(s.Grow(1), s.Height(s.Fill)).Role(ui.RoleGroup).Label(u.t("Application title bar drag area")).DragWindow()
 	})
 }
 
@@ -345,51 +369,52 @@ func (u *SetupUI) viewBody(d designTokens) {
 
 	switch stage {
 	case "working":
-		title := u.t("setup.installing")
+		title := u.t("Installing Lite WSL…")
 		iconName := "install"
 		accent := d.Accent
 		if u.Mode == SetupModeUninstall {
-			title = u.t("setup.uninstalling")
+			title = u.t("Uninstalling Lite WSL…")
 			iconName = "trash"
 			accent = d.Danger
 		}
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Gap(14)).Children(func() {
-			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-				u.heroBadge(d, iconName, accent)
-				ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
-					ui.Text(title).Style(s.FontSize(17), s.FontWeight(600), s.TextColor(d.Text))
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Gap(16)).Children(func() {
+			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
+				u.heroBadge(d, iconName, accent, 48)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Text(title).Style(s.FontSize(20), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
 					ui.Text(func() string {
 						if txt := u.stageSig.Get(); txt != "" {
 							return txt
 						}
-						return u.t("setup.stageCheck")
-					}).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+						return u.t("Checking running processes…")
+					}).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true))
 				})
 			})
 			ternMeterOf("setup-progress", func() float32 { return u.progressSig.Get() }, accent)
+			ui.Text(u.t("Please keep this window open while it runs")).Style(s.FontSize(captionSize), s.TextColor(d.Text4))
 		})
 
 	case "done":
-		title := u.t("setup.installDone")
+		title := u.t("Installation complete")
 		if isUpgrade {
-			title = u.t("setup.upgradeDone")
+			title = u.t("Upgrade complete")
 		}
-		desc := u.t("setup.installDoneDesc", u.TargetDir)
+		desc := u.t("Lite WSL is ready at %s", u.TargetDir)
 		if u.Mode == SetupModeUninstall {
-			title = u.t("setup.uninstallDone")
-			desc = u.t("setup.uninstallDoneDesc")
+			title = u.t("Uninstall complete")
+			desc = u.t("Lite WSL has been cleanly removed from your system.")
 		}
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Gap(14)).Children(func() {
-			ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-				u.heroBadge(d, "check", d.Success)
-				ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
-					ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.TextColor(d.Text))
+		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Gap(16)).Children(func() {
+			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
+				u.heroBadge(d, "check", d.Success, 48)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Text(title).Style(s.FontSize(20), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
 					ui.Text(desc).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.4))
 				})
 			})
 			if u.Mode == SetupModeInstall {
-				ui.Box().Style(s.Padding(12, 14), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-					ui.Checkbox(u.launchSig, u.t("setup.launchNow")).Key("setup-launch-now").Label(u.t("setup.launchNow"))
+				u.setupOptionCard(d, func() {
+					u.setupOptionRow(d, u.launchSig, "setup-launch-now", u.t("Launch Lite WSL now"), u.t("Open the main window as soon as installation finishes"))
 				})
 			}
 		})
@@ -403,101 +428,128 @@ func (u *SetupUI) viewBody(d designTokens) {
 	}
 }
 
-func (u *SetupUI) heroBadge(d designTokens, iconName string, accent s.Color) {
+// heroBadge 渲染头部图标徽章：品牌图标直接使用应用图标本身，其余图标放在主题色浅底徽章内。
+func (u *SetupUI) heroBadge(d designTokens, iconName string, accent s.Color, size float32) {
+	if iconName == "brand" {
+		if src := brandIcon(); src != nil {
+			ui.Image(func() ui.ImageSource { return src }).Style(s.Width(size), s.Height(size), s.Radius(12), s.Overflow(s.Clip), s.NoShrink(true))
+			return
+		}
+		iconName = "terminal"
+	}
 	ui.Box().Style(
-		s.Width(42), s.Height(42), s.Radius(cardRadius),
+		s.Width(size), s.Height(size), s.Radius(12),
 		s.Background(mix(d.Surface, accent, 0.16)),
 		s.BorderWidth(1), s.BorderColor(mix(d.Line1, accent, 0.28)),
 		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 	).Children(func() {
-		if iconName == "brand" {
-			if src := brandIcon(); src != nil {
-				ui.Image(func() ui.ImageSource { return src }).Style(s.Width(26), s.Height(26), s.Radius(6), s.Overflow(s.Clip))
-				return
-			}
-			iconName = "terminal"
-		}
-		ui.Icon(iconSVG(iconName)).Style(s.FontSize(20), s.TextColor(accent))
+		ui.Icon(iconSVG(iconName)).Style(s.FontSize(size*0.48), s.TextColor(accent))
+	})
+}
+
+// setupHero 渲染页面头部：大图标、标题与说明副标题。
+func (u *SetupUI) setupHero(d designTokens, iconName string, accent s.Color, title, subtitle string) {
+	ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
+		u.heroBadge(d, iconName, accent, 48)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Text(title).Style(s.FontSize(20), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
+			ui.Text(subtitle).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+		})
+	})
+}
+
+// setupOptionCard 承载一组带说明的开关选项，行间用发丝线分隔。
+func (u *SetupUI) setupOptionCard(d designTokens, rows func()) {
+	ui.Column().Key("setup-options").Style(
+		s.Width(s.Fill), s.Radius(cardRadius), s.Overflow(s.Clip),
+		s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1),
+	).Children(rows)
+}
+
+// setupOptionRow 渲染一行带标题、说明与开关的选项，开关直接绑定 SetupUI 的信号。
+func (u *SetupUI) setupOptionRow(d designTokens, sig *ui.Signal[bool], key, title, desc string) {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(16), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(bodySize), s.FontWeight(500), s.TextColor(d.Text))
+			ui.Text(desc).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+		})
+		ui.Switch(sig, "").Key(key).Label(title)
 	})
 }
 
 func (u *SetupUI) viewInstallReady(d designTokens, isUpgrade bool, errText string) {
-	title := u.t("setup.installTitle")
-	subtitle := u.t("setup.installSubtitle")
+	title := u.t("Install Lite WSL")
+	subtitle := u.t("Version v%s · Fresh install", u.Version)
 	if isUpgrade {
-		title = u.t("setup.upgradeTitle")
-		subtitle = u.t("setup.upgradeSubtitle")
+		title = u.t("Upgrade Lite WSL")
+		subtitle = u.t("Version v%s · In-place upgrade preserves your settings and data", u.Version)
 	}
 
-	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		u.heroBadge(d, "brand", d.Accent)
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
-			ui.Text(subtitle).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
-		})
-	})
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
+		u.setupHero(d, "brand", d.Accent, title, subtitle)
 
-	if errText != "" {
-		notice(errText, true)
-	}
+		if errText != "" {
+			notice(errText, true)
+		}
 
-	// Target path card
-	ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(8), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-		ui.Text(u.t("setup.targetDir")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			inp := ui.TextInput(u.targetDirSig).Key("setup-target-dir").Label(u.t("setup.targetDir")).
-				Style(s.Grow(1), s.MinWidth(0), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius),
-					s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)),
-					s.Font(monoFont), s.FontSize(metaSize))
-			inp.OnChange(func() { u.TargetDir = u.targetDirSig.Peek() })
-			browse := actionButton(u.t("setup.browse"), "folder", secondary).Key("setup-browse")
-			browse.Disabled(u.ChooseDir == nil)
-			browse.OnClick(func() {
-				if u.ChooseDir == nil {
-					return
-				}
-				u.ChooseDir(u.targetDirSig.Peek(), func(path string, err error) {
-					if err == nil && strings.TrimSpace(path) != "" {
-						u.TargetDir = path
-						u.targetDirSig.Set(path)
-						u.bump()
+		// Target path group
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			ui.Text(u.t("Install location")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text2))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				inp := ui.TextInput(u.targetDirSig).Key("setup-target-dir").Label(u.t("Install location")).
+					Style(s.Grow(1), s.MinWidth(0), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius),
+						s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Focused(s.BorderColor(d.Accent)),
+						s.Font(monoFont), s.FontSize(metaSize))
+				inp.OnChange(func() { u.TargetDir = u.targetDirSig.Peek() })
+				browse := actionButton(u.tc("Change…", "setup"), "folder", secondary).Key("setup-browse")
+				browse.Disabled(u.ChooseDir == nil)
+				browse.OnClick(func() {
+					if u.ChooseDir == nil {
+						return
 					}
+					u.ChooseDir(u.targetDirSig.Peek(), func(path string, err error) {
+						if err == nil && strings.TrimSpace(path) != "" {
+							u.TargetDir = path
+							u.targetDirSig.Set(path)
+							u.bump()
+						}
+					})
 				})
 			})
 		})
-	})
 
-	// Options card
-	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(10), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-		ui.Checkbox(u.desktopSig, u.t("setup.desktopShortcut")).Key("setup-opt-desktop").Label(u.t("setup.desktopShortcut"))
-		ui.Checkbox(u.startMenuSig, u.t("setup.startMenuShortcut")).Key("setup-opt-startmenu").Label(u.t("setup.startMenuShortcut"))
+		// Options card
+		u.setupOptionCard(d, func() {
+			u.setupOptionRow(d, u.desktopSig, "setup-opt-desktop", u.t("Create desktop shortcut"), u.t("Place a Lite WSL icon on your desktop"))
+			insetSeparator()
+			u.setupOptionRow(d, u.startMenuSig, "setup-opt-startmenu", u.t("Create Start Menu shortcuts"), u.t("Find and launch Lite WSL from the Start menu"))
+			insetSeparator()
+			u.setupOptionRow(d, u.startupSig, "setup-opt-startup", u.t("Launch at startup"), u.t("Run Lite WSL automatically when you sign in to Windows"))
+			insetSeparator()
+			u.setupOptionRow(d, u.silentSig, "setup-opt-silent", u.t("Start minimized"), u.t("Stay in the system tray without opening the main window"))
+		})
 	})
 }
 
 func (u *SetupUI) viewUninstallReady(d designTokens, errText string) {
-	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		u.heroBadge(d, "trash", d.Danger)
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(u.t("setup.uninstallTitle")).Style(s.FontSize(18), s.FontWeight(600), s.TextColor(d.Text), s.SingleLine(true))
-			ui.Text(u.t("setup.uninstallSubtitle")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
+		u.setupHero(d, "trash", d.Danger, u.t("Uninstall Lite WSL"), u.t("Removes the application files, shortcuts, and Windows uninstall entry."))
+
+		if errText != "" {
+			notice(errText, true)
+		}
+
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(4), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+			ui.Text(u.t("Installed location")).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(d.Text3))
+			ui.Text(u.TargetDir).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text), s.SingleLine(true))
 		})
+
+		if strings.TrimSpace(u.UserDataDir) != "" {
+			u.setupOptionCard(d, func() {
+				u.setupOptionRow(d, u.removeSig, "setup-remove-data", u.t("Also remove user settings and custom actions"), u.t("Never touches any WSL distributions or VHDX files; only removes %s", u.UserDataDir))
+			})
+		}
 	})
-
-	if errText != "" {
-		notice(errText, true)
-	}
-
-	ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(4), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-		ui.Text(u.t("setup.uninstallPath")).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(d.Text3))
-		ui.Text(u.TargetDir).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text), s.SingleLine(true))
-	})
-
-	if strings.TrimSpace(u.UserDataDir) != "" {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 14), s.Gap(6), s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
-			ui.Checkbox(u.removeSig, u.t("setup.removeUserData")).Key("setup-remove-data").Label(u.t("setup.removeUserData"))
-			ui.Text(u.t("setup.removeUserDataHint", u.UserDataDir)).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.LineHeight(1.35))
-		})
-	}
 }
 
 func (u *SetupUI) viewFooter(d designTokens) {
@@ -506,9 +558,14 @@ func (u *SetupUI) viewFooter(d designTokens) {
 	isUpgrade := u.Mode == SetupModeInstall && setup.IsUpgrade(strings.TrimSpace(u.targetDirSig.Peek()))
 
 	ui.Row().Style(
-		s.NoShrink(true), s.Width(s.Fill), s.Padding(12, 20), s.Gap(8), s.Align(s.Center),
+		s.NoShrink(true), s.Width(s.Fill), s.Padding(12, 18), s.Gap(8), s.Align(s.Center),
 		s.Background(d.WellBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1),
 	).Children(func() {
+		if stage == "ready" && u.Mode == SetupModeInstall {
+			ui.Text(u.t("You can change startup options later in Settings")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
+		} else {
+			ui.Spacer()
+		}
 		langLabel := "EN"
 		if u.Lang == "en" {
 			langLabel = "中文"
@@ -521,34 +578,33 @@ func (u *SetupUI) viewFooter(d designTokens) {
 			}
 			u.bump()
 		})
-		ui.Spacer()
 		switch stage {
 		case "done":
-			actionButton(u.t("setup.close"), "check", primary).Key("setup-finish").OnClick(func() {
+			actionButton(u.t("Finish"), "check", primary).Key("setup-finish").OnClick(func() {
 				u.finishAndClose()
 			})
 		case "working":
 			// Non-cancelable while atomic writes/registry updates are in progress.
-			ui.Text(u.t("setup.stageCheck")).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.Opacity(0))
+			ui.Text(u.t("Checking running processes…")).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.Opacity(0))
 		default:
-			actionButton(u.t("setup.cancel"), "", ghost).Key("setup-cancel").OnClick(func() {
+			actionButton(u.t("Cancel"), "", ghost).Key("setup-cancel").OnClick(func() {
 				if u.OnClose != nil {
 					u.OnClose()
 				}
 			})
 			if u.Mode == SetupModeUninstall {
-				label := u.t("setup.uninstallAction")
+				label := u.t("Uninstall")
 				if errText != "" {
-					label = u.t("setup.retryAction")
+					label = u.t("Retry")
 				}
 				actionButton(label, "trash", dangerSolid).Key("setup-primary").OnClick(func() { u.runWork() })
 			} else {
-				label := u.t("setup.installAction")
+				label := u.tc("Install", "setup")
 				if isUpgrade {
-					label = u.t("setup.upgradeAction")
+					label = u.t("Upgrade")
 				}
 				if errText != "" {
-					label = u.t("setup.retryAction")
+					label = u.t("Retry")
 				}
 				actionButton(label, "install", primary).Key("setup-primary").OnClick(func() { u.runWork() })
 			}
