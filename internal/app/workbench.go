@@ -151,7 +151,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 	}
 	col.Children(func() {
 		ui.Column().Style(s.Padding(12, 10, 0, 10), s.Gap(8)).Children(func() {
-			ui.Row().Style(s.Height(controlHeight), s.Width(s.Fill), s.Padding(0, 6, 0, 9), s.Gap(6), s.Radius(controlRadius), s.Background(shellFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2)).Children(func() {
+			ui.Row().Style(s.Height(controlHeight), s.Width(s.Fill), s.Padding(0, 6, 0, 9), s.Gap(6), s.Radius(controlRadius), s.Background(shellFieldBg(d)), s.BorderWidth(1), s.BorderColor(glassLine(d, d.Line2))).Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
 				query := directoryInput(a)
 				var search ui.Element
@@ -192,10 +192,10 @@ func (a *App) viewDistroDirectory(narrow bool) {
 					btn.Style(s.Dynamic(func() s.Attr {
 						rev.Get()
 						if a.FilterIdx == idx {
-							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
+							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(glassLine(d, s.Transparent)))
 						}
-						return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3))
-					}), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text)))
+						return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3), s.BorderWidth(1), s.BorderColor(s.Transparent))
+					}), s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text)))
 					btn.Children(func() { ui.Text(label).Style(s.SingleLine(true)) }).OnClick(func() {
 						a.FilterIdx = idx
 						a.invalidate()
@@ -256,11 +256,11 @@ func (a *App) viewDistroDirectory(narrow bool) {
 					}
 					fold := ui.ButtonBase().Label(entry.label).
 						Style(s.Height(22), s.Width(s.Fill), s.Padding(0, 6), s.Gap(5), s.FontSize(11), s.TextColor(d.Text3), s.Radius(chipRadius), s.Align(s.Center)).
-						Style(s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text2)))
+						Style(s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text2)))
 					fold.Children(func() {
 						ui.Icon(iconSVG(icon)).Style(s.FontSize(10), s.TextColor(d.Text4))
 						ui.Text(entry.label).Style(s.FontWeight(600), s.Grow(1), s.SingleLine(true))
-						ui.Text(fmt.Sprint(entry.count)).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(d.Text4), s.Padding(0, 5), s.Radius(pillRadius), s.Background(d.Line1))
+						ui.Text(fmt.Sprint(entry.count)).Style(s.FontSize(10.5), s.FontFeatures("tnum"), s.TextColor(d.Text4), s.Padding(0, 5), s.Radius(pillRadius), s.Background(shellHoverBg(d)))
 					}).OnClick(func() {
 						if entry.folded != nil {
 							*entry.folded = !*entry.folded
@@ -282,16 +282,16 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				btn.Style(s.Dynamic(func() s.Attr {
 					if row.Selected() {
 						if !d.Dark {
-							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
+							return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(glassLine(d, s.Transparent)), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(15, 23, 42, 0.06)}))
 						}
-						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
+						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(glassLine(d, s.Transparent)))
 					}
 					fg := d.Text2
 					if entry.state != wsl.Running {
 						fg = d.Text3
 					}
-					return s.Of(s.Background(s.Transparent), s.TextColor(fg))
-				}), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text)))
+					return s.Of(s.Background(s.Transparent), s.TextColor(fg), s.BorderWidth(1), s.BorderColor(s.Transparent))
+				}), s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text)), s.Pressed(s.Background(shellActiveBg(d)), s.TextColor(d.Text)))
 				btn.Children(func() {
 					if entry.state == wsl.Running {
 						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Success), s.NoShrink(true))
@@ -382,7 +382,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				notice(a.Toast, false)
 			})
 		}
-		ui.Column().Style(s.Padding(8), s.Gap(2), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Column().Style(s.Padding(8), s.Gap(2), s.BorderColor(glassLine(d, d.Line1)), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 			for _, item := range []struct{ page, label, icon string }{
 				{"install", a.t("Online install"), "plus"}, {"backup", a.t("Import / Export"), "backup"},
 				{"actions", a.t("Custom actions"), "actions"},
@@ -393,9 +393,9 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				btn.Style(s.Dynamic(func() s.Attr {
 					rev.Get()
 					if a.Page == it.page {
-						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
+						return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text), s.BorderWidth(1), s.BorderColor(glassLine(d, s.Transparent)))
 					}
-					return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3))
+					return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3), s.BorderWidth(1), s.BorderColor(s.Transparent))
 				}))
 				btn.OnClick(func() {
 					a.Page = it.page
@@ -421,7 +421,7 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 		}, func(_ string) {
 			cur := findDistro(a, identity(x))
 			// 紧凑两行顶区：第 1 行「身份 + 状态 + 生命周期」，第 2 行「左：无框图标标签 | 右：外部工具直达」，两侧按钮尺寸字号完全统一。
-			ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 20, 10, 20), s.Gap(10), s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 20, 10, 20), s.Gap(10), s.BorderColor(glassLine(d, d.Line1)), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					if narrow {
 						iconButton(a.t("Back to distributions"), "arrow-left").OnClick(func() { a.DetailOpen = false; a.invalidate() })
@@ -463,14 +463,10 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 							btn.Style(s.Dynamic(func() s.Attr {
 								rev.Get()
 								if a.DetailTab == idx {
-									bg := d.Line2
-									if !d.Dark {
-										bg = d.Line1
-									}
-									return s.Of(s.Background(bg), s.TextColor(d.Text))
+									return s.Of(s.Background(shellActiveBg(d)), s.TextColor(d.Text))
 								}
 								return s.Of(s.Background(s.Transparent), s.TextColor(d.Text3))
-							}), s.Hover(s.Background(d.Line1), s.TextColor(d.Text)))
+							}), s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text)))
 							applyPressScale(btn)
 							btn.Children(func() {
 								ui.Icon(iconSVG(it.icon)).Style(s.FontSize(iconSm), s.Dynamic(func() s.Attr {

@@ -299,7 +299,7 @@ func sparklineChartOf(key string, rev *ui.Signal[uint64], points func() []float3
 	if len(height) > 0 && height[0] > 0 {
 		chartH = height[0]
 	}
-	box := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(chartH), s.Radius(rowRadius), s.Background(tintedSurface(d, d.WellBg, 0.26, 0.36)), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip))
+	box := ui.Box().Key(key).Style(s.Width(s.Fill), s.Height(chartH), s.Radius(rowRadius), s.Background(glassWellBg(d)), s.BorderWidth(1), s.BorderColor(glassLine(d, d.Line1)), s.Overflow(s.Clip))
 	if rev != nil {
 		ui.Effect(func() {
 			rev.Get()
@@ -711,7 +711,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 			func() string { return snap().diskVal },
 			func() string { return diskLine },
 			headerBadge, diskColor, !running, nil, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(tintedSurface(d, d.WellBg, 0.26, 0.36)), s.BorderWidth(1), s.BorderColor(d.Line1)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(76), s.Padding(16), s.Gap(8), s.Justify(s.Center), s.Radius(rowRadius), s.Background(glassWellBg(d)), s.BorderWidth(1), s.BorderColor(glassLine(d, d.Line1))).Children(func() {
 					ui.Show(func() bool { return running && snap().diskHasBar }, func() {
 						arcMeterOf("chart-disk-bar", func() float32 { return snap().diskRatio }, diskColor)
 					}, func() {

@@ -4,7 +4,7 @@
 
 ## 下载与安装
 
-- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.6.2，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
+- 最新版本见 [Releases](https://github.com/11ximi/lite-wsl/releases)（当前 v0.6.3，提供 x64 / ARM64 安装包、便携包与签名更新归档，校验值见发行页 `SHA256SUMS.txt`）。
 - 安装包采用极薄自解压引导壳 + **内置 Arc 风格图形安装/卸载向导**（`LiteWsl.exe --setup` / `--uninstall`），与主程序共享同一套原生 UI、浅/深主题与中英双语，无需独立 `LiteWslUninstall.exe`，覆盖安装会自动清理旧版遗留文件。
 - 默认安装到 `D:\LiteWsl`，安装向导中可自由修改；卸载向导默认保留用户数据，可按需勾选清理 `%AppData%\Lite WSL`（绝不触碰任何 WSL 发行版或虚拟磁盘）。应用数据存于 `%AppData%\Lite WSL`（可用 `--data-dir` 覆盖），覆盖升级不会丢失设置。
 - 设置中可手动检查更新，或开启「自动下载、安装并重启」：使用 MyGo 官方签名更新源（内置 Ed25519 公钥验签、替换应用文件后重启）；有运行中的任务时等待任务完成。
