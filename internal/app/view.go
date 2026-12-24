@@ -15,7 +15,6 @@ func (a *App) OpenSettings() {
 	if a.SettingsTab == 1 {
 		a.SettingsTab = 0
 	}
-	a.ensureSettingsBaseline()
 	a.SettingsOpen = true
 }
 

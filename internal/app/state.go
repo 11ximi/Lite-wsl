@@ -54,7 +54,7 @@ type App struct {
 	// revision is bumped by invalidate; UI sections bind to it so external
 	// state changes refresh without rebuilding the entire window.
 	revision       *ui.Signal[uint64]
-	updateProgress *ui.Signal[float32]
+	updateProgress *ui.Signal[float64]
 	updateStage    *ui.Signal[string]
 	ResourceModal  string
 	Updates        UpdateBridge
@@ -175,17 +175,11 @@ type App struct {
 	Demo                                   bool
 	ActionDraft                            actions.Action
 	SettingsPoll, SettingsMsg, SettingsErr string
-	// 仅用于设置页未保存状态栏对比，不改变持久化语义。
-	SettingsBaselineReady       bool
-	SettingsBaseline            settings.Settings
-	SettingsBaselinePoll        string
-	SettingsBaselineAutomatic   bool
-	SettingsBaselineAutoInstall bool
-	NotifiedVersion             string
-	AccentDraft                 string
-	FontDraft                   string
-	FontChoices                 []string
-	FontChoicesLoaded           bool
+	NotifiedVersion                        string
+	AccentDraft                            string
+	FontDraft                              string
+	FontChoices                            []string
+	FontChoicesLoaded                      bool
 	// ListFonts 仅供测试注入已安装字体；nil 时读取 MyGo/ui.FontFamilies()。
 	ListFonts func() []string
 }

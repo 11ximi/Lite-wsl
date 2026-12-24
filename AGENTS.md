@@ -12,7 +12,7 @@ Lite WSL 是一个基于 Go + [MyGo](https://github.com/egoist/mygo) Native UI �
 | --- | --- |
 | Go | 1.27.4+（`go.mod` 要求 1.27.4） |
 | UI | `github.com/egoist/mygo` **v1.0.0-beta.14**（预发行版本，`go.mod` 与构建脚本固定，不随意升级）：原生窗口、signal 驱动保留式 `ui`、`style` 属性与动效、绘图、主题、托盘、对话框、官方更新器、`ui.NewTester` headless 测试 |
-| 其他依赖 | `github.com/11ximi/lite-kit` **v0.5.0**（共享纯 Go 基础库：`atomicfile` 原子写与损坏备份、`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
+| 其他依赖 | `github.com/11ximi/lite-ui` **v0.5.1**（共享 MyGo 1.0 UI 体系：`tokens` 语义令牌与玻璃、`motion` 动效、`icons` 线形图标、`components` Arc 原语，以及跨应用功能块 `setupui` / `startupui` / `appearanceui` / `languageui` / `updateui`）；`github.com/11ximi/lite-kit` **v0.5.0**（共享纯 Go 基础库：`atomicfile` 原子写与损坏备份、`i18n` 目录、`theme`、`setup` 安装引擎、`updater` 状态机、`platform` 内存裁剪与自启、`packaging`，不依赖 MyGo）；`golang.org/x/sys` v0.50.0（Windows 进程与注册表）；MyGo 的间接依赖（含 `golang.org/x/crypto`、`github.com/cloudflare/circl` 等）保持由 `go.mod` 锁定 |
 | 平台 | Windows 为主力（amd64 发布；ARM64 仅做交叉编译与包结构检查，**未经实机验证**）；Linux/WSL 用于开发、测试与 `--demo` 界面预览 |
 | 构建约束 | 纯 Go；Windows 构建固定 `CGO_ENABLED=0` 与 `-tags mygo_nowebview`；官方 CLI 自动附加 `mygo_updates`、生产标记与 `-H=windowsgui`，手工交叉编译检查仍须显式传 `-ldflags '-H=windowsgui'` |
 | 版本号 | `mygo.json` 的 `version` 为发行版本来源（同步规则见「版本与发行」） |
@@ -37,7 +37,7 @@ internal/actions        自定义动作、scope 匹配、变量展开、JSON 导
 internal/backups        导出归档备份清单、SHA-256 校验与历史存储（上限 200 条）
 internal/i18n           中英词条目录（英文原文为键：`i18n.go` 适配 `lite-kit/i18n`，`zh_cn.go` 存放简体中文译文）
 internal/theme          Arc Light/Dark 主题、强调色与字体工具（`lite-kit/theme` 适配）
-internal/app            状态、页面、自研安装/卸载向导、主题与设计 token、动效、确认流、轮询、托盘、演示后端
+internal/app            状态、页面、主题与设计令牌适配（`lite-ui/tokens`）、安装/卸载向导适配（`lite-ui/setupui`）、设置块适配、确认流、轮询、托盘、演示后端
 tools/ci                `lite-kit/packaging` 包装的本地 CI 命令（version / installer / collect）
 scripts/                Windows 构建、NSIS/Inno 安装包、PowerShell 校验与截图脚本
 installer/              lite-wsl.nsi（极薄无界面自解压引导壳） / lite-wsl.iss 安装器脚本
@@ -100,7 +100,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 ## 设计语言（Arc）
 
-界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。设计规范见 `docs/ARC-DESIGN-SYSTEM.md`，实现入口是 `internal/app/design.go`、`theme.go`、`motion.go`、`icons.go`。
+界面风格目标为 Arc / Zen 浏览器式的原生桌面体验：竖向侧边栏直接画在窗口壳层上，右侧是圆角内容卡片；安静、轻盈、高密度但克制。设计规范见 `docs/ARC-DESIGN-SYSTEM.md`；共享令牌、动效、图标与组件来自 `github.com/11ximi/lite-ui`（`tokens`、`motion`、`icons`、`components`），`internal/app/design.go`、`motion.go`、`icons.go`、`theme.go` 只做薄适配；跨应用功能块（`setupui`、`startupui`、`appearanceui`、`languageui`、`updateui`）也来自 lite-ui，优先复用而不是在本仓库重新实现。
 
 - **颜色只来自主题令牌**：页面代码在 UI 主线程通过 `d := design()` 获取 `designTokens`，以 `.Style(s.Background(d.Surface), ...)` 等属性应用，不要写死色值。`tokensFor` 从 `internal/theme` 的主题数据派生表面层级、发丝线、文本层级与克制语义色（`Accent/AccentFill/AccentSoft`、`Success/Warning/Danger`）。深色主题必须保持表面层级可辨，卡片不能与底板融为一体。对比度底线：主文字 ≥ 7:1，次文字与语义文字 ≥ 4.5:1，主按钮文字按底色亮度取白/黑，必要时压暗 `AccentFill` 而不改色相。会随主题/状态变化的样式用绑定属性或 `s.Dynamic`，不在视图主体只读一次固定颜色。
 - **主题来源**：只提供 `system` / `light` / `dark` 三种模式（`internal/theme`：Arc Light 与 Arc Dark），默认 `theme.Default`（Arc Dark）；未知主题（包括旧版本的第三方主题 ID）一律 `Normalize` 回退默认；`system` 由 `a.SystemDark` 或 `c.Theme().Dark` 解析。项目定位是 WSL 管理器而非终端软件，不再内置编辑器/终端系第三方主题；个性化通过强调色预设/自定义 hex 与界面字体完成。Arc 浅色与深色使用同一套语义令牌，页面不直接判断主题名取色。
@@ -111,8 +111,8 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
   - WSL 版本/状态与「任务活动」位于左下侧栏页脚，不再使用横跨全窗的底部状态栏；工作区延伸到底部仅留小间距。
   - 设置、确认与文件编辑使用居中悬浮模态或弹出面板，`Esc` 逐层关闭（先弹层 → 再模态 → 再清空搜索）。命令栏（`Ctrl+K`）作为全局入口，常用操作都能从命令栏触达。
 - **安静克制**：少边框、少分隔线，层级靠留白、透明度和细微表面明暗差表达；强调色只出现在主按钮、开启态开关、焦点环、当前激活项与状态圆点。不使用厚重渐变、大面积高饱和色块或装饰性元素。
-- **组件与图标统一**：按钮、输入框、菜单、弹窗、分段控件等复用 `design.go` 的统一 helper，不另写近似样式；未选中的组件状态与选中态在同一处定义。图标统一线形 SVG（`icons.go`），不用 emoji 充当图标。
-- **动效丝滑但克制**：动效常量与 helper 统一收口到 `motion.go`，优先使用 MyGo 1.0 的 `ui.Animate(&ui.Transition{...})`、`s.Enter` / `s.Exit`、`ui.NewAnimated` / `ui.NewAnimatedColor`、弹簧与 `Transition.Match` 共享元素过渡，交互态用 `s.Hover` / `s.Pressed` 等状态属性。默认只动画绘制属性；需要位置或尺寸变化时显式配置 `Transition.Position` / `Size`。侧边栏折叠/滑出、弹出面板与模态进退场、列表选中、悬停/按压反馈都要平滑跟手，离场比进场更快；不添加无意义的持续动画。新组件复用现有 helper 与常量，不另写时长曲线。
+- **组件与图标统一**：按钮、输入框、菜单、弹窗、分段控件等复用 `design.go` 的薄适配（底层为 `lite-ui/components`），不另写近似样式；未选中的组件状态与选中态在同一处定义。图标统一线形 SVG（`lite-ui/icons`，经 `icons.go` 的 `iconSVG` 访问），不用 emoji 充当图标；新图标先看 lite-ui 是否已有。
+- **动效丝滑但克制**：动效常量与 helper 统一收口到 `lite-ui/motion`（本仓库 `motion.go` 只转出别名），优先使用 MyGo 1.0 的 `ui.Animate(&ui.Transition{...})`、`s.Enter` / `s.Exit`、`ui.NewAnimated` / `ui.NewAnimatedColor`、弹簧与 `Transition.Match` 共享元素过渡，交互态用 `s.Hover` / `s.Pressed` 等状态属性。默认只动画绘制属性；需要位置或尺寸变化时显式配置 `Transition.Position` / `Size`。侧边栏折叠/滑出、弹出面板与模态进退场、列表选中、悬停/按压反馈都要平滑跟手，离场比进场更快；不添加无意义的持续动画。新组件复用现有 helper 与常量，不另写时长曲线。
 - **尊重系统「减弱动效」**：在绑定中读取 `c.Preferences().ReduceMotion` 或在构建时选择对应属性；为真时保留颜色/透明度过渡（`NonMotion: true`），关闭位移、缩放与弹性；相关回归见 `motion_accessibility_test.go`。
 - **缩放**：所有布局按 DIP；在 1×/1.25×/1.5×/2× 下 1 DIP 发丝线必须仍可见（`scaling_test.go` 的 `TestHairlinesSurviveFractionalScaling`），不要用会取整消失的边框画法。
 - **状态完整**：加载中、空列表、筛选无结果、WSL 不可用、任务失败原文、配置冲突、保存失败都要有界面；颜色以外同时给文字/图标（无障碍）。未知总长度不伪造百分比，只显示真实字节；数值如实标注内存/磁盘/负载来源，不把 load 当 CPU%。
@@ -149,6 +149,7 @@ LITE_WSL_OUT_DIR=dist/candidate ./scripts/build-windows.sh   # 构建 Windows �
 
 ## 代码规范
 
+- **常规设置点击即生效**：语言、托盘、通知、开机自启/静默启动、更新开关与外观（主题/强调色/字体）切换后立即持久化并应用，没有底部「保存设置」按钮；写入系统（如自启注册表）失败时必须回滚内存值并显示错误。`a.persistSettings(applyStartup)` 是统一入口，`SaveSettings` 仅用于轮询秒数输入的校验与保存。
 - **界面文字走 `a.t("English source text", args...)` / `i18n.TFor(lang, text, args...)`**：键就是英文源文，简体中文译文集中写在 `internal/i18n/zh_cn.go`（上下文消歧用 `a.tc(text, ctx)`，键为 `text|context`）。`TestCatalogComplete` 与 `TestViewI18nKeysExist` 由 `lite-kit/i18n/i18ncheck` 静态 AST 扫描 `internal/` 中的 `a.t` / `a.tc` 字面量，要求译文非空、与源文不同且占位符一致，缺失词条或死键都会失败。不要把中文写死在 View 中；后端错误文本可作为原文展示，但新增面向用户的提示优先入目录。移除功能（如镜像源）时同时删除其对应词条，避免遗留死键。
 - **语言约定**：标识符、类型名、API 与 git 提交信息用**英文**；注释与面向本语言用户的项目说明可以用中文，沿用文件内既有风格。注释写完整句子，解释「为什么」和不变量（尤其是锁、代际、取消与失败不回滚等语义）。
 - **新依赖要克制**：先看标准库与 MyGo v1.0.0-beta.14 是否已有；引入前说明理由，保持纯 Go、`CGO_ENABLED=0` 可构建，避免引入前端运行时或重型框架；新增或升级依赖时同步更新 `THIRD_PARTY_NOTICES.txt` / `NOTICE` 中的版本与授权文本。
@@ -201,7 +202,7 @@ go test ./internal/app -run '^$' -bench 'Workbench' -benchmem
 
 ## AI 代理工作约定
 
-- **先读后写**：改界面前读本文件的「设计语言（Arc）」、当前 `internal/app/view_*.go`、`design.go`、`motion.go`，并确认旧 Tern 参数不再作为依据；改 MyGo API 前查 v1.0.0-beta.14 源码与 `docs/ui/migration.md`；改 WSL 行为前读 `internal/wsl` 与 `docs/FEATURE-MATRIX.md` 的证据边界。
+- **先读后写**：改界面前读本文件的「设计语言（Arc）」、当前 `internal/app/view_*.go`、`design.go`、`motion.go`，并优先查 `github.com/11ximi/lite-ui` 现有令牌/组件/功能块；并确认旧 Tern 参数不再作为依据；改 MyGo API 前查 v1.0.0-beta.14 源码与 `docs/ui/migration.md`；改 WSL 行为前读 `internal/wsl` 与 `docs/FEATURE-MATRIX.md` 的证据边界。
 - **完成前验证**：按「常用命令」跑格式、vet、测试、按需 race 与 Windows 交叉编译；界面改动必须导出 PNG 查看。
 - **如实报告**：区分模拟验证、headless 渲染与真实 Windows/WSL 验证；未执行或无法执行的步骤明确说明，不把测试通过说成真实系统已验证。
 - **只做真实功能**：不做占位按钮、假数据、空壳入口；`--demo` 模拟数据只在显式 `--demo` 时使用。

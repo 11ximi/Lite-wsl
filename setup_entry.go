@@ -10,10 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync/atomic"
-
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"lite-wsl/internal/app"
 	"lite-wsl/internal/setup"
@@ -150,77 +146,12 @@ func runSetupCommand(f setupFlags) {
 	}
 
 	mode := app.SetupModeInstall
-	title := "Lite WSL Setup"
 	if isUninstall || isWorker {
 		mode = app.SetupModeUninstall
-		title = "Uninstall Lite WSL"
 	}
-
 	u := app.NewSetupUI(mode, sys, app.Version, sourceDir, targetDir, userDataDir)
 	u.RemoveUserData = removeData
-	u.SystemDark = mygo.Theme.IsDark
-
-	mygo.App.SetName("Lite WSL")
-	mygo.Theme.SetSource(mygo.ThemeSystem)
-	mygo.App.WhenReady(func() {
-		var alive atomic.Bool
-		alive.Store(true)
-
-		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:          title,
-			TitleBarStyle:  mygo.TitleBarHidden,
-			TitleBarHeight: 36,
-			Width:          600,
-			Height:         520,
-			MinWidth:       560,
-			MinHeight:      480,
-			Vibrancy:       mygo.VibrancyAcrylic,
-			Content:        ui.View(u.View),
-		})
-		if e := win.SetIcon(app.WindowIcon()); e != nil {
-			log.Println("窗口图标不可用:", e)
-		}
-		u.Dispatch = func(fn func()) {
-			if !alive.Load() {
-				return
-			}
-			win.Update(func() {
-				if alive.Load() {
-					fn()
-				}
-			})
-		}
-		u.ChooseDir = func(current string, apply func(string, error)) {
-			go func() {
-				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-					Parent:      win,
-					Directory:   true,
-					DefaultPath: current,
-				})
-				picked := ""
-				if len(paths) > 0 {
-					picked = paths[0]
-				}
-				if !alive.Load() {
-					return
-				}
-				win.Update(func() {
-					if alive.Load() {
-						apply(picked, err)
-					}
-				})
-			}()
-		}
-		u.OnClose = func() {
-			alive.Store(false)
-			mygo.App.Quit()
-		}
-		win.OnClosed(func() {
-			alive.Store(false)
-			mygo.App.Quit()
-		})
-	})
-	if err := mygo.App.Run(); err != nil {
+	if err := u.RunWindow(); err != nil {
 		log.Fatal(err)
 	}
 }

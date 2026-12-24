@@ -1,24 +1,17 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
+	kiti18n "github.com/11ximi/lite-kit/i18n"
+	"github.com/11ximi/lite-ui/appearanceui"
+	"github.com/11ximi/lite-ui/languageui"
+	"github.com/11ximi/lite-ui/startupui"
+	"github.com/11ximi/lite-ui/updateui"
 	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/theme"
 )
-
-func (a *App) ensureSettingsBaseline() {
-	if !a.SettingsBaselineReady {
-		a.SettingsBaseline = a.Settings
-		a.SettingsBaselinePoll = a.SettingsPoll
-		a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
-		a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
-		a.SettingsBaselineReady = true
-	}
-}
 
 func (a *App) autoUpdateEnabled() bool {
 	if a.Updates == nil {
@@ -34,18 +27,6 @@ func (a *App) autoInstallEnabled() bool {
 	}
 	_, _, _, enabled := a.Updates.Interfaces()
 	return enabled
-}
-
-func (a *App) settingsDirty() bool {
-	a.ensureSettingsBaseline()
-	return a.Settings.CloseToTray != a.SettingsBaseline.CloseToTray ||
-		a.Settings.LaunchAtStartup != a.SettingsBaseline.LaunchAtStartup ||
-		a.Settings.StartMinimized != a.SettingsBaseline.StartMinimized ||
-		a.Settings.Notifications != a.SettingsBaseline.Notifications ||
-		a.Settings.TerminalCommand != a.SettingsBaseline.TerminalCommand ||
-		a.Settings.IDEPath != a.SettingsBaseline.IDEPath || a.Lang != a.SettingsBaseline.Language ||
-		a.SettingsPoll != a.SettingsBaselinePoll || a.autoUpdateEnabled() != a.SettingsBaselineAutomatic ||
-		a.autoInstallEnabled() != a.SettingsBaselineAutoInstall
 }
 
 func (a *App) viewSettingsModal() {
@@ -84,7 +65,6 @@ func (a *App) settingsMatchesQuery(parts ...string) bool {
 func (a *App) viewSettingsTwoPane(isModal bool) {
 	c := ui.Current()
 	d := design()
-	a.ensureSettingsBaseline()
 	width := c.Size().Peek().Width
 	availableWidth := width
 	if isModal {
@@ -134,7 +114,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.5.1 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.6.0 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -166,17 +146,12 @@ func (a *App) settingsCategories(d designTokens) {
 		bg, fg := s.Transparent, d.Text3
 		if active {
 			bg, fg = d.NavSelected, d.Text
-		} else {
-			bg, fg = s.Transparent, d.Text3
 		}
 		btn.Style(s.Height(navItemHeight), s.Width(s.Fill), s.Radius(controlRadius), s.Padding(0, 8), s.Gap(7), s.Justify(s.Start), s.Align(s.Center), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSidebar), s.TextColor(d.Text2)))
 		btn.Children(func() {
 			ui.Icon(iconSVG(cat.icon)).Style(s.FontSize(iconSm), s.NoShrink(true), s.TextColor(fg))
 			ui.Text(cat.label).Style(s.FontSize(bodySize), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		}).OnClick(func() { a.SettingsTab = cat.tab; a.SettingsQuery = ""; a.invalidate() })
-	}
-	if a.SettingsTab == 1 {
-		_ = cats
 	}
 }
 
@@ -204,7 +179,7 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 			matched++
 		}
 	}
-	// 常规页所有设置项平铺在同一个卡片内（页内不再拆分组/多卡片），块之间用发丝线分隔。
+	// 常规页所有设置项平铺在同一个卡片内，全部采用点击即生效保存。
 	if languageMatch || behaviorMatch || wslUpdateMatch || (updatesMatch && a.Updates != nil) {
 		settingGroup().Children(func() {
 			first := true
@@ -216,42 +191,68 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 			}
 			if languageMatch {
 				sep()
-				settingRow(a.t("Language"), a.t("Changes the interface language."), func() {
-					lang := pageChoiceSignal(a, &a.LangIdx)
-					ui.Segmented(lang, "中文", "English").Label(a.t("Language")).OnChange(func() { a.SetLanguage(lang.Get()); a.invalidate() })
+				languageui.Row(languageui.Config{
+					Tokens:        d,
+					Lang:          a.Lang,
+					Title:         a.t("Language"),
+					Desc:          a.t("Changes the interface language."),
+					IncludeSystem: false,
+					Current:       func() string { return a.Lang },
+					Watch:         func() uint64 { return a.revisionSignal().Get() },
+					OnChange: func(code string) {
+						if code == kiti18n.English {
+							a.SetLanguage(1)
+						} else {
+							a.SetLanguage(0)
+						}
+						_ = a.persistSettings(false)
+						a.invalidate()
+					},
 				})
 			}
 			if behaviorMatch {
 				sep()
 				settingRow(a.t("Close window to tray"), a.t("Exit directly when the tray is unavailable."), func() {
-					arcSwitch("close-to-tray", a.t("Close window to tray"), &a.Settings.CloseToTray, func(bool) { a.invalidate() })
-				})
-				sep()
-				settingRow(a.t("Launch at startup"), a.t("Start Lite WSL automatically when you sign in to Windows."), func() {
-					arcSwitch("launch-at-startup", a.t("Launch at startup"), &a.Settings.LaunchAtStartup, func(on bool) {
-						if !on {
-							a.Settings.StartMinimized = false
-						}
+					arcSwitch("close-to-tray", a.t("Close window to tray"), &a.Settings.CloseToTray, func(bool) {
+						_ = a.persistSettings(false)
 						a.invalidate()
 					})
 				})
 				sep()
-				settingRow(a.t("Start minimized"), a.t("Start in the system tray without showing the main window; requires launch at startup."), func() {
-					disabled := func() bool {
-						a.revisionSignal().Get()
-						return !a.Settings.LaunchAtStartup
-					}
-					arcSwitch("start-minimized", a.t("Start minimized"), &a.Settings.StartMinimized, func(bool) { a.invalidate() }).
-						Disabled(disabled).AccessDisabled(disabled)
+				startupui.Rows(startupui.Config{
+					Tokens:       d,
+					Lang:         a.Lang,
+					StartupTitle: a.t("Launch at startup"),
+					StartupDesc:  a.t("Start Lite WSL automatically when you sign in to Windows."),
+					SilentTitle:  a.t("Start minimized"),
+					SilentDesc:   a.t("Start in the system tray without showing the main window; requires launch at startup."),
+					Enabled:      func() bool { return a.Settings.LaunchAtStartup },
+					Silent:       func() bool { return a.Settings.StartMinimized },
+					Watch:        func() uint64 { return a.revisionSignal().Get() },
+					OnChange: func(enabled, silent bool) error {
+						err := a.applyStartupSetting(enabled, silent)
+						a.invalidate()
+						return err
+					},
 				})
 				sep()
 				settingRow(a.t("Desktop notifications"), a.t("Notify when tasks finish, fail or a new release is found."), func() {
-					arcSwitch("notifications", a.t("Desktop notifications"), &a.Settings.Notifications, func(bool) { a.invalidate() })
+					arcSwitch("notifications", a.t("Desktop notifications"), &a.Settings.Notifications, func(bool) {
+						_ = a.persistSettings(false)
+						a.invalidate()
+					})
 				})
 				sep()
 				settingRow(a.t("Resource poll seconds"), a.t("2–120 seconds; only running distributions."), func() {
-					settingsInput(a, "poll", a.t("Resource poll seconds"), &a.SettingsPoll, 76)
+					settingsInstantInput(a, "poll", a.t("Resource poll seconds"), &a.SettingsPoll, 76, func() {
+						a.SaveSettings()
+						a.invalidate()
+					})
 					ui.Text(a.t("sec")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
+					actionButton(a.t("Apply"), "check", secondary).Key("apply-poll").Label(a.t("Apply") + " " + a.t("Resource poll seconds")).OnClick(func() {
+						a.SaveSettings()
+						a.invalidate()
+					})
 				})
 			}
 			if wslUpdateMatch {
@@ -287,10 +288,26 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 		matched++
 		settingGroup().Children(func() {
 			settingRow(a.t("Terminal launcher"), a.t("Use auto, wt, cmd or a custom command."), func() {
-				settingsInput(a, "terminal", a.t("Terminal launcher"), &a.Settings.TerminalCommand, pathInputWidth)
+				settingsInstantInput(a, "terminal", a.t("Terminal launcher"), &a.Settings.TerminalCommand, pathInputWidth, func() {
+					_ = a.persistSettings(false)
+					a.invalidate()
+				})
+				actionButton(a.t("Apply"), "check", secondary).Key("apply-terminal").Label(a.t("Apply") + " " + a.t("Terminal launcher")).OnClick(func() {
+					_ = a.persistSettings(false)
+					a.invalidate()
+				})
 			})
 			insetSeparator()
-			settingRow(a.t("IDE command"), a.t("Leave empty to use code."), func() { settingsInput(a, "ide", a.t("IDE command"), &a.Settings.IDEPath, pathInputWidth) })
+			settingRow(a.t("IDE command"), a.t("Leave empty to use code."), func() {
+				settingsInstantInput(a, "ide", a.t("IDE command"), &a.Settings.IDEPath, pathInputWidth, func() {
+					_ = a.persistSettings(false)
+					a.invalidate()
+				})
+				actionButton(a.t("Apply"), "check", secondary).Key("apply-ide").Label(a.t("Apply") + " " + a.t("IDE command")).OnClick(func() {
+					_ = a.persistSettings(false)
+					a.invalidate()
+				})
+			})
 		})
 	}
 	if searching && matched == 0 {
@@ -301,20 +318,21 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 	}
 }
 
-// settingsInput keeps edits local to the mounted field. The draft is updated
-// through pageSignal's watch, while the sticky bar observes the same signal.
-func settingsInput(a *App, key, label string, value *string, width float32) {
+// settingsInstantInput 保持输入控件焦点稳定，并在按下回车时立即保存。
+func settingsInstantInput(a *App, key, label string, value *string, width float32, onSubmit func()) {
 	d := design()
 	sig := pageSignal(a, value)
-	ui.TextInputBase(sig).Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
+	raw := ui.TextInputBase(sig)
+	if onSubmit != nil {
+		raw.OnSubmit(onSubmit)
+	}
+	raw.Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
 }
 
 func (a *App) viewUpdates() {
 	d := design()
 	current, arch, automatic, autoInstall := a.Updates.Interfaces()
 	progress, stage := a.updateProgressSignal(), a.updateStageSignal()
-	// 外部直接写入 UpdateInfo（检查结果、测试夹具）时，在 Watch 的 apply 里把进度与阶段同步到
-	// 绑定信号（绑定构建期只读）；下载回调只更新信号，不重建整页。
 	ui.Watch(func() uint64 { return a.revisionSignal().Get() }, func(uint64, uint64) {
 		if r := updateProgressRatio(a.Update.Downloaded, a.Update.Total); progress.Peek() != r {
 			progress.Set(r)
@@ -323,220 +341,117 @@ func (a *App) viewUpdates() {
 			stage.Set(a.Update.Stage)
 		}
 	})
-	// 更新设置与常规设置平铺在同一卡片内，不再单独包一层分组卡片与标题。
-	settingRow(a.t("Automatic checks"), a.t("Checks signed stable releases from GitHub."), func() {
-		arcSwitch("updates-auto", a.t("Check for updates automatically"), &automatic, func(enabled bool) {
+	updateui.Section(updateui.Config{
+		Tokens: d,
+		Lang:   a.Lang,
+		State: updateui.State{
+			AppName:        "Lite WSL",
+			CurrentVersion: current,
+			Arch:           arch,
+			AutoCheck:      automatic,
+			AutoInstall:    autoInstall,
+			Checking:       a.Update.Checking,
+			UpToDate:       a.Update.UpToDate,
+			Available:      a.Update.Available,
+			Version:        a.Update.Version,
+			PageURL:        a.Update.PageURL,
+			Kind:           updateui.Kind(a.Update.Kind),
+			Stage:          a.Update.Stage,
+			Error:          a.Update.Error,
+		},
+		ProgressSig: progress,
+		StageSig:    stage,
+		OnAutoCheck: func(enabled bool) error {
 			if err := a.Updates.SetAutomatic(enabled); err != nil {
-				a.SettingsErr = err.Error()
-			} else {
-				a.SettingsMsg = a.t("Settings saved")
+				return err
 			}
+			err := a.persistSettings(false)
 			a.invalidate()
-		})
-	})
-	insetSeparator()
-	settingRow(a.t("Automatic install"), a.t("Installs signed updates and restarts; waits for running tasks."), func() {
-		arcSwitch("updates-auto-install", a.t("Download, install and restart automatically"), &autoInstall, func(enabled bool) {
+			return err
+		},
+		OnAutoInstall: func(enabled bool) error {
 			if err := a.Updates.SetAutoInstall(enabled); err != nil {
-				a.SettingsErr = err.Error()
+				return err
+			}
+			err := a.persistSettings(false)
+			a.invalidate()
+			return err
+		},
+		OnError: func(err error) {
+			a.SettingsErr = err.Error()
+			a.invalidate()
+		},
+		OnCheck:    func() { a.Updates.Check(); a.invalidate() },
+		OnDownload: func() { a.Updates.Download(); a.invalidate() },
+		OnInstall: func(forceNow bool) {
+			if forceNow {
+				a.Updates.Install(true)
 			} else {
-				a.SettingsMsg = a.t("Settings saved")
+				a.Updates.Install(a.Update.Auto)
 			}
 			a.invalidate()
-		})
+		},
+		OnOpenPage: func(url string) { a.Updates.OpenPage(url) },
 	})
-	insetSeparator()
-	// 版本检查行：左侧标题与当前版本，中间空位显示检查中/已是最新/下载进度/等待/就绪状态，
-	// 右侧「检查更新」按钮。状态与进度同排显示，无需向下滚动即可看到。
-	ui.Row().Key("update-check-row").Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(16), s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
-			ui.Text(a.t("Version checks")).Style(s.FontSize(bodySize), s.FontWeight(500))
-			ui.Text(fmt.Sprintf("%s %s · %s", a.t("Current version"), current, arch)).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
-		})
-		a.updateCheckStatus(d, progress, stage, current)
-		actionButton(a.t("Check for updates"), "refresh", ghost).Key("update-check").Disabled(a.Update.Checking).OnClick(func() { a.Updates.Check(); a.invalidate() })
-	})
-	if a.Update.Available && (a.Update.Kind == "" || a.Update.Kind == "ready" || a.Update.Kind == "waiting") {
-		insetSeparator()
-		// 状态与「发现新版本 x」已在版本检查行内显示，这里只放右对齐操作按钮，避免重复文案。
-		ui.Row().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-			switch a.Update.Kind {
-			case "":
-				actionButton(a.t("Open release page"), "globe", ghost).OnClick(func() { a.Updates.OpenPage(a.Update.PageURL) })
-				actionButton(a.t("Download & install"), "download", primary).Key("update-download").OnClick(func() { a.Updates.Download(); a.invalidate() })
-			case "ready":
-				actionButton(a.t("Restart & update"), "check", primary).OnClick(func() { a.Updates.Install(a.Update.Auto); a.invalidate() })
-			case "waiting":
-				actionButton(a.t("Restart & update now"), "check", primary).OnClick(func() { a.Updates.Install(true); a.invalidate() })
-			}
-		})
-	}
-	if a.Update.Error != "" {
-		ui.Box().Style(s.Padding(4, 10)).Children(func() { notice(a.Update.Error, true) })
-	}
-}
-
-// updateCheckStatus 在版本检查行中部的空位渲染更新状态，省去向下滚动查看提示：
-// 下载阶段显示阶段文字、百分比与进度条（总长度未知时 ProgressBar 显示不确定动画），
-// 检查中/已是最新/等待/就绪/安装中显示对应图标与小字说明；空状态用弹性占位让按钮贴右。
-func (a *App) updateCheckStatus(d designTokens, progress *ui.Signal[float32], stage *ui.Signal[string], current string) {
-	if a.Update.Available {
-		kind := a.Update.Kind
-		if kind == "" {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Icon(iconSVG("download")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
-				ui.Text(a.t("New version available")+" "+a.Update.Version).Style(s.FontSize(captionSize), s.TextColor(d.Accent), s.SingleLine(true))
-			})
-			return
-		}
-		stageText := a.Update.Stage
-		if kind == "downloading" {
-			if stageText == "" {
-				stageText = a.t("Downloading…")
-			}
-			ui.Column().Key("update-status").Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(iconSVG("download")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
-					ui.Text(func() string {
-						if v := stage.Get(); v != "" {
-							return v
-						}
-						return stageText
-					}).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(func() string {
-						if v := stage.Get(); v != "" {
-							return v
-						}
-						return stageText
-					})
-					ui.Text(func() string {
-						p := progress.Get()
-						if p < 0 {
-							return ""
-						}
-						return fmt.Sprintf("%d%%", int(p*100+0.5))
-					}).Style(s.Font(monoFont), s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.NoShrink(true))
-				})
-				ui.ProgressBar(func() float64 { return float64(progress.Get()) }).Key("update-download-progress").
-					Label(a.t("Update download progress")).
-					Style(s.Width(s.Fill), s.Height(6), s.Background(d.Line2), s.TextColor(d.Accent))
-			})
-			return
-		}
-		icon, color := "load", d.Accent
-		switch kind {
-		case "waiting":
-			icon, color = "load", d.Warning
-			if stageText == "" {
-				stageText = a.t("A task is running; the update restarts when it finishes.")
-			}
-		case "ready":
-			icon, color = "check", d.Success
-			if stageText == "" {
-				stageText = a.t("Update installed; applies after restart.")
-			}
-		case "installing":
-			if stageText == "" {
-				stageText = a.t("Restarting to apply the update…")
-			}
-		}
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm), s.TextColor(color), s.NoShrink(true))
-			ui.Text(stageText).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(stageText)
-		})
-		return
-	}
-	if a.Update.Checking {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Spinner().Label(a.t("Checking for updates…")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
-			ui.Text(a.t("Checking for updates…")).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true))
-		})
-		return
-	}
-	if a.Update.UpToDate && a.Update.Error == "" {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
-			ui.Textf(a.t("You are up to date (current %s)"), current).Style(s.FontSize(captionSize), s.TextColor(d.Text2), s.SingleLine(true))
-		})
-		return
-	}
-	// 错误等情况由下方 notice 展示；弹性占位让按钮保持在右侧。
-	ui.Box().Style(s.Grow(1))
 }
 
 func (a *App) viewAccentSetting() {
-	d := design()
-	current := theme.NormalizeAccent(a.Settings.AccentColor)
-	ui.Column().Style(s.Width(s.Fill), s.Padding(11, 14), s.Gap(8)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-			ui.Text(a.t("Accent color")).Style(s.FontSize(bodySize), s.FontWeight(500))
-			ui.Text(a.t("Overrides the accent; reset restores the theme's own color.")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.35))
-		})
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			for _, hex := range theme.AccentPresets {
-				color := s.Hex(hex)
-				selected := strings.EqualFold(current, hex)
-				swatch := ui.ButtonBase().Key("accent-" + hex).Label(a.t("Accent %s", hex)).Tooltip(hex).AccessSelected(selected)
-				swatch.Style(s.Width(24), s.Height(24), s.Radius(pillRadius), s.Background(color), s.BorderWidth(2), s.BorderColor(d.Line2), s.Align(s.Center), s.Justify(s.Center), s.When(selected, s.BorderColor(d.Text)))
-				if selected {
-					swatch.Children(func() { ui.Icon(iconSVG("check")).Style(s.FontSize(12), s.TextColor(readableOn(color))) })
-				}
-				swatch.OnClick(func() { a.SetAccentColor(hex); a.invalidate() })
-			}
-			settingsInput(a, "accent-hex", a.t("Accent hex"), &a.AccentDraft, 96)
-			actionButton(a.t("Apply"), "check", secondary).Key("apply-accent").OnClick(func() { a.SetAccentColor(a.AccentDraft); a.invalidate() })
-			if current != "" {
-				actionButton(a.tc("Reset", "default"), "refresh", ghost).Key("restore-accent").OnClick(func() { a.SetAccentColor(""); a.invalidate() })
-			}
-		})
+	appearanceui.AccentPicker(appearanceui.AccentConfig{
+		Tokens:     design(),
+		Lang:       a.Lang,
+		Title:      a.t("Accent color"),
+		Desc:       a.t("Overrides the accent; reset restores the theme's own color."),
+		InputLabel: a.t("Accent hex"),
+		ApplyLabel: a.t("Apply"),
+		ResetLabel: a.tc("Reset", "default"),
+		Current:    func() string { return a.Settings.AccentColor },
+		Draft:      &a.AccentDraft,
+		Watch:      func() uint64 { return a.revisionSignal().Get() },
+		OnApply:    func(hex string) { a.SetAccentColor(hex); a.invalidate() },
+		OnInvalid:  func(raw string) { a.SetAccentColor(raw); a.invalidate() },
 	})
 }
 
 func (a *App) viewFontSetting() {
-	settingRow(a.t("Interface font"), a.t("Choose an installed font; empty uses the built-in stack."), func() {
-		font := pageSignal(a, &a.FontDraft)
-		ui.Combobox(font, a.fontChoices()).Placeholder(a.t("Built-in font stack")).Key("font-family").Label(a.t("Interface font")).Style(s.Width(190), s.Height(controlHeight))
-		actionButton(a.t("Apply"), "check", secondary).Label(a.t("Apply") + " " + a.t("Interface font")).Key("apply-font").OnClick(func() { a.SetFontFamily(a.FontDraft); a.invalidate() })
-		if a.Settings.FontFamily != "" {
-			actionButton(a.tc("Reset", "default"), "refresh", ghost).Label(a.tc("Reset", "default") + " " + a.t("Interface font")).Key("restore-font").OnClick(func() { a.SetFontFamily(""); a.invalidate() })
-		}
+	appearanceui.FontPicker(appearanceui.FontConfig{
+		Tokens:           design(),
+		Lang:             a.Lang,
+		Title:            a.t("Interface font"),
+		Desc:             a.t("Choose an installed font; empty uses the built-in stack."),
+		Placeholder:      a.t("Built-in font stack"),
+		ApplyLabel:       a.t("Apply"),
+		ApplyAccessLabel: a.t("Apply") + " " + a.t("Interface font"),
+		ResetLabel:       a.tc("Reset", "default"),
+		ResetAccessLabel: a.tc("Reset", "default") + " " + a.t("Interface font"),
+		Current:          func() string { return a.Settings.FontFamily },
+		Choices:          a.fontChoices(),
+		Draft:            &a.FontDraft,
+		Watch:            func() uint64 { return a.revisionSignal().Get() },
+		OnApply:          func(f string) { a.SetFontFamily(f); a.invalidate() },
+		OnInvalid:        func(raw string) { a.SetFontFamily(raw); a.invalidate() },
 	})
 }
 
 func (a *App) viewSettingsAppearanceSection() {
-	d := design()
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		settingGroup().Children(func() {
-			settingRow(a.t("Color mode"), a.t("Follow the system or choose light or dark."), func() {
-				mode := pageChoiceSignal(a, &a.ThemeIdx)
-				modeBox := ui.Row().Key("appearance-mode")
-				modeBox.Style(s.Height(controlHeight), s.Gap(2), s.Padding(2), s.Radius(controlRadius), s.Background(d.TrackBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.NoShrink(true))
-				modeBox.Children(func() {
-					modeIcons := [3]string{"system", "sun", "moon"}
-					for i, name := range []string{"system", "light", "dark"} {
-						i, name, icon := i, name, modeIcons[i]
-						label := a.t("Follow system")
-						if name == "light" {
-							label = a.t("Light")
-						} else if name == "dark" {
-							label = a.t("Dark")
-						}
-						selected := a.ThemeIdx == i
-						e := ui.ButtonBase().Key(name).Label(label).AccessSelected(selected)
-						bg, fg := s.Transparent, d.Text3
-						if selected {
-							bg, fg = d.Surface, d.Text
-							if d.Dark {
-								bg = d.Inset
-							}
-						}
-						e.Style(s.Height(controlHeight-6), s.Padding(0, 8), s.Gap(5), s.Radius(4), s.FontSize(metaSize), s.Background(bg), s.TextColor(fg), s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
-						e.Children(func() {
-							ui.Icon(iconSVG(icon)).Style(s.FontSize(iconXs))
-							ui.Text(label).Style(s.SingleLine(true), s.When(selected, s.FontWeight(600)))
-						})
-						e.OnClick(func() { mode.Set(i); a.SetTheme(i); a.SettingsBaseline.Theme = a.Settings.Theme; a.invalidate() })
+			appearanceui.ThemeModeRow(appearanceui.ThemeModeConfig{
+				Tokens:  design(),
+				Lang:    a.Lang,
+				Title:   a.t("Color mode"),
+				Desc:    a.t("Follow the system or choose light or dark."),
+				Current: func() string { return a.Settings.Theme },
+				OnChange: func(mode string) {
+					switch mode {
+					case "light":
+						a.SetTheme(1)
+					case "dark":
+						a.SetTheme(2)
+					default:
+						a.SetTheme(0)
 					}
-				})
+					a.invalidate()
+				},
 			})
 			insetSeparator()
 			a.viewAccentSetting()
@@ -590,9 +505,10 @@ func (a *App) viewWSLConfigStickyBar(barBg s.Color) {
 	})
 }
 
+// viewSettingsStickyBar 仅在 .wslconfig 编辑页展示显式保存栏；常规设置全部点击即生效，
+// 右下角与左侧版本栏保持 34 DIP 等高基线，展示已保存或错误状态。
 func (a *App) viewSettingsStickyBar(isModal bool) {
 	d := design()
-	dirty := a.settingsDirty()
 	barBg := d.Sidebar
 	if isModal {
 		barBg = modalSidebarBg(d)
@@ -601,53 +517,16 @@ func (a *App) viewSettingsStickyBar(isModal bool) {
 		a.viewWSLConfigStickyBar(barBg)
 		return
 	}
-	ui.Row().Key("settings-sticky-bar").Style(s.NoShrink(true), s.Width(s.Fill), s.Height(34), s.Padding(0, 18), s.Gap(8), s.Align(s.Center), s.Background(barBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1)).Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			switch {
-			case a.SettingsErr != "":
-				ui.Icon(iconSVG("alert")).Style(s.FontSize(iconSm), s.TextColor(d.Danger))
-				ui.Text(a.SettingsErr).Style(s.FontSize(metaSize), s.TextColor(d.Danger), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-			case dirty:
-				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(d.Warning))
-				ui.Text(a.t("Unsaved edits")).Style(s.FontSize(metaSize), s.FontWeight(500), s.TextColor(d.Text))
-			case a.SettingsMsg != "":
-				ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success))
-				ui.Text(a.SettingsMsg).Style(s.FontSize(metaSize), s.TextColor(d.Success))
-			default:
-				ui.Text(a.t("All changes saved")).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-			}
-		})
-		if dirty {
-			actionButton(a.t("Reset"), "", ghost).Key("settings-reset").OnClick(func() {
-				a.Settings.CloseToTray = a.SettingsBaseline.CloseToTray
-				a.Settings.LaunchAtStartup = a.SettingsBaseline.LaunchAtStartup
-				a.Settings.StartMinimized = a.SettingsBaseline.StartMinimized
-				a.Settings.Notifications = a.SettingsBaseline.Notifications
-				a.Settings.TerminalCommand = a.SettingsBaseline.TerminalCommand
-				a.Settings.IDEPath = a.SettingsBaseline.IDEPath
-				a.SettingsPoll = a.SettingsBaselinePoll
-				if a.Updates != nil {
-					_ = a.Updates.SetAutomatic(a.SettingsBaselineAutomatic)
-					_ = a.Updates.SetAutoInstall(a.SettingsBaselineAutoInstall)
-				}
-				if a.SettingsBaseline.Language == "en" {
-					a.SetLanguage(1)
-				} else {
-					a.SetLanguage(0)
-				}
-				a.SettingsErr = ""
-				a.invalidate()
-			})
-			actionButton(a.t("Save settings"), "check", primary).Key("settings-save").OnClick(func() {
-				a.SaveSettings()
-				if a.SettingsErr == "" {
-					a.SettingsBaseline = a.Settings
-					a.SettingsBaselinePoll = a.SettingsPoll
-					a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
-					a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
-				}
-				a.invalidate()
-			})
+	ui.Row().Key("settings-sticky-bar").Style(s.NoShrink(true), s.Width(s.Fill), s.Height(34), s.Padding(0, 18), s.Gap(6), s.Align(s.Center), s.Background(barBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(d.Line1)).Children(func() {
+		switch {
+		case a.SettingsErr != "":
+			ui.Icon(iconSVG("alert")).Style(s.FontSize(iconSm), s.TextColor(d.Danger), s.NoShrink(true))
+			ui.Text(a.SettingsErr).Style(s.FontSize(metaSize), s.TextColor(d.Danger), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		case a.SettingsMsg != "":
+			ui.Icon(iconSVG("check")).Style(s.FontSize(iconSm), s.TextColor(d.Success), s.NoShrink(true))
+			ui.Text(a.SettingsMsg).Style(s.FontSize(metaSize), s.TextColor(d.Success), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		default:
+			ui.Text(a.t("All changes saved")).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		}
 	})
 }

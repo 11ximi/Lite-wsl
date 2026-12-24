@@ -41,10 +41,10 @@
 | 健康检查与诊断中心 | 模拟验证 | 设置 → 诊断 | `diagnostics.go`、`extensions_test.go` | 只读汇总版本、发行版统计、配置校验、更新、失败任务、VHDX/磁盘；复制报告到剪贴板；不写配置、不启动/停止发行版 |
 | `.wslconfig` 场景模板与差异预览 | 模拟验证 | 设置 → WSL 全局配置 | `wslconfig_templates.go`、`extensions_test.go` | 4 个场景模板仅修改共享草稿并先展示字段级差异；保留注释/未知键/BOM/换行，保存仍走备份、原子替换与冲突检测；未真实写入用户 `.wslconfig` |
 | 备份清单、历史与归档校验 | 模拟验证 | 导入/导出/克隆页 → 导出历史/导入校验 | `internal/backups/store.go`、`backup_history.go`、`view_backup.go`、`extensions_test.go` | 导出后记录真实大小与 SHA-256 到 `backups.json`（上限 200）；历史页与导入页校验匹配/篡改；不删除归档；真实 tar 导出与校验未在 Windows 执行 |
-| 安装/卸载向导、安装目录卸载快捷方式 | 模拟验证（真实 Windows 未验收） | NSIS 薄壳 → 自研 Arc 向导；开始菜单与安装目录卸载快捷方式 | `internal/setup/`、`internal/app/view_setup.go`、`setup_entry.go`、`setup_test.go`、`setup_ui_test.go` | 支持静默安装 `/S`；安装目录写入 `卸载 Lite WSL.lnk`（`LiteWsl.exe --uninstall`），升级/卸载清理旧版遗留；真实 Windows 交互安装与快捷方式双击未人工验证 |
-| 开机自启与静默启动 | 模拟验证（真实注册表未写入） | 安装向导选项；设置 → 常规 | `internal/setup/setup.go`（`lite-kit/setup` + `lite-kit/platform`）、`main.go`、`internal/settings/store.go`、`startup_test.go` | 写入当前用户 Run 项 `Lite WSL`（静默启动追加 `--minimized`），卸载清除；启动时以注册表校准显示；真实 Windows 登录自启与托盘启动未验证 |
-| 托盘、关闭到托盘、主题、双语、设置持久化 | 模拟验证（桌面集成未验收） | 设置、窗口生命周期 | `main.go`、`tray.go`、`settings/store.go`、`app_test.go` | 托盘创建失败保留窗口入口；动态菜单/通知接线见上行；桌面托盘交互未人工验收 |
-| 主题 | 已实现（真实渲染测试 + Windows 截图） | 设置 → 外观 | `internal/theme/`、`internal/app/theme.go`、`view_settings.go` | 跟随系统 / Arc Light / Arc Dark + 强调色与界面字体定制；不再内置第三方编辑器主题（旧设置自动回退 Arc Dark）；无自定义编辑器 |
+| 安装/卸载向导、安装目录卸载快捷方式 | 模拟验证（真实 Windows 未验收） | NSIS 薄壳 → 自研 Arc 向导；开始菜单与安装目录卸载快捷方式 | `internal/setup/`、`internal/app/view_setup.go`（`lite-ui/setupui` 适配）、`setup_entry.go`、`setup_test.go`、`setup_ui_test.go` | 支持静默安装 `/S`；安装目录写入 `卸载 Lite WSL.lnk`（`LiteWsl.exe --uninstall`），升级/卸载清理旧版遗留；真实 Windows 交互安装与快捷方式双击未人工验证 |
+| 开机自启与静默启动 | 模拟验证（真实注册表未写入） | 安装向导选项；设置 → 常规 | `internal/setup/setup.go`（`lite-kit/setup` + `lite-kit/platform`）、`internal/app/view_settings.go`（`lite-ui/startupui`）、`main.go`、`internal/settings/store.go`、`startup_test.go` | 设置页点击即生效并立即写入当前用户 Run 项 `Lite WSL`（静默启动追加 `--minimized`），失败回滚；卸载清除；启动时以注册表校准显示；真实 Windows 登录自启与托盘启动未验证 |
+| 托盘、关闭到托盘、主题、双语、设置持久化 | 模拟验证（桌面集成未验收） | 设置、窗口生命周期 | `main.go`、`tray.go`、`settings/store.go`、`app.go`、`app_test.go` | 常规设置全部点击即生效（`persistSettings`，无底部保存按钮），轮询秒数经 Apply/Enter 校验保存；托盘创建失败保留窗口入口；动态菜单/通知接线见上行；桌面托盘交互未人工验收 |
+| 主题 | 已实现（真实渲染测试 + Windows 截图） | 设置 → 外观 | `internal/theme/`、`internal/app/theme.go`、`view_settings.go`（`lite-ui/appearanceui`） | 跟随系统 / Arc Light / Arc Dark + 强调色与界面字体定制；不再内置第三方编辑器主题（旧设置自动回退 Arc Dark）；无自定义编辑器 |
 | 远程桌面 xrdp、GPU 状态、物理盘/VHD 挂载、重命名、OCI/LXC/URL 安装、注册表安装源 | 缺失 | 无入口 | - | 已在 README 列为后续；未实现时不放占位按钮（VHDX 压缩已实现，见上方「磁盘空间分析与 VHDX 压缩」） |
 | 状态栏 WSL IP、挂载数量、健康状态详情 | 缺失 | 无入口 | - | 未把系统 IP 或挂载状态作为本轮功能 |
 | 多语言（15 种）、RTL、自动检测 | 缺失（仅中文/英文） | 设置 | `i18n` | 中英完整，其他语言不做占位 |

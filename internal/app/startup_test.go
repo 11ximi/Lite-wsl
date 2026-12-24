@@ -56,14 +56,18 @@ func TestSetupUIAutostartOptionsReachInstall(t *testing.T) {
 	t.Run("upgrade-preserves", func(t *testing.T) { run(t, true, true, true, true) })
 }
 
-// 设置页的开机自启与静默启动走保存流程：持久化到 settings.json 并写入系统。
+// 设置页的开机自启与静默启动采用即时生效：切换后立刻持久化到 settings.json 并写入系统，失败时回滚。
 func TestSettingsAutostartPersistsAndApplies(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, store := newTestApp(t, fb)
 	var appliedEnabled, appliedSilent bool
+	var applyErr error
 	calls := 0
 	a.StartupApply = func(enabled, silent bool) error {
 		calls++
+		if applyErr != nil {
+			return applyErr
+		}
 		appliedEnabled, appliedSilent = enabled, silent
 		return nil
 	}
@@ -86,31 +90,31 @@ func TestSettingsAutostartPersistsAndApplies(t *testing.T) {
 		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 		tt.Frame()
 	}
-	if !a.Settings.LaunchAtStartup || !a.Settings.StartMinimized || !a.settingsDirty() {
-		t.Fatalf("开关未写入草稿或未标记未保存: %+v", a.Settings)
-	}
-	if v, _ := store.Load(); v.LaunchAtStartup || v.StartMinimized {
-		t.Fatal("未保存前不应写入 settings.json")
-	}
-	if err := tt.Click(a.t("Save settings")); err != nil {
-		t.Fatalf("click save failed: %v", err)
-	}
-	tt.Frame()
-	if calls != 1 || !appliedEnabled || !appliedSilent {
-		t.Fatalf("保存时未应用系统自启: calls=%d enabled=%v silent=%v err=%q", calls, appliedEnabled, appliedSilent, a.SettingsErr)
+	if calls != 2 || !appliedEnabled || !appliedSilent {
+		t.Fatalf("开关点击后未立即应用系统自启: calls=%d enabled=%v silent=%v err=%q", calls, appliedEnabled, appliedSilent, a.SettingsErr)
 	}
 	v, _ := store.Load()
 	if !v.LaunchAtStartup || !v.StartMinimized {
-		t.Fatalf("保存未持久化自启设置: %+v", v)
+		t.Fatalf("即时保存未持久化自启设置: %+v", v)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(store.Path), "settings.json")); err != nil {
 		t.Fatal(err)
 	}
-	// 关闭并重新保存应再次同步为关闭状态。
-	a.Settings.LaunchAtStartup = false
-	a.SaveSettings()
-	if calls != 2 || appliedEnabled {
-		t.Fatalf("关闭自启未同步系统: calls=%d enabled=%v", calls, appliedEnabled)
+	// 写入注册表失败时应回滚开关与内存状态。
+	applyErr = os.ErrPermission
+	sw, _ := tt.AccessByRole(ui.RoleSwitch, a.t("Start minimized"))
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
+	tt.Frame()
+	if !a.Settings.StartMinimized || a.SettingsErr == "" {
+		t.Fatalf("失败后未回滚状态或缺少错误提示: silent=%v err=%q", a.Settings.StartMinimized, a.SettingsErr)
+	}
+	// 关闭开机自启应立即清除静默启动并同步系统。
+	applyErr = nil
+	sw, _ = tt.AccessByRole(ui.RoleSwitch, a.t("Launch at startup"))
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
+	tt.Frame()
+	if appliedEnabled || appliedSilent || a.Settings.LaunchAtStartup || a.Settings.StartMinimized {
+		t.Fatalf("关闭自启未立即同步系统: enabled=%v silent=%v settings=%+v", appliedEnabled, appliedSilent, a.Settings)
 	}
 }
 

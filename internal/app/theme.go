@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	kittheme "github.com/11ximi/lite-kit/theme"
+	"github.com/11ximi/lite-ui/appearanceui"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/theme"
 )
@@ -110,15 +110,7 @@ func (a *App) fontChoices() []string {
 	if a.FontChoicesLoaded {
 		return a.FontChoices
 	}
-	var raw []string
-	if a.ListFonts != nil {
-		raw = a.ListFonts()
-	} else {
-		for _, f := range ui.FontFamilies() {
-			raw = append(raw, f.Name)
-		}
-	}
-	a.FontChoices = kittheme.NormalizeFontChoices(a.Settings.FontFamily, raw)
+	a.FontChoices = appearanceui.InstalledFonts(a.Settings.FontFamily, a.ListFonts)
 	a.FontChoicesLoaded = true
 	return a.FontChoices
 }

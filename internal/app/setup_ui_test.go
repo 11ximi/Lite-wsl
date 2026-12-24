@@ -129,7 +129,7 @@ func TestSetupUIUninstallFlow(t *testing.T) {
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
 
-	if err := tt.Click(u.t("Uninstall")); err != nil {
+	if err := tt.Click("卸载"); err != nil {
 		t.Fatalf("click uninstall failed: %v", err)
 	}
 	tt.Frame()
@@ -178,7 +178,8 @@ func TestExportSetupPreviews(t *testing.T) {
 		u := NewSetupUI(tc.mode, sys, Version, t.TempDir(), `D:\LiteWsl`, `C:\Users\Administrator\AppData\Roaming\Lite WSL`)
 		u.Lang = tc.lang
 		u.ChooseDir = func(string, func(string, error)) {}
-		tt := ui.NewTesterWith(u.View, 600, 520, ui.TesterOptions{Dark: tc.dark})
+		w, h := u.PreferredWindowSize()
+		tt := ui.NewTesterWith(u.View, float32(w), float32(h), ui.TesterOptions{Dark: tc.dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 		tt.Frame()
 		save(tc.name, tt)
