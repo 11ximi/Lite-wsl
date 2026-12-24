@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/11ximi/lite-kit/atomicfile"
 )
 
 const MaxHistory = 200
@@ -70,37 +72,7 @@ func (s *Store) saveLocked(entries []Entry) error {
 	if len(entries) > MaxHistory {
 		entries = entries[len(entries)-MaxHistory:]
 	}
-	if dir := filepath.Dir(s.Path); dir != "" {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return err
-		}
-	}
-	b, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(s.Path), ".backups-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if err := f.Chmod(0600); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.Path)
+	return atomicfile.WriteJSON(s.Path, entries, 0o600)
 }
 
 func (s *Store) Load() ([]Entry, error) {

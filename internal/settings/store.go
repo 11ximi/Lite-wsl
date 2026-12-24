@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"lite-wsl/internal/theme"
 )
 
@@ -70,8 +70,8 @@ func (s *Store) Load() (Settings, error) {
 	}
 	v := def
 	if e := json.Unmarshal(b, &v); e != nil {
-		backup := fmt.Sprintf("%s.corrupt-%d", s.Path, time.Now().Unix())
-		if re := os.Rename(s.Path, backup); re != nil {
+		backup, re := atomicfile.BackupCorrupt(s.Path)
+		if re != nil {
 			return def, fmt.Errorf("设置文件损坏且备份失败: %v; %w", re, e)
 		}
 		return def, fmt.Errorf("设置文件损坏，已备份到 %s: %w", backup, e)
@@ -105,33 +105,5 @@ func (s *Store) Save(v Settings) error {
 	if e := v.Validate(); e != nil {
 		return e
 	}
-	b, e := json.MarshalIndent(v, "", "  ")
-	if e != nil {
-		return e
-	}
-	if e := os.MkdirAll(filepath.Dir(s.Path), 0700); e != nil {
-		return e
-	}
-	f, e := os.CreateTemp(filepath.Dir(s.Path), ".settings-*.tmp")
-	if e != nil {
-		return e
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if e = f.Chmod(0600); e != nil {
-		f.Close()
-		return e
-	}
-	if _, e = f.Write(append(b, '\n')); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Sync(); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Close(); e != nil {
-		return e
-	}
-	return os.Rename(tmp, s.Path)
+	return atomicfile.WriteJSON(s.Path, v, 0o600)
 }

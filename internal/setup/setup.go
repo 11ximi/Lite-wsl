@@ -435,7 +435,59 @@ func Uninstall(ctx context.Context, sys System, opts UninstallOptions, progress 
 	return wrapRunningErr(err)
 }
 
-// SpawnUninstallWorker copies the current executable into TempDir and starts it
+// HandOffUninstall releases Windows locks on a running executable inside targetDir
+// using lite-kit's same-volume fast rename, falling back to a temp worker on cross-volume installs.
+func HandOffUninstall(ctx context.Context, sys System, opts UninstallOptions, silent bool) error {
+	if sys == nil {
+		sys = DefaultSystem()
+	}
+	var kitSys kitsetup.System
+	if real, ok := sys.(kitSystemAdapter); ok {
+		kitSys = real.sys
+	} else {
+		kitSys = &testSystemBridge{sys: sys, userDataDir: opts.UserDataDir}
+	}
+	eng := kitsetup.New(Config(""), kitSys)
+	err := eng.HandOffUninstall(ctx, kitsetup.Options{
+		Mode:           kitsetup.ModeUninstall,
+		Dir:            opts.TargetDir,
+		Silent:         silent,
+		RemoveUserData: opts.RemoveUserData,
+	})
+	return wrapRunningErr(err)
+}
+
+// RunWorker runs the background uninstall cleanup started by lite-kit's hand-off:
+// it waits for the parent PID (when > 0), uninstalls, and schedules deletion of
+// the temporary worker copy.
+func RunWorker(ctx context.Context, sys System, opts UninstallOptions, waitPID int, progress ProgressFunc) error {
+	if sys == nil {
+		sys = DefaultSystem()
+	}
+	report := func(stage string, frac float32) {
+		if progress != nil {
+			progress(stage, frac)
+		}
+	}
+	var kitSys kitsetup.System
+	if real, ok := sys.(kitSystemAdapter); ok {
+		kitSys = real.sys
+	} else {
+		kitSys = &testSystemBridge{sys: sys, userDataDir: opts.UserDataDir}
+	}
+	eng := kitsetup.New(Config(""), kitSys)
+	report("Checking running processes…", 0.10)
+	err := eng.RunWorker(ctx, kitsetup.Options{
+		Mode:           kitsetup.ModeUninstallWorker,
+		Dir:            opts.TargetDir,
+		Silent:         true,
+		RemoveUserData: opts.RemoveUserData,
+		WaitPID:        waitPID,
+	})
+	return wrapRunningErr(err)
+}
+
+// SpawnUninstallWorker copies the current executable into a unique temp file and starts it
 // with --uninstall-worker so TargetDir executables are no longer locked on Windows.
 func SpawnUninstallWorker(sys System, targetDir string, silent, removeData bool) (string, error) {
 	if sys == nil {
@@ -445,12 +497,27 @@ func SpawnUninstallWorker(sys System, targetDir string, silent, removeData bool)
 	if err != nil {
 		return "", err
 	}
-	workerPath := filepath.Join(sys.TempDir(), "lite-wsl-uninst-worker.exe")
 	data, err := os.ReadFile(exe)
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(workerPath, data, 0o755); err != nil {
+	f, err := os.CreateTemp(sys.TempDir(), "lite-wsl-uninst-*.exe")
+	if err != nil {
+		return "", err
+	}
+	workerPath := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(workerPath)
+		return "", err
+	}
+	if err := f.Chmod(0o755); err != nil && !errors.Is(err, os.ErrPermission) {
+		_ = f.Close()
+		_ = os.Remove(workerPath)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(workerPath)
 		return "", err
 	}
 	args := []string{"--uninstall-worker", "--dir", targetDir}

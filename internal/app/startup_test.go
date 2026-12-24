@@ -71,10 +71,17 @@ func TestSettingsAutostartPersistsAndApplies(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
+	// 未开启开机自启时，「静默启动」开关应处于禁用状态且点击无效。
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, a.t("Start minimized")); !ok || !sw.Disabled {
+		t.Fatalf("未开启开机自启时静默启动应禁用: ok=%v sw=%+v", ok, sw)
+	}
 	for _, name := range []string{a.t("Launch at startup"), a.t("Start minimized")} {
 		sw, ok := tt.AccessByRole(ui.RoleSwitch, name)
 		if !ok {
 			t.Fatalf("缺少开关 %q: %s", name, texts(tt))
+		}
+		if sw.Disabled {
+			t.Fatalf("开关 %q 不应被禁用: %+v", name, sw)
 		}
 		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 		tt.Frame()

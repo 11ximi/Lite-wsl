@@ -2,6 +2,12 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.5.1 lite-kit v0.5.0 与原子写/卸载/启静默开关收尾
+
+- 改动：`github.com/11ximi/lite-kit` 升级到 `v0.5.0`，`settings/store.go`、`actions/service.go`、`backups/store.go`、`config/wslconfig.go` 改用 `lite-kit/atomicfile`（原子写、`BackupCorrupt`）消除重复实现；`internal/setup` 新增 `HandOffUninstall`（同卷零拷贝快速卸载，跨卷回退 `--uninstall-worker`）且临时 worker 改为唯一文件名；静默卸载优先走 `HandOffUninstall`，并补齐交接进程参数 `--wait-pid` / `--remove-user-data` 与 `setup.RunWorker`（修复评审发现的缺陷：交接启动的 worker 会被标准 flag 解析以未知参数直接退出、且不会等待父进程退出）；`main.go` 数据目录改用 `mygo.App.Path(PathUserData)`（已 `SetName("Lite WSL")`，仍为 `%AppData%\Lite WSL`），更新器版本优先读 MyGo 注入的 `mygo.App.Version()`；设置页与安装向导的「静默启动」在未开启开机自启时禁用并联动关闭；`tern*` 命名与旧 Tern 注释清理为 `arc*`；版本号同步至 `0.5.1`。
+- 执行：`gofmt -l .` 无输出；`go vet ./...`、`go mod tidy`（无差异）、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；`go test ./... -count=1` 全部 13 包通过；`go test -race -count=1`（11 个核心包）通过；Windows 交叉编译（`-tags mygo_nowebview -ldflags '-H=windowsgui'`）amd64 与 arm64 均通过。
+- 未验证：真实 Windows 上的 `HandOffUninstall` 同卷重命名快速卸载、跨卷 worker 回退、静默启动开关禁用态渲染与真实注册表写入。
+
 ### v0.5.0 公共基础库抽取（lite-kit）、安装向导改版、开机自启/静默启动、目录内卸载快捷方式与中性玻璃
 
 - 改动：

@@ -36,21 +36,16 @@ func main() {
 	configureRuntimeMemory()
 	demo := flag.Bool("demo", false, "使用模拟数据预览界面，不访问真实 WSL")
 	dataOverride := flag.String("data-dir", "", "指定独立应用数据目录")
-	setupMode := flag.Bool("setup", false, "启动自研图形安装向导")
-	uninstallMode := flag.Bool("uninstall", false, "启动自研图形卸载向导")
-	uninstallWorker := flag.Bool("uninstall-worker", false, "由卸载流程在临时目录启动的清理进程")
-	setupSilent := flag.Bool("silent", false, "无界面静默安装或卸载")
-	setupSource := flag.String("source", "", "安装源目录（默认使用当前程序所在目录）")
-	setupDir := flag.String("dir", "", "安装或卸载目标目录")
-	setupRemoveData := flag.Bool("remove-data", false, "卸载时同时删除用户配置目录")
+	var sf setupFlags
+	addSetupFlags(flag.CommandLine, &sf)
 	minimizedStart := flag.Bool("minimized", false, "静默启动：仅驻留系统托盘，不显示主窗口")
 	flag.Parse()
 
 	if setup.IsUninstallerName(os.Args[0]) {
-		*uninstallMode = true
+		sf.uninstall = true
 	}
-	if *setupMode || *uninstallMode || *uninstallWorker {
-		runSetupCommand(*setupMode, *uninstallMode, *uninstallWorker, *setupSilent, *setupSource, *setupDir, *setupRemoveData)
+	if sf.setup || sf.uninstall || sf.worker {
+		runSetupCommand(sf)
 		return
 	}
 	processStarted := time.Now()
@@ -69,11 +64,15 @@ func main() {
 			}
 			defer os.RemoveAll(dataDir)
 		} else {
-			base, e := os.UserConfigDir()
-			if e != nil {
-				log.Fatal(e)
+			if dir, e := mygo.App.Path(mygo.PathUserData); e == nil && dir != "" {
+				dataDir = dir
+			} else {
+				base, e := os.UserConfigDir()
+				if e != nil {
+					log.Fatal(e)
+				}
+				dataDir = filepath.Join(base, "Lite WSL")
 			}
-			dataDir = filepath.Join(base, "Lite WSL")
 		}
 	}
 
@@ -138,7 +137,7 @@ func main() {
 		alive.Store(true)
 		var updater *app.AutoUpdater
 		if !*demo {
-			updater = app.NewAutoUpdater(a, platform.ExecRunner{}, app.Version, runtime.GOARCH)
+			updater = app.NewAutoUpdater(a, platform.ExecRunner{}, app.CurrentVersion(), runtime.GOARCH)
 			a.Updates = updater
 		}
 		opts := mainWindowOptions(a)

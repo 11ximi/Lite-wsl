@@ -223,7 +223,7 @@ func (a *App) viewActivityContent() {
 					text := a.t("Transferred") + fmt.Sprintf(" · %.1f MiB", float64(t.BytesDone)/(1<<20))
 					if t.BytesTotal > 0 {
 						text += fmt.Sprintf(" / %.1f MiB", float64(t.BytesTotal)/(1<<20))
-						ternMeter("task-download-"+t.ID, float32(t.BytesDone)/float32(t.BytesTotal), d.Accent)
+						arcMeter("task-download-"+t.ID, float32(t.BytesDone)/float32(t.BytesTotal), d.Accent)
 					}
 					ui.Text(text).Style(style.FontSize(metaSize), style.TextColor(d.Text3))
 				}
