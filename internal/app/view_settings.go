@@ -153,7 +153,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.6.2 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.6.3 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {

@@ -419,8 +419,19 @@ func TestAllPagesGlassAlphaAudit(t *testing.T) {
 	if sideAvg := avgAlphaIn(img, 12, 48, 220, 740); sideAvg > 0.34 {
 		t.Fatalf("dark glass sidebar too opaque: avgA=%.3f (want <= 0.34)", sideAvg)
 	}
-	if mainAvg := avgAlphaIn(img, 248, 56, 1196, 770); mainAvg > 0.80 {
-		t.Fatalf("dark glass distros workspace/cards too opaque: avgA=%.3f (want <= 0.80)", mainAvg)
+	if mainAvg := avgAlphaIn(img, 248, 56, 1196, 770); mainAvg > 0.68 {
+		t.Fatalf("dark glass distros workspace/cards too opaque: avgA=%.3f (want <= 0.68)", mainAvg)
+	}
+
+	// 悬停在侧栏底部的「导入 / 导出」按钮上时，悬停态必须保持半透明白雾，不得盖出实心深色块。
+	importBtn, ok := tt.AccessNamed("导入 / 导出")
+	if !ok {
+		t.Fatalf("sidebar Import / Export button missing: %v", tt.Texts())
+	}
+	tt.MoveTo(importBtn.Bounds.Center())
+	tt.Frame()
+	if alpha := tt.Image().RGBAAt(int(importBtn.Bounds.X+importBtn.Bounds.W-12), int(importBtn.Bounds.Center().Y)).A; alpha >= 255 {
+		t.Fatalf("hovered sidebar Import / Export turned 100%% opaque (alpha=%d)", alpha)
 	}
 
 	// 悬停在 CPU 监控卡片上时，卡片底色仍须保持半透明玻璃，不得闪出 100% 实心悬停色。

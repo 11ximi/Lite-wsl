@@ -210,22 +210,54 @@ func shellChrome(d designTokens) s.Color {
 	return litetokens.ShellChromeWith(d, mode, op, vib, allowTrans)
 }
 
+func glassActive(c *ui.Context) bool {
+	mode, _, vib, fallback, _ := activeMaterialParams(c)
+	return mode == litetokens.MaterialGlass && (vib || fallback)
+}
+
+func shellGlassActive(c *ui.Context) bool {
+	mode, _, vib, fallback, allowTrans := activeMaterialParams(c)
+	return (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
+}
+
+func glassLine(d designTokens, fallback s.Color) s.Color {
+	if !shellGlassActive(ui.Current()) {
+		return fallback
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.10)
+	}
+	return s.RGBA(15, 23, 42, 0.10)
+}
+
 func workspacePaneBg(d designTokens) s.Color {
-	mode, _, vib, fallback, _ := activeMaterialParams(ui.Current())
-	return litetokens.WorkspacePaneBgWith(d, mode, vib, fallback)
+	if !glassActive(ui.Current()) {
+		return d.WorkspaceBg
+	}
+	base := neutralGlass(d.WorkspaceBg, 0.85)
+	if d.Dark {
+		// lite-wsl 工作区内包含资源卡片与图表，采用更通透的 0.42 暗色玻璃纸面
+		// （叠加 0.27 外壳后约 0.58），避免右侧整体发黑发闷同时保持 >10:1 文字对比度。
+		return s.RGBA(base.R, base.G, base.B, 0.42)
+	}
+	return s.RGBA(base.R, base.G, base.B, 0.70)
 }
 
 func cardGlassBg(d designTokens) s.Color {
-	mode, _, vib, fallback, _ := activeMaterialParams(ui.Current())
-	return litetokens.CardGlassBg(d, mode, vib, fallback)
+	if !glassActive(ui.Current()) {
+		return d.Surface
+	}
+	if d.Dark {
+		// 深色玻璃下采用轻盈白雾提亮，让卡片自然浮出通透工作区，不再叠加发暗。
+		return d.Text.Alpha(0.045)
+	}
+	return s.RGBA(255, 255, 255, 0.44)
 }
 
-// shellActiveBg 与 shellFieldBg 对齐 lite-music 的侧栏透明选中态与输入框底色，
-// 避免在玻璃侧栏与顶栏上贴出 100% 实心黑块。
+// shellActiveBg / shellHoverBg / shellFieldBg 与 lite-music 保持同一套白雾半透明公式，
+// 避免在磨砂侧栏与顶栏上贴出深色或实心色块。
 func shellActiveBg(d designTokens) s.Color {
-	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
-	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
-	if !glassOn {
+	if !shellGlassActive(ui.Current()) {
 		return d.SidebarActive
 	}
 	if d.Dark {
@@ -235,51 +267,73 @@ func shellActiveBg(d designTokens) s.Color {
 }
 
 func shellFieldBg(d designTokens) s.Color {
-	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
-	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
-	if !glassOn {
+	if !shellGlassActive(ui.Current()) {
 		return d.FieldBg
 	}
 	if d.Dark {
-		return s.RGBA(d.FieldBg.R, d.FieldBg.G, d.FieldBg.B, 0.38)
+		return d.Text.Alpha(0.07)
 	}
-	return s.RGBA(255, 255, 255, 0.62)
+	return s.RGBA(255, 255, 255, 0.55)
 }
 
 func shellHoverBg(d designTokens) s.Color {
-	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
-	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
-	if !glassOn {
-		return d.HoverSurface
+	if !shellGlassActive(ui.Current()) {
+		return d.HoverSidebar
 	}
 	if d.Dark {
-		return d.Text.Alpha(0.11)
+		return d.Text.Alpha(0.075)
 	}
-	return s.RGBA(255, 255, 255, 0.72)
+	return s.RGBA(255, 255, 255, 0.42)
 }
 
 func shellPressedBg(d designTokens) s.Color {
-	mode, _, vib, fallback, allowTrans := activeMaterialParams(ui.Current())
-	glassOn := (mode == litetokens.MaterialGlass && (vib || fallback)) || (mode == litetokens.MaterialTransparent && allowTrans)
-	if !glassOn {
+	if !shellGlassActive(ui.Current()) {
 		return d.PressedSurface
 	}
 	if d.Dark {
-		return d.Text.Alpha(0.17)
+		return d.Text.Alpha(0.15)
 	}
 	return s.RGBA(255, 255, 255, 0.84)
 }
 
 func cardGlassHoverBg(d designTokens) s.Color {
-	return tintedSurface(d, d.HoverSurface, 0.34, 0.58)
+	if !glassActive(ui.Current()) {
+		return d.HoverSurface
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.08)
+	}
+	return s.RGBA(255, 255, 255, 0.62)
 }
 
 func cardGlassPressedBg(d designTokens) s.Color {
-	return tintedSurface(d, d.PressedSurface, 0.44, 0.68)
+	if !glassActive(ui.Current()) {
+		return d.PressedSurface
+	}
+	if d.Dark {
+		return d.Text.Alpha(0.11)
+	}
+	return s.RGBA(255, 255, 255, 0.76)
+}
+
+func glassWellBg(d designTokens) s.Color {
+	if !glassActive(ui.Current()) {
+		return d.WellBg
+	}
+	if d.Dark {
+		return s.RGBA(0, 0, 0, 0.14)
+	}
+	return s.RGBA(15, 23, 42, 0.035)
 }
 
 func glassFieldBg(d designTokens) s.Color {
-	return tintedSurface(d, d.FieldBg, 0.56, 0.76)
+	if !glassActive(ui.Current()) {
+		return d.FieldBg
+	}
+	if d.Dark {
+		return s.RGBA(0, 0, 0, 0.22)
+	}
+	return s.RGBA(255, 255, 255, 0.64)
 }
 
 func panelGlassMaterial(d designTokens) ui.Material {
@@ -336,10 +390,10 @@ func modalSidebarBg(d designTokens) s.Color  { return litetokens.ModalSidebarBg(
 
 // applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。
 func applyWorkspaceCard(e ui.Element, d designTokens, bg s.Color) ui.Element {
-	attrs := []s.Attr{s.Radius(workspaceRadius), s.Overflow(s.Clip), s.Background(bg), s.BorderWidth(1), s.BorderColor(d.CardBorder)}
+	attrs := []s.Attr{s.Radius(workspaceRadius), s.Overflow(s.Clip), s.Background(bg), s.BorderWidth(1), s.BorderColor(glassLine(d, d.CardBorder))}
 	if d.Dark {
 		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 24, Spread: -6, Color: s.RGBA(0, 0, 0, 0.42)},
-			s.BoxShadow{Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
+			s.BoxShadow{Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.08), Inset: true}))
 	} else {
 		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: -4, Color: s.RGBA(15, 23, 42, 0.10)}))
 	}
@@ -348,7 +402,7 @@ func applyWorkspaceCard(e ui.Element, d designTokens, bg s.Color) ui.Element {
 
 // applyCardChrome 为分组面板与卡片提供 1 DIP 发丝线与半透明磨砂玻璃底（无材质时自动回退实底）。
 func applyCardChrome(e ui.Element, d designTokens) ui.Element {
-	attrs := []s.Attr{s.Radius(cardRadius), s.Background(cardGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line1)}
+	attrs := []s.Attr{s.Radius(cardRadius), s.Background(cardGlassBg(d)), s.BorderWidth(1), s.BorderColor(glassLine(d, d.Line1))}
 	if !d.Dark {
 		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Color: d.CardShadow}))
 	}
@@ -381,11 +435,38 @@ const (
 )
 
 func actionButton(label, icon string, kind buttonKind) ui.Element {
-	return litecomponents.ActionButton(design(), kind, "", label, icon)
+	d := design()
+	e := litecomponents.ActionButton(d, kind, "", label, icon)
+	if !shellGlassActive(ui.Current()) {
+		return e
+	}
+	switch kind {
+	case secondary:
+		e.Style(
+			s.Background(shellFieldBg(d)),
+			s.BorderWidth(1), s.BorderColor(glassLine(d, d.Line1)),
+			s.Hover(s.Background(shellActiveBg(d)), s.TextColor(d.Text)),
+			s.Pressed(s.Background(shellPressedBg(d)), s.TextColor(d.Text)),
+		)
+	case ghost:
+		e.Style(
+			s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text)),
+			s.Pressed(s.Background(shellActiveBg(d)), s.TextColor(d.Text)),
+		)
+	}
+	return e
 }
 
 func iconButton(label, icon string) ui.Element {
-	return litecomponents.IconButton(design(), label, icon)
+	d := design()
+	e := litecomponents.IconButton(d, label, icon)
+	if shellGlassActive(ui.Current()) {
+		e.Style(
+			s.Hover(s.Background(shellHoverBg(d)), s.TextColor(d.Text)),
+			s.Pressed(s.Background(shellActiveBg(d)), s.TextColor(d.Text)),
+		)
+	}
+	return e
 }
 
 func dangerIconButton(label, icon string) ui.Element {

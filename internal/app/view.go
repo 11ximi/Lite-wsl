@@ -122,8 +122,8 @@ func (a *App) viewTasksContent() {
 			}
 			taskBtn.Style(
 				style.Background(style.Transparent), style.TextColor(tfg),
-				style.Hover(style.Background(d.HoverSidebar), style.TextColor(d.Text)),
-				style.Pressed(style.Background(shellPressedBg(d)), style.TextColor(d.Text)),
+				style.Hover(style.Background(shellHoverBg(d)), style.TextColor(d.Text)),
+				style.Pressed(style.Background(shellActiveBg(d)), style.TextColor(d.Text)),
 			)
 			taskBtn.Children(func() {
 				ui.Icon(iconSVG("load")).Style(style.FontSize(iconXs))
