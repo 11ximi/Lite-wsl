@@ -73,7 +73,10 @@ func (a *App) applySettingsFields() {
 	a.FontDraft = a.Settings.FontFamily
 }
 
-func (a *App) t(key string, args ...any) string { return i18n.T(a.Lang, key, args...) }
+func (a *App) t(text string, args ...any) string { return i18n.TFor(a.Lang, text, args...) }
+func (a *App) tc(text, ctx string, args ...any) string {
+	return i18n.TCFor(a.Lang, text, ctx, args...)
+}
 func (a *App) revisionSignal() *ui.Signal[uint64] {
 	if a.revision == nil {
 		a.revision = ui.NewSignal[uint64](0)
@@ -226,7 +229,7 @@ func (a *App) AskLifecycle(op string, d wsl.Distro) {
 func (a *App) runLifecycle(op string, d wsl.Distro) {
 	// 注销可能删除整个文件系统，属于长任务：进入任务系统以获得活动记录与退出保护。
 	if op == "unregister" {
-		if _, e := a.Tasks.Submit(a.taskContext(), "unregister:"+identity(d), "unregister", a.t("distro.unregister")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
+		if _, e := a.Tasks.Submit(a.taskContext(), "unregister:"+identity(d), "unregister", a.t("Unregister")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
 			stage("注销发行版")
 			return a.Backend.Lifecycle(ctx, op, d)
 		}); e != nil {
@@ -251,11 +254,11 @@ func (a *App) ConfirmRun() {
 		return
 	}
 	if c.Kind == "unregister" && strings.TrimSpace(c.Input) != c.Distro.Name {
-		c.Err = a.t("confirm.nameMismatch")
+		c.Err = a.t("Name does not match; nothing was unregistered")
 		return
 	}
 	if c.Kind == "restartwsl" && a.Tasks != nil && a.Tasks.BusyAny() {
-		c.Err = a.t("mon.restartBusy")
+		c.Err = a.t("A task is still running. Wait for it to finish or cancel it before restarting WSL.")
 		return
 	}
 	a.Confirm = nil
@@ -306,7 +309,7 @@ func (a *App) ConfirmRun() {
 		if e := a.Tasks.Cancel(c.Input); e != nil {
 			a.Toast = e.Error()
 		} else {
-			a.Toast = a.t("task.cancelHint")
+			a.Toast = a.t("Cancel only stops the UI wait; it does not roll back or stop the WSL job.")
 		}
 	case "quit":
 		if a.OnQuitConfirmed != nil {
@@ -330,8 +333,8 @@ func (a *App) UpdateWSL() {
 	if a.Tasks == nil {
 		return
 	}
-	if _, e := a.Tasks.Submit(a.taskContext(), "wsl-update", "wsl-update", a.t("wslUpdate.task"), func(ctx context.Context, stage func(string)) error {
-		stage(a.t("wslUpdate.running"))
+	if _, e := a.Tasks.Submit(a.taskContext(), "wsl-update", "wsl-update", a.t("Upgrade WSL"), func(ctx context.Context, stage func(string)) error {
+		stage(a.t("Upgrading WSL…"))
 		return a.Backend.UpdateWSL(ctx)
 	}); e != nil {
 		a.Toast = e.Error()
@@ -340,7 +343,7 @@ func (a *App) UpdateWSL() {
 }
 
 func (a *App) Install(name string) {
-	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "install", a.t("install.install")+" "+name, func(ctx context.Context, stage func(string)) error {
+	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "install", a.t("Install")+" "+name, func(ctx context.Context, stage func(string)) error {
 		stage("下载并安装")
 		return a.Backend.Install(ctx, name)
 	}); e != nil {
@@ -353,16 +356,16 @@ func (a *App) DoImport() {
 	name, dir, archive := strings.TrimSpace(a.ImportName), strings.TrimSpace(a.ImportDir), strings.TrimSpace(a.ImportArchive)
 	a.BackupMsg, a.BackupErr = "", ""
 	if name == "" || dir == "" || archive == "" {
-		a.BackupErr = a.t("backup.needImport")
+		a.BackupErr = a.t("Fill in name, directory and archive")
 		return
 	}
 	history := append([]backups.Entry(nil), a.BackupHistory...)
 	manifest, hasManifest := backups.FindByPath(history, archive)
-	stageImport := a.t("backup.importing")
-	stageVerify := a.t("backup.verifying")
-	verifyFailed := a.t("backup.verifyFailed")
-	mismatch := a.t("backup.verifyMismatch", formatBytesIEC(uint64(max(manifest.Size, 0))), shortHash(manifest.SHA256), "{size}", "{hash}")
-	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "import", a.t("backup.import")+" "+name, func(ctx context.Context, stage func(string)) error {
+	stageImport := a.t("Verify and import")
+	stageVerify := a.t("Verifying archive…")
+	verifyFailed := a.t("Archive verification failed: %s")
+	mismatch := a.t("Checksum mismatch: manifest %s / %s, file %s / %s", formatBytesIEC(uint64(max(manifest.Size, 0))), shortHash(manifest.SHA256), "{size}", "{hash}")
+	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "import", a.t("Import tar")+" "+name, func(ctx context.Context, stage func(string)) error {
 		stage(stageImport)
 		if hasManifest {
 			stage(stageVerify)
@@ -384,16 +387,16 @@ func (a *App) DoImport() {
 func (a *App) DoExport() {
 	d, ok := a.backupDistro()
 	if !ok || strings.TrimSpace(a.ExportPath) == "" {
-		a.BackupErr = a.t("backup.needExport")
+		a.BackupErr = a.t("Select a distribution and an absolute archive path")
 		return
 	}
 	path := strings.TrimSpace(a.ExportPath)
 	a.BackupMsg, a.BackupErr = "", ""
 	store := a.BackupStore
-	stageExport := a.t("backup.exportingTar")
-	stageHash := a.t("backup.hashing")
-	manifestFailed := a.t("backup.manifestFailed")
-	if _, e := a.Tasks.Submit(a.taskContext(), "export:"+d.Name, "export", a.t("backup.export")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
+	stageExport := a.t("Exporting to tar")
+	stageHash := a.t("Hashing archive")
+	manifestFailed := a.t("Export finished, but recording its manifest failed")
+	if _, e := a.Tasks.Submit(a.taskContext(), "export:"+d.Name, "export", a.t("Export tar")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
 		stage(stageExport)
 		if err := a.Backend.Export(ctx, d, path); err != nil {
 			return err
@@ -419,12 +422,12 @@ func (a *App) DoExport() {
 func (a *App) DoClone() {
 	d, ok := a.backupDistro()
 	if !ok || strings.TrimSpace(a.CloneName) == "" || strings.TrimSpace(a.CloneDir) == "" {
-		a.BackupErr = a.t("backup.needClone")
+		a.BackupErr = a.t("Select a distribution, a new name and a directory")
 		return
 	}
 	name, dir := strings.TrimSpace(a.CloneName), strings.TrimSpace(a.CloneDir)
 	a.BackupMsg, a.BackupErr = "", ""
-	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "clone", a.t("backup.clone")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
+	if _, e := a.Tasks.Submit(a.taskContext(), creationKey(name), "clone", a.t("Clone")+" "+d.Name, func(ctx context.Context, stage func(string)) error {
 		stage("导出临时 tar")
 		return a.Backend.Clone(ctx, d, name, dir)
 	}); e != nil {
@@ -547,7 +550,7 @@ func (a *App) writeConfVersion(d wsl.Distro, text, original, id string) {
 			return
 		}
 		a.ConfOriginal = text
-		a.ConfMsg = a.t("settings.restartHint") + " " + a.t("settings.backupPath", backup)
+		a.ConfMsg = a.t("Saved. Configuration usually applies after wsl --shutdown and a restart; this app does not shut down WSL automatically.") + " " + a.t("Backup: %s", backup)
 		a.ConfErr = ""
 	})
 }
@@ -556,7 +559,7 @@ func (a *App) SaveSettings() {
 	a.Settings.Language = a.Lang
 	n, e := strconv.Atoi(strings.TrimSpace(a.SettingsPoll))
 	if e != nil {
-		a.SettingsErr = a.t("settings.pollInvalid")
+		a.SettingsErr = a.t("Poll seconds must be an integer")
 		return
 	}
 	a.Settings.PollSeconds = n
@@ -572,8 +575,14 @@ func (a *App) SaveSettings() {
 			return
 		}
 	}
+	if a.StartupApply != nil {
+		if e := a.StartupApply(a.Settings.LaunchAtStartup, a.Settings.StartMinimized); e != nil {
+			a.SettingsErr = e.Error()
+			return
+		}
+	}
 	a.SettingsErr = ""
-	a.SettingsMsg = a.t("settings.saved")
+	a.SettingsMsg = a.t("Settings saved")
 	a.ApplyTheme()
 	if a.RuntimeApply != nil {
 		a.RuntimeApply(a.Settings)
@@ -716,9 +725,9 @@ func (a *App) saveWSLConfig(allowClear bool) {
 		a.WSLConfigExists = true
 		a.clearWSLConfigDrafts()
 		a.WSLConfigErr = ""
-		a.WSLConfigMsg = a.t("settings.restartHint")
+		a.WSLConfigMsg = a.t("Saved. Configuration usually applies after wsl --shutdown and a restart; this app does not shut down WSL automatically.")
 		if backup != "" {
-			a.WSLConfigMsg += " · " + a.t("settings.backupPath", backup)
+			a.WSLConfigMsg += " · " + a.t("Backup: %s", backup)
 		}
 	})
 }
@@ -765,7 +774,7 @@ func (a *App) AddAction() {
 	d.Name = strings.TrimSpace(d.Name)
 	d.Command = strings.TrimSpace(d.Command)
 	if e := d.Validate(); e != nil {
-		a.ActionErr = a.t("actions.invalid", e.Error())
+		a.ActionErr = a.t("Invalid action: %s", e.Error())
 		return
 	}
 	list := a.Actions.List()
@@ -792,7 +801,7 @@ func (a *App) AddAction() {
 	a.EditingActionID = ""
 	a.ActionDraft = actions.Action{Scope: "all"}
 	a.ActionErr = ""
-	a.ActionMsg = a.t("settings.saved")
+	a.ActionMsg = a.t("Settings saved")
 }
 
 func splitList(in []string) []string {
@@ -848,11 +857,11 @@ func (a *App) execAction(a1 actions.Action, d wsl.Distro) {
 			return
 		}
 		if a1.RunInTerminal {
-			a.ActionMsg = a.t("actions.terminalResult")
+			a.ActionMsg = a.t("Terminal launched; inspect the command result in the terminal.")
 		} else if out != "" {
 			a.ActionMsg = out
 		} else {
-			a.ActionMsg = a.t("task.succeeded")
+			a.ActionMsg = a.t("Completed")
 		}
 	})
 }
@@ -860,13 +869,13 @@ func (a *App) execAction(a1 actions.Action, d wsl.Distro) {
 func (a *App) SaveActionsExport(path string) {
 	path = strings.TrimSpace(path)
 	if !isAbsPath(path) {
-		a.ActionErr = a.t("backup.badPath")
+		a.ActionErr = a.t("Use an absolute path")
 		return
 	}
 	if e := a.Actions.ExportTo(path); e != nil {
 		a.ActionErr = e.Error()
 	} else {
-		a.ActionMsg = a.t("settings.saved")
+		a.ActionMsg = a.t("Settings saved")
 	}
 }
 
@@ -889,7 +898,7 @@ func (a *App) ImportActions(path string) {
 	if e := a.Actions.Import(strings.TrimSpace(path)); e != nil {
 		a.ActionErr = e.Error()
 	} else {
-		a.ActionMsg = a.t("settings.saved")
+		a.ActionMsg = a.t("Settings saved")
 	}
 }
 

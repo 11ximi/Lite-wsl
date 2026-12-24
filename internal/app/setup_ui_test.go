@@ -18,6 +18,10 @@ type fakeSetupSys struct {
 	regDir     string
 	regDeleted bool
 	launched   string
+	// 自启状态模拟：安装/卸载通过 SetAutostart 写入，安装界面打开时用 ReadAutostart 初始化。
+	startupEnabled bool
+	startupSilent  bool
+	startupDir     string
 }
 
 func (f *fakeSetupSys) CurrentPID() int { return f.pid }
@@ -34,9 +38,14 @@ func (f *fakeSetupSys) WriteRegistry(targetDir, version string, estKB uint32) er
 func (f *fakeSetupSys) DeleteRegistry() error                                           { f.regDeleted = true; return nil }
 func (f *fakeSetupSys) CreateShortcuts(targetDir string, desktop, startMenu bool) error { return nil }
 func (f *fakeSetupSys) RemoveShortcuts() error                                          { return nil }
-func (f *fakeSetupSys) LaunchDetached(exe string, args ...string) error                 { f.launched = exe; return nil }
-func (f *fakeSetupSys) ScheduleSelfDelete(path string) error                            { return nil }
-func (f *fakeSetupSys) TempDir() string                                                 { return os.TempDir() }
+func (f *fakeSetupSys) ReadAutostart() (bool, bool)                                     { return f.startupEnabled, f.startupSilent }
+func (f *fakeSetupSys) SetAutostart(targetDir string, enabled, silent bool) error {
+	f.startupEnabled, f.startupSilent, f.startupDir = enabled, silent, targetDir
+	return nil
+}
+func (f *fakeSetupSys) LaunchDetached(exe string, args ...string) error { f.launched = exe; return nil }
+func (f *fakeSetupSys) ScheduleSelfDelete(path string) error            { return nil }
+func (f *fakeSetupSys) TempDir() string                                 { return os.TempDir() }
 
 func makeSetupStage(t *testing.T) string {
 	t.Helper()
@@ -70,18 +79,18 @@ func TestSetupUIInstallFlowAndRunningRetry(t *testing.T) {
 	u.Sync = true
 	u.OnClose = func() { closed = true }
 
-	tt := ui.NewTesterWith(u.View, 560, 420, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(u.View, 600, 520, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.SetVibrancy(true)
 	tt.Frame()
 
 	// Verify translucent Arc glass is active when vibrancy is enabled.
-	if got := minAlphaIn(tt.Image(), 40, 60, 520, 360); got >= 255 {
+	if got := minAlphaIn(tt.Image(), 40, 60, 560, 460); got >= 255 {
 		t.Fatalf("setup window should keep translucent glass with vibrancy, min alpha=%d", got)
 	}
 
 	// Clicking Install while LiteWsl.exe is running must surface a friendly error.
-	if err := tt.Click(u.t("setup.installAction")); err != nil {
+	if err := tt.Click(u.tc("Install", "setup")); err != nil {
 		t.Fatalf("click install failed: %v", err)
 	}
 	tt.Frame()
@@ -91,14 +100,14 @@ func TestSetupUIInstallFlowAndRunningRetry(t *testing.T) {
 
 	// Once user exits the running app, Retry installs cleanly and Finish launches it.
 	sys.procs = nil
-	if err := tt.Click(u.t("setup.retryAction")); err != nil {
+	if err := tt.Click(u.t("Retry")); err != nil {
 		t.Fatalf("click retry failed: %v", err)
 	}
 	tt.Frame()
 	if u.Stage() != "done" || sys.regDir != target {
 		t.Fatalf("expected install done, stage=%q regDir=%q err=%q", u.Stage(), sys.regDir, u.ErrorText())
 	}
-	if err := tt.Click(u.t("setup.close")); err != nil {
+	if err := tt.Click(u.t("Finish")); err != nil {
 		t.Fatalf("click finish failed: %v", err)
 	}
 	if !closed || sys.launched != filepath.Join(target, setup.AppExe) {
@@ -116,11 +125,11 @@ func TestSetupUIUninstallFlow(t *testing.T) {
 	u := NewSetupUI(SetupModeUninstall, sys, Version, "", target, dataDir)
 	u.Sync = true
 
-	tt := ui.NewTesterWith(u.View, 560, 420, ui.TesterOptions{Dark: false})
+	tt := ui.NewTesterWith(u.View, 600, 520, ui.TesterOptions{Dark: false})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
 
-	if err := tt.Click(u.t("setup.uninstallAction")); err != nil {
+	if err := tt.Click(u.t("Uninstall")); err != nil {
 		t.Fatalf("click uninstall failed: %v", err)
 	}
 	tt.Frame()
@@ -169,7 +178,7 @@ func TestExportSetupPreviews(t *testing.T) {
 		u := NewSetupUI(tc.mode, sys, Version, t.TempDir(), `D:\LiteWsl`, `C:\Users\Administrator\AppData\Roaming\Lite WSL`)
 		u.Lang = tc.lang
 		u.ChooseDir = func(string, func(string, error)) {}
-		tt := ui.NewTesterWith(u.View, 560, 420, ui.TesterOptions{Dark: tc.dark})
+		tt := ui.NewTesterWith(u.View, 600, 520, ui.TesterOptions{Dark: tc.dark})
 		tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 		tt.Frame()
 		save(tc.name, tt)

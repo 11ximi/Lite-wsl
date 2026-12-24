@@ -1,11 +1,10 @@
 package app
 
 import (
-	"sort"
 	"strings"
 
+	kittheme "github.com/11ximi/lite-kit/theme"
 	"github.com/egoist/mygo/ui"
-	"lite-wsl/internal/settings"
 	"lite-wsl/internal/theme"
 )
 
@@ -92,7 +91,7 @@ func (a *App) SetAccentColor(value string) {
 	value = strings.TrimSpace(value)
 	if value != "" {
 		if !theme.ValidAccent(value) {
-			a.SettingsErr = a.t("settings.accentInvalid")
+			a.SettingsErr = a.t("Accent color must be #RRGGBB")
 			return
 		}
 		value = theme.NormalizeAccent(value)
@@ -119,43 +118,16 @@ func (a *App) fontChoices() []string {
 			raw = append(raw, f.Name)
 		}
 	}
-	seen := map[string]bool{}
-	choices := make([]string, 0, len(raw)+1)
-	add := func(name string) {
-		name = strings.TrimSpace(name)
-		if name == "" || !settings.ValidFontFamily(name) {
-			return
-		}
-		key := strings.ToLower(name)
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		choices = append(choices, name)
-	}
-	if current := strings.TrimSpace(a.Settings.FontFamily); current != "" {
-		add(current)
-	}
-	for _, name := range raw {
-		add(name)
-	}
-	sort.SliceStable(choices, func(i, j int) bool {
-		li, lj := strings.ToLower(choices[i]), strings.ToLower(choices[j])
-		if li == lj {
-			return choices[i] < choices[j]
-		}
-		return li < lj
-	})
-	a.FontChoices = choices
+	a.FontChoices = kittheme.NormalizeFontChoices(a.Settings.FontFamily, raw)
 	a.FontChoicesLoaded = true
-	return choices
+	return a.FontChoices
 }
 
 // SetFontFamily 校验并立即应用自定义界面字体；空字符串恢复内置字体栈。
 func (a *App) SetFontFamily(value string) {
 	value = strings.TrimSpace(value)
-	if !settings.ValidFontFamily(value) {
-		a.SettingsErr = a.t("settings.fontInvalid")
+	if !theme.ValidFontFamily(value) {
+		a.SettingsErr = a.t("Invalid font family: up to 64 characters, no control characters, quotes, commas or semicolons.")
 		return
 	}
 	a.Settings.FontFamily = value

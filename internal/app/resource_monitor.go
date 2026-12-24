@@ -493,11 +493,11 @@ func monitorCard(key, iconName, title, tooltip string, primaryVal, subVal func()
 // resourceStoppedBanner 在资源监视工作区顶部明确提示发行版未运行，避免把空图表误认为采样故障。
 func (a *App) resourceStoppedBanner(x wsl.Distro) {
 	d := design()
-	title := a.t("mon.stoppedTitle")
-	body := a.t("mon.stoppedBannerBody", x.Name)
+	title := a.t("Distribution is not running")
+	body := a.t("%s is stopped. CPU, memory, disk and process data are unavailable; stopped distributions are never started automatically.", x.Name)
 	if x.State != wsl.Stopped {
-		title = a.t("mon.transitionTitle")
-		body = a.t("mon.transitionBannerBody", x.Name)
+		title = a.t("Distribution is transitioning")
+		body = a.t("%s is transitioning or in an unknown state; resource data is unavailable.", x.Name)
 	}
 	warnBg := mix(d.Surface, d.Warning, 0.10)
 	border := mix(d.Line2, d.Warning, 0.32)
@@ -510,7 +510,7 @@ func (a *App) resourceStoppedBanner(x wsl.Distro) {
 			ui.Text(body).Style(s.FontSize(metaSize), s.TextColor(d.Text3), s.LineHeight(1.4))
 		})
 		if x.State == wsl.Stopped {
-			actionButton(a.t("mon.startDistro"), "play", secondary).Label(a.t("mon.startDistro") + " " + x.Name).OnClick(func() {
+			actionButton(a.t("Start distribution"), "play", secondary).Label(a.t("Start distribution") + " " + x.Name).OnClick(func() {
 				a.runLifecycle("start", x)
 				a.invalidate()
 			})
@@ -561,12 +561,12 @@ func (a *App) computeMonitorSnapshot(x wsl.Distro, running bool, samplingText, s
 		out.cpuVal = fmt.Sprintf("%.1f%%", hist.Last.CPUPct)
 		out.cpuPts = hist.CPU
 		if cores := hist.Last.CPUCores; cores > 0 {
-			out.cpuSub = fmt.Sprintf(a.t("mon.cores"), cores, loadShort)
+			out.cpuSub = fmt.Sprintf(a.t("%d logical cores · load %s"), cores, loadShort)
 		} else {
-			out.cpuSub = a.t("resource.loadOnly") + " · " + loadShort
+			out.cpuSub = a.t("Load average (not CPU utilization)") + " · " + loadShort
 		}
 	} else if hasRaw && raw.CPUCores > 0 {
-		out.cpuSub = fmt.Sprintf(a.t("mon.cores"), raw.CPUCores, loadShort)
+		out.cpuSub = fmt.Sprintf(a.t("%d logical cores · load %s"), raw.CPUCores, loadShort)
 	}
 
 	// 2. 内存
@@ -577,28 +577,28 @@ func (a *App) computeMonitorSnapshot(x wsl.Distro, running bool, samplingText, s
 		if hist.Last.MemIsolated {
 			out.memVal = formatBytesIEC(hist.Last.MemUsedBytes)
 			if memMetric.Value != "" && memMetric.Value != "—" {
-				memSub = fmt.Sprintf(a.t("mon.vmMemSub"), memMetric.Value)
+				memSub = fmt.Sprintf(a.t("VM total used %s"), memMetric.Value)
 			} else if hist.Last.MemTotalBytes > 0 {
 				memSub = "/ " + formatBytesIEC(hist.Last.MemTotalBytes)
 			}
 		} else {
 			memIsolated = false
 			out.memVal = compactCardMetric(memMetric.Value)
-			memSub = a.t("resource.vmMemory")
+			memSub = a.t("WSL VM memory (shared)")
 		}
 	} else if hasRaw && memMetric.Value != "" && memMetric.Value != "—" {
 		if raw.DistroRSSBytes > 0 {
 			out.memVal = formatBytesIEC(raw.DistroRSSBytes)
-			memSub = fmt.Sprintf(a.t("mon.vmMemSub"), memMetric.Value)
+			memSub = fmt.Sprintf(a.t("VM total used %s"), memMetric.Value)
 		} else {
 			memIsolated = false
 			out.memVal = compactCardMetric(memMetric.Value)
-			memSub = a.t("resource.vmMemory")
+			memSub = a.t("WSL VM memory (shared)")
 		}
 	}
 	out.memLine = memSub
 	if memIsolated && memSub != samplingText {
-		out.memLine = a.t("mon.rssPrefix") + " · " + memSub
+		out.memLine = a.t("Process RSS") + " · " + memSub
 	}
 
 	// 3. 磁盘
@@ -614,11 +614,11 @@ func (a *App) computeMonitorSnapshot(x wsl.Distro, running bool, samplingText, s
 	// 4. 网络
 	out.netSub = samplingText
 	if hist != nil && hist.Last.HasNetRate {
-		out.netVal = fmt.Sprintf(a.t("mon.netRate"), formatRate(hist.Last.NetRxBps), formatRate(hist.Last.NetTxBps))
-		out.netSub = fmt.Sprintf(a.t("mon.netTotal"), formatBytesIEC(hist.Last.NetRxBytes), formatBytesIEC(hist.Last.NetTxBytes))
+		out.netVal = fmt.Sprintf(a.t("Down %s · Up %s"), formatRate(hist.Last.NetRxBps), formatRate(hist.Last.NetTxBps))
+		out.netSub = fmt.Sprintf(a.t("Total down %s · up %s"), formatBytesIEC(hist.Last.NetRxBytes), formatBytesIEC(hist.Last.NetTxBytes))
 		out.netPts = hist.Net
 	} else if hasRaw && raw.HasNet {
-		out.netSub = fmt.Sprintf(a.t("mon.netTotal"), formatBytesIEC(raw.NetRxBytes), formatBytesIEC(raw.NetTxBytes))
+		out.netSub = fmt.Sprintf(a.t("Total down %s · up %s"), formatBytesIEC(raw.NetRxBytes), formatBytesIEC(raw.NetTxBytes))
 	}
 	return out
 }
@@ -632,11 +632,11 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 	rev := a.revisionSignal()
 	running := x.State == wsl.Running
 
-	samplingText := a.t("mon.sampling")
-	stoppedText := a.t("mon.stoppedHint")
+	samplingText := a.t("Sampling…")
+	stoppedText := a.t("Distribution not running")
 	emptyText := samplingText
 	if !running {
-		emptyText = a.t("mon.notRunning")
+		emptyText = a.t("System not running")
 	}
 
 	snap := func() monitorSnapshotView {
@@ -653,7 +653,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 
 	headerBadge := ""
 	if !running {
-		headerBadge = a.t("mon.notRunningBadge")
+		headerBadge = a.t("Off")
 		a.resourceStoppedBanner(x)
 	}
 
@@ -664,12 +664,12 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 		}
 		return s.Repeat(cols, s.Fr(1))
 	}), s.Gap(12)).Children(func() {
-		cpuTip := a.t("mon.cpuTip")
-		memTip := a.t("mon.memTip")
+		cpuTip := a.t("CPU usage in this distro; click for cores and processes.")
+		memTip := a.t("Process memory usage in this distro; click for process details.")
 		if !running {
-			cpuTip, memTip = a.t("mon.stoppedTip"), a.t("mon.stoppedTip")
+			cpuTip, memTip = a.t("The distribution is stopped. Start it to inspect processes and resource details."), a.t("The distribution is stopped. Start it to inspect processes and resource details.")
 		}
-		monitorCard("mon-card-cpu", "memory", a.t("mon.cpu"), cpuTip,
+		monitorCard("mon-card-cpu", "memory", a.t("CPU usage"), cpuTip,
 			func() string { return snap().cpuVal },
 			func() string { return snap().cpuSub },
 			headerBadge, d.Accent, !running, func() {
@@ -686,7 +686,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 					return nil
 				}, 100, d.Accent, emptyText)
 			})
-		monitorCard("mon-card-mem", "load", a.t("mon.memory"), memTip,
+		monitorCard("mon-card-mem", "load", a.t("Memory"), memTip,
 			func() string { return snap().memVal },
 			func() string { return snap().memLine },
 			headerBadge, d.Success, !running, func() {
@@ -703,11 +703,11 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 					return nil
 				}, 100, d.Success, emptyText)
 			})
-		diskLine := a.t("mon.diskRoot")
+		diskLine := a.t("Root filesystem /")
 		if !running {
 			diskLine = stoppedText
 		}
-		monitorCard("mon-card-disk", "disk", a.t("mon.disk"), a.t("mon.diskFree"),
+		monitorCard("mon-card-disk", "disk", a.t("Disk"), a.t("Root filesystem (df, not VHDX file size)"),
 			func() string { return snap().diskVal },
 			func() string { return diskLine },
 			headerBadge, diskColor, !running, nil, func() {
@@ -721,7 +721,7 @@ func (a *App) viewResourceMonitor(x wsl.Distro) {
 					})
 				})
 			})
-		monitorCard("mon-card-net", "network", a.t("mon.network"), a.t("mon.netTip"),
+		monitorCard("mon-card-net", "network", a.t("Network"), a.t("Current downlink and uplink rates and totals."),
 			func() string { return snap().netVal },
 			func() string { return snap().netSub },
 			headerBadge, d.Warning, !running, nil, func() {

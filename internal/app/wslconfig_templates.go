@@ -18,8 +18,8 @@ type wslConfigTemplate struct {
 var wslConfigTemplates = []wslConfigTemplate{
 	{
 		ID:      "balanced",
-		NameKey: "template.balanced",
-		DescKey: "template.balancedDesc",
+		NameKey: "Everyday development",
+		DescKey: "8 GB memory, 4 processors, page reporting and gradual memory reclaim for typical development.",
 		Fields: []config.Field{
 			{Section: "wsl2", Key: "memory", Value: "8GB"},
 			{Section: "wsl2", Key: "processors", Value: "4"},
@@ -29,8 +29,8 @@ var wslConfigTemplates = []wslConfigTemplate{
 	},
 	{
 		ID:      "lowmemory",
-		NameKey: "template.lowmemory",
-		DescKey: "template.lowmemoryDesc",
+		NameKey: "Low-memory devices",
+		DescKey: "4 GB memory, 2 GB swap, 60 s idle timeout and dropcache for memory-constrained laptops.",
 		Fields: []config.Field{
 			{Section: "wsl2", Key: "memory", Value: "4GB"},
 			{Section: "wsl2", Key: "swap", Value: "2GB"},
@@ -40,8 +40,8 @@ var wslConfigTemplates = []wslConfigTemplate{
 	},
 	{
 		ID:      "network",
-		NameKey: "template.network",
-		DescKey: "template.networkDesc",
+		NameKey: "Mirrored networking",
+		DescKey: "Enable mirrored networking, DNS tunneling, auto proxy, firewall and localhost forwarding.",
 		Fields: []config.Field{
 			{Section: "wsl2", Key: "networkingMode", Value: "mirrored"},
 			{Section: "wsl2", Key: "dnsTunneling", Value: "true"},
@@ -52,8 +52,8 @@ var wslConfigTemplates = []wslConfigTemplate{
 	},
 	{
 		ID:      "systemd",
-		NameKey: "template.systemd",
-		DescKey: "template.systemdDesc",
+		NameKey: "systemd & virtualization",
+		DescKey: "Enable systemd, nested virtualization and GUI application support; requires a recent WSL.",
 		Fields: []config.Field{
 			{Section: "boot", Key: "systemd", Value: "true"},
 			{Section: "wsl2", Key: "nestedVirtualization", Value: "true"},
@@ -93,7 +93,7 @@ func (a *App) PreviewWSLConfigTemplate(id string) {
 		return
 	}
 	if len(a.WSLConfigText) > config.MaxConfigBytes {
-		a.WSLConfigErr = a.t("wslconf.tooLarge")
+		a.WSLConfigErr = a.t("Configuration exceeds 1 MiB; saving refused")
 		return
 	}
 	doc, err := config.Parse([]byte(a.WSLConfigText))
@@ -144,7 +144,7 @@ func (a *App) ApplyWSLConfigTemplate() {
 	}
 	p := a.activeTemplatePreview()
 	if p == nil {
-		a.WSLConfigErr = a.t("template.stale")
+		a.WSLConfigErr = a.t("Configuration changed; choose the template again to preview")
 		return
 	}
 	doc, err := config.Parse([]byte(p.NewText))
@@ -156,7 +156,7 @@ func (a *App) ApplyWSLConfigTemplate() {
 	a.WSLConfig = doc
 	a.WSLTemplatePreview = nil
 	a.WSLConfigErr = ""
-	a.WSLConfigMsg = a.t("template.applied")
+	a.WSLConfigMsg = a.t("Template applied to draft; save to write the config file")
 	a.clearWSLConfigDrafts()
 	a.invalidate()
 }
@@ -165,7 +165,7 @@ func (a *App) viewWSLConfigTemplates() {
 	d := design()
 	preview := a.activeTemplatePreview()
 	panel().Style(s.Gap(10)).Children(func() {
-		sectionHeading(a.t("template.title"), a.t("template.hint"), "")
+		sectionHeading(a.t("Scenario templates"), a.t("Choose a template to preview field changes; edits stay in the draft and saving still uses backup and atomic write."), "")
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 			for _, tpl := range wslConfigTemplates {
 				active := preview != nil && preview.TemplateID == tpl.ID
@@ -186,7 +186,7 @@ func (a *App) viewWSLConfigTemplates() {
 				for _, change := range preview.Changes {
 					old := change.Old
 					if old == "" {
-						old = a.t("template.unset")
+						old = a.t("unset")
 					}
 					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 						ui.Text(change.Section+"."+change.Key).Style(s.Font(monoFont), s.FontSize(captionSize), s.TextColor(d.Text3), s.Width(210), s.NoShrink(true), s.SingleLine(true))
@@ -196,9 +196,9 @@ func (a *App) viewWSLConfigTemplates() {
 					})
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-					ui.Text(a.t("template.draftOnly")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Grow(1), s.MinWidth(160))
-					actionButton(a.t("common.cancel"), "", ghost).Key("template-cancel").OnClick(func() { a.CancelWSLConfigTemplate() })
-					actionButton(a.t("template.apply"), "check", primary).Key("template-apply").OnClick(func() { a.ApplyWSLConfigTemplate() })
+					ui.Text(a.t("Changes apply to the draft only and are not written yet.")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.Grow(1), s.MinWidth(160))
+					actionButton(a.t("Cancel"), "", ghost).Key("template-cancel").OnClick(func() { a.CancelWSLConfigTemplate() })
+					actionButton(a.t("Apply to draft"), "check", primary).Key("template-apply").OnClick(func() { a.ApplyWSLConfigTemplate() })
 				})
 			})
 		}

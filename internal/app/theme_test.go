@@ -156,7 +156,7 @@ func TestAppearanceModesWithoutClassicThemePicker(t *testing.T) {
 	tt := ui.NewTester(a.View, 1440, 1280)
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 	tt.Frame()
-	for _, want := range []string{a.t("theme.system"), a.t("theme.light"), a.t("theme.dark"), a.t("settings.accent"), a.t("settings.font")} {
+	for _, want := range []string{a.t("Follow system"), a.t("Light"), a.t("Dark"), a.t("Accent color"), a.t("Interface font")} {
 		if !tt.HasText(want) {
 			t.Fatalf("外观页缺少 %q", want)
 		}
@@ -167,7 +167,7 @@ func TestAppearanceModesWithoutClassicThemePicker(t *testing.T) {
 		}
 	}
 	before := pixel(t, tt, 5, 5)
-	click(t, tt, a.t("theme.light"))
+	click(t, tt, a.t("Light"))
 	tt.Frame()
 	if a.Settings.Theme != "light" {
 		t.Fatalf("点击浅色未切换: %q", a.Settings.Theme)
@@ -188,16 +188,16 @@ func TestAppearanceModeFitsNarrowWindow(t *testing.T) {
 	tt := ui.NewTester(a.View, 800, 600)
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
 	tt.Frame()
-	for _, name := range []string{"system", "light", "dark"} {
-		node, ok := tt.AccessByRole(ui.RoleButton, a.t("theme."+name))
+	for _, label := range []string{"Follow system", "Light", "Dark"} {
+		node, ok := tt.AccessByRole(ui.RoleButton, a.t(label))
 		if !ok {
-			t.Fatalf("窄窗缺少模式按钮 %q", name)
+			t.Fatalf("窄窗缺少模式按钮 %q", label)
 		}
 		if node.Bounds.X < 0 || node.Bounds.X+node.Bounds.W > 800 {
-			t.Fatalf("窄窗模式按钮横向溢出: %s %+v", name, node.Bounds)
+			t.Fatalf("窄窗模式按钮横向溢出: %s %+v", label, node.Bounds)
 		}
 	}
-	click(t, tt, a.t("theme.light"))
+	click(t, tt, a.t("Light"))
 	if a.Settings.Theme != "light" {
 		t.Fatalf("窄窗点击未切换: %q", a.Settings.Theme)
 	}

@@ -161,15 +161,17 @@ type App struct {
 	ConfTarget, ConfText, ConfMsg, ConfErr string
 	DistroConf                             map[string]string
 
-	Confirm                                *Confirm
-	ActionsPath, ActionMsg, ActionErr      string
-	ActionDistrosText                      string
-	OnQuitConfirmed                        func()
-	OnRelaunchConfirmed                    func()
-	OnQuitPrompt                           func()
-	ThemeApply                             func(string)
-	SystemDark                             func() bool
-	RuntimeApply                           func(settings.Settings)
+	Confirm                           *Confirm
+	ActionsPath, ActionMsg, ActionErr string
+	ActionDistrosText                 string
+	OnQuitConfirmed                   func()
+	OnRelaunchConfirmed               func()
+	OnQuitPrompt                      func()
+	ThemeApply                        func(string)
+	SystemDark                        func() bool
+	RuntimeApply                      func(settings.Settings)
+	// StartupApply 把开机自启与静默启动写入系统（真实应用注入注册表实现，测试留空）。
+	StartupApply                           func(enabled, silent bool) error
 	Demo                                   bool
 	ActionDraft                            actions.Action
 	SettingsPoll, SettingsMsg, SettingsErr string

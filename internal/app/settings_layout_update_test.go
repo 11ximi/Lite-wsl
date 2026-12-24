@@ -30,11 +30,19 @@ func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 		}
 		rights = append(rights, node.Bounds.X+node.Bounds.W)
 	}
-	for _, name := range []string{"检查并升级", "检查更新"} {
-		node, ok := tt.AccessByRole(ui.RoleButton, name)
-		if !ok {
-			t.Fatalf("缺少按钮 %q", name)
-		}
+	if node, ok := tt.AccessByRole(ui.RoleButton, a.t("Check & upgrade")); !ok {
+		t.Fatalf("缺少按钮 %q", a.t("Check & upgrade"))
+	} else {
+		rights = append(rights, node.Bounds.X+node.Bounds.W)
+	}
+	// 常规页新增开机自启与静默启动后版本检查行位于滚动区域下方：滚动到底部再校验其右对齐。
+	tt.Scroll(ui.Point{X: 900, Y: 400}, 0, 600)
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleButton, a.t("Check for updates")); !ok {
+		t.Fatalf("缺少按钮 %q", a.t("Check for updates"))
+	} else if node.Bounds.W == 0 {
+		t.Fatalf("滚动到底部后检查更新按钮仍未布局: %+v", node.Bounds)
+	} else {
 		rights = append(rights, node.Bounds.X+node.Bounds.W)
 	}
 	for i := 1; i < len(rights); i++ {
@@ -44,7 +52,7 @@ func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 	}
 	// 常规页所有设置项平铺在同一个卡片内：不再渲染「运行偏好 / 软件更新」分组标题，
 	// 语言、偏好、升级 WSL 与软件更新按顺序排列。
-	if tt.HasText(a.t("settings.behavior")) || tt.HasText(a.t("update.title")) {
+	if tt.HasText(a.t("Workspace preferences")) || tt.HasText(a.t("Software updates")) {
 		t.Fatalf("常规页不应再拆出分组标题: %s", texts(tt))
 	}
 	all := texts(tt)
@@ -56,7 +64,7 @@ func TestSettingsSwitchesAlignRightWithoutDuplicateLabels(t *testing.T) {
 		}
 		return -1
 	}
-	order := []string{a.t("common.language"), a.t("settings.closeToTray"), a.t("wslUpdate.title"), a.t("update.autoTitle"), a.t("update.check")}
+	order := []string{a.t("Language"), a.t("Close window to tray"), a.t("Upgrade WSL"), a.t("Automatic checks"), a.t("Check for updates")}
 	last := -1
 	for _, label := range order {
 		p := pos(label)
@@ -74,9 +82,9 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, _ := newTestApp(t, fb)
 	a.Updates = &fakeUpdates{automatic: true}
-	stage := a.t("update.downloadingBytes", "1.0 MiB", "4.0 MiB")
+	stage := a.t("%s / %s", "1.0 MiB", "4.0 MiB")
 	a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "downloading", Stage: stage, Downloaded: 1 << 20, Total: 4 << 20}
-	a.SettingsQuery = a.t("update.title")
+	a.SettingsQuery = a.t("Software updates")
 	a.OpenSettings()
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
@@ -94,48 +102,48 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 		}
 		return n
 	}
-	availableLabel := a.t("update.available") + " 0.4.2"
+	availableLabel := a.t("New version available") + " 0.4.2"
 	if countText(availableLabel) != 0 {
 		t.Fatalf("下载阶段不应重复显示发现新版本行: %d", countText(availableLabel))
 	}
-	bar, ok := tt.AccessByRole(ui.RoleProgress, a.t("update.progressLabel"))
+	bar, ok := tt.AccessByRole(ui.RoleProgress, a.t("Update download progress"))
 	if !ok || bar.Bounds.W <= 0 {
 		t.Fatal("缺少下载进度条")
 	}
 	// 进度条内联在版本检查行（与「检查更新」按钮同排），无需向下滚动。
-	checkBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("update.check"))
+	checkBtn, ok := tt.AccessByRole(ui.RoleButton, a.t("Check for updates"))
 	if !ok {
 		t.Fatal("缺少检查更新按钮")
 	}
 	if bar.Bounds.Y < checkBtn.Bounds.Y-8 || bar.Bounds.Y > checkBtn.Bounds.Y+checkBtn.Bounds.H+8 || bar.Bounds.X+bar.Bounds.W > checkBtn.Bounds.X+1 {
 		t.Fatalf("下载进度未内联到版本检查行: bar=%+v check=%+v", bar.Bounds, checkBtn.Bounds)
 	}
-	next := a.t("update.downloadingBytes", "2.0 MiB", "4.0 MiB")
+	next := a.t("%s / %s", "2.0 MiB", "4.0 MiB")
 	a.updateProgressSignal().Set(0.5)
 	a.updateStageSignal().Set(next)
 	tt.Frame()
 	if !tt.HasText("50%") || !tt.HasText(next) || tt.HasText(stage) {
 		t.Fatalf("进度信号更新未刷新界面: %s", texts(tt))
 	}
-	a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "downloading", Stage: a.t("update.downloading")}
+	a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "downloading", Stage: a.t("Downloading…")}
 	a.invalidate()
 	tt.Frame()
 	if tt.HasText("50%") || tt.HasText("25%") {
 		t.Fatalf("总长度未知时不应显示百分比: %s", texts(tt))
 	}
-	if _, ok := tt.AccessByRole(ui.RoleProgress, a.t("update.progressLabel")); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleProgress, a.t("Update download progress")); !ok {
 		t.Fatal("总长度未知时应保留不确定进度条")
 	}
-	a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "ready", Stage: a.t("update.ready")}
+	a.Update = UpdateInfo{Available: true, Version: "0.4.2", Kind: "ready", Stage: a.t("Update installed; applies after restart.")}
 	a.invalidate()
 	tt.Frame()
-	if !tt.HasText(a.t("update.ready")) {
+	if !tt.HasText(a.t("Update installed; applies after restart.")) {
 		t.Fatalf("就绪阶段缺少说明: %s", texts(tt))
 	}
-	if _, ok := tt.AccessByRole(ui.RoleProgress, a.t("update.progressLabel")); ok {
+	if _, ok := tt.AccessByRole(ui.RoleProgress, a.t("Update download progress")); ok {
 		t.Fatal("就绪阶段不应显示进度条")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("update.installRestart")); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("Restart & update")); !ok {
 		t.Fatal("就绪阶段缺少重启并更新按钮")
 	}
 	if countText(availableLabel) != 0 {
@@ -148,7 +156,7 @@ func TestUpdateDownloadShowsProgressAndSignalsRefresh(t *testing.T) {
 	if countText(availableLabel) != 1 {
 		t.Fatalf("发现新版本提示应只出现一次，实际 %d: %s", countText(availableLabel), texts(tt))
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("update.download")); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, a.t("Download & install")); !ok {
 		t.Fatal("发现新版本后缺少下载并安装按钮")
 	}
 }
@@ -194,7 +202,7 @@ func TestWSLConfigSwitchesMatchSettingsStyle(t *testing.T) {
 	// 网络模式下拉应与开关贴同一右缘。
 	found := false
 	for _, node := range tt.AccessAll() {
-		if node.Name == a.t("conf.network") && node.Bounds.W > 60 && node.Role != ui.RoleText {
+		if node.Name == a.t("Networking mode") && node.Bounds.W > 60 && node.Role != ui.RoleText {
 			found = true
 			if d := node.Bounds.X + node.Bounds.W - rights[0]; d < -1 || d > 1 {
 				t.Fatalf("网络模式下拉与开关未对齐: combo=%+v switches=%v", node.Bounds, rights)

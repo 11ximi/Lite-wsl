@@ -24,6 +24,9 @@ type fakeSystem struct {
 	launchedExe      string
 	launchedArgs     []string
 	selfDeleted      string
+	startupEnabled   bool
+	startupSilent    bool
+	startupDir       string
 }
 
 func (f *fakeSystem) CurrentPID() int                           { return f.pid }
@@ -38,9 +41,16 @@ func (f *fakeSystem) WriteRegistry(targetDir, version string, estKB uint32) erro
 func (f *fakeSystem) DeleteRegistry() error { f.regDeleted = true; return nil }
 func (f *fakeSystem) CreateShortcuts(targetDir string, desktop, startMenu bool) error {
 	f.desktopShortcut, f.startShortcut = desktop, startMenu
-	return nil
+	return os.MkdirAll(targetDir, 0o755)
 }
 func (f *fakeSystem) RemoveShortcuts() error { f.shortcutsRemoved = true; return nil }
+func (f *fakeSystem) ReadAutostart() (bool, bool) {
+	return f.startupEnabled, f.startupSilent
+}
+func (f *fakeSystem) SetAutostart(targetDir string, enabled, silent bool) error {
+	f.startupEnabled, f.startupSilent, f.startupDir = enabled, silent, targetDir
+	return nil
+}
 func (f *fakeSystem) LaunchDetached(exe string, args ...string) error {
 	f.launchedExe, f.launchedArgs = exe, append([]string(nil), args...)
 	return nil
@@ -96,11 +106,13 @@ func TestInstallUpgradeAndCleanUninstall(t *testing.T) {
 		Version:         "0.4.12",
 		DesktopShortcut: true,
 		StartMenu:       true,
+		LaunchAtStartup: true,
+		StartMinimized:  true,
 	}, func(stage string, _ float32) { stages = append(stages, stage) })
 	if err != nil {
 		t.Fatalf("Install failed: %v", err)
 	}
-	if len(stages) == 0 || stages[len(stages)-1] != "setup.stageDone" {
+	if len(stages) == 0 || stages[len(stages)-1] != "Done" {
 		t.Fatalf("unexpected stages: %v", stages)
 	}
 	for _, want := range DefaultAppFiles {
@@ -115,6 +127,12 @@ func TestInstallUpgradeAndCleanUninstall(t *testing.T) {
 	}
 	if sys.regDir != target || sys.regVersion != "0.4.12" || !sys.desktopShortcut || !sys.startShortcut {
 		t.Fatalf("unexpected registry/shortcut state: %+v", sys)
+	}
+	if !sys.startupEnabled || !sys.startupSilent || sys.startupDir != target {
+		t.Fatalf("autostart was not written during install: %+v", sys)
+	}
+	if _, err := os.Stat(filepath.Join(target, UninstallExe)); err != nil {
+		t.Fatalf("Uninstall.exe missing from install dir: %v", err)
 	}
 
 	// Uninstall must remove EVERY installed file (including .mygo-files and README.md) and the empty target dir.
@@ -138,6 +156,9 @@ func TestInstallUpgradeAndCleanUninstall(t *testing.T) {
 	}
 	if !sys.regDeleted || !sys.shortcutsRemoved {
 		t.Fatalf("registry/shortcuts not removed: %+v", sys)
+	}
+	if sys.startupEnabled {
+		t.Fatalf("autostart was not removed during uninstall: %+v", sys)
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "settings.json")); err != nil {
 		t.Fatalf("user data must be preserved when RemoveUserData=false: %v", err)
@@ -176,6 +197,9 @@ func TestValidateTargetDirRejectsRoots(t *testing.T) {
 func TestUninstallOptionallyRemovesUserData(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "LiteWsl")
 	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, AppExe), []byte("exe"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dataDir := filepath.Join(t.TempDir(), "Lite WSL")

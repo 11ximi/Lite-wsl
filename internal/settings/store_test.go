@@ -87,13 +87,13 @@ func TestNotificationsDefaultAndExplicitOff(t *testing.T) {
 func TestAccentAndFontValidationPersistence(t *testing.T) {
 	s := NewStore(t.TempDir())
 	v := Defaults()
-	v.AccentColor = "#ff5500"
+	v.AccentColor = "#FF5500"
 	v.FontFamily = "Microsoft YaHei UI"
 	if err := s.Save(v); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Load()
-	if err != nil || got.AccentColor != "#FF5500" || got.FontFamily != "Microsoft YaHei UI" {
+	if err != nil || got.AccentColor != "#ff5500" || got.FontFamily != "Microsoft YaHei UI" {
 		t.Fatalf("appearance settings not persisted: %+v %v", got, err)
 	}
 	for _, badAccent := range []string{"red", "#12345", "#GGGGGG"} {

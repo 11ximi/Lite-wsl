@@ -45,7 +45,7 @@ func TestAccentValidationAndNormalization(t *testing.T) {
 			t.Fatalf("invalid accent accepted: %q", bad)
 		}
 	}
-	if got := NormalizeAccent("#abcdef"); got != "#ABCDEF" {
+	if got := NormalizeAccent("#ABCDEF"); got != "#abcdef" {
 		t.Fatalf("normalize=%q", got)
 	}
 	if got := NormalizeAccent("invalid"); got != "" {

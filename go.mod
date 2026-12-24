@@ -3,6 +3,7 @@ module lite-wsl
 go 1.27.4
 
 require (
+	github.com/11ximi/lite-kit v0.4.0
 	github.com/egoist/mygo v1.0.0-beta.14
 	golang.org/x/sys v0.50.0
 )

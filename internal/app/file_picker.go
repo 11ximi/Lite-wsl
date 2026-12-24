@@ -48,15 +48,15 @@ func pageChoiceSignal[T comparable](a *App, value *T) *ui.Signal[T] {
 
 // ChoosePath 由原生入口注入；测试使用返回临时目录的模拟选择器。
 func (a *App) pathPicker(key string, value *string, kind string) {
-	label := a.t("file.selectFile")
+	label := a.t("Choose archive…")
 	if kind == "open-config" {
-		label = a.t("file.selectConfig")
+		label = a.t("Choose configuration file…")
 	}
 	if kind == "new-directory" || kind == "directory" {
-		label = a.t("file.selectParent")
+		label = a.t("Choose parent folder…")
 	}
 	if strings.HasPrefix(kind, "save") {
-		label = a.t("file.selectOutput")
+		label = a.t("Choose output…")
 	}
 	actionButton(label, "folder", secondary).Key(key).Disabled(a.ChoosePath == nil).OnClick(func() {
 		if a.ChoosePath == nil {

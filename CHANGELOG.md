@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0
+
+- 公共基础库抽取到 `github.com/11ximi/lite-kit v0.4.0`（纯 Go、不依赖 MyGo）：`internal/i18n` 改为英文原文为键的目录并复用 `lite-kit/i18n` + `i18ncheck` 静态校验；`internal/theme` 复用 `lite-kit/theme`（强调色统一归一化为小写 `#rrggbb`）；自动更新状态机委托 `lite-kit/updater`；`internal/setup` 作为 `lite-kit/setup` 的适配层；内存工作集裁剪复用 `lite-kit/platform`；新增 `tools/ci`（`lite-kit/packaging` 本地校验命令）；同步更新 `THIRD_PARTY_NOTICES.txt`。
+- 新功能：**开机自启与静默启动**——安装向导与设置 → 常规均可开关；写入当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Lite WSL` 值（静默启动追加 `--minimized`），卸载时自动清除，启动时以注册表校准设置页显示；`--minimized` 启动时窗口先隐藏驻留托盘，托盘不可用时回退显示窗口。安装目录新增 `卸载 Lite WSL.lnk` 卸载入口，并在升级/卸载时清理。
+- 自研安装/卸载向导改版：大图标头部 + 版本副标题、带说明的开关选项卡片（含开机自启、静默启动）、统一的完成页与卸载页布局，窗口默认尺寸 600×520。
+- 透明玻璃调校：新增 `neutralGlass` 去主题色偏，壳层 Dark 0.16 / Light 0.60、工作区 0.52/0.64（不再混入强调色）、设置页 0.72/0.82、模态 0.85/0.88、模态侧栏 0.85/0.89，`sidebarBase` 强调色混合降至 4%/2%；规范同步到 `AGENTS.md` 与 `docs/ARC-DESIGN-SYSTEM.md`。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go mod tidy`（无差异）、`mygo vet`、`go test ./... -count=1`、重点包 `-race`、Windows amd64/ARM64 交叉编译并导出目检安装向导/设置/工作台预览；未在真实 Windows 上验证注册表自启写入、`--minimized` 托盘启动、`卸载 Lite WSL.lnk` 与真实 Acrylic 观感，详见 [v0.5.0 发行说明](docs/releases/v0.5.0.md) 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
 ## v0.4.13
 
 - 新增自研 Arc 风格原生图形安装器与卸载器（`LiteWsl.exe --setup` / `--uninstall`）：外层 `installer/lite-wsl.nsi` 精简为极薄无界面自解压引导壳（`SilentInstall silent`、`SetCompressor /SOLID lzma`、`SetCompressorDictSize 8`），与主程序共享同一套 MyGo Native UI、浅/深主题与中英切换；纯 Go `internal/setup` 实现 Win32 单遍进程快照（替代两次 `tasklist.exe`）、`.mygo-files` 原子写入与全量清理（修复卸载残留 `.mygo-files`/`README.md` 导致目录无法删除的缺陷）、注册表与 Win32 COM 快捷方式管理，覆盖安装自动清理旧版 `LiteWslUninstall.exe`。

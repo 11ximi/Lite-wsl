@@ -29,15 +29,15 @@ func (a *App) formatUptime(seconds uint64) string {
 	var span string
 	switch {
 	case days > 0:
-		span = a.t("mon.durationDays", days, hours)
+		span = a.t("%dd %dh", days, hours)
 	case hours > 0:
-		span = a.t("mon.durationHours", hours, minutes)
+		span = a.t("%dh %dm", hours, minutes)
 	case minutes > 0:
-		span = a.t("mon.durationMinutes", minutes, secs)
+		span = a.t("%dm %ds", minutes, secs)
 	default:
-		span = a.t("mon.durationSeconds", secs)
+		span = a.t("%ds", secs)
 	}
-	return a.t("mon.uptime", span)
+	return a.t("Uptime %s", span)
 }
 
 func resourceInitial(name string) string {
@@ -70,7 +70,7 @@ func (a *App) resourceCoresSection(sample resourceSample) {
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-		ui.Text(a.t("mon.coreSummary", cores)).Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text2))
+		ui.Text(a.t("%d logical cores", cores)).Style(s.FontSize(metaSize), s.FontWeight(600), s.TextColor(d.Text2))
 		cols := min(cores, 12)
 		if cols < 1 {
 			cols = 1
@@ -93,7 +93,7 @@ func (a *App) resourceCoresSection(sample resourceSample) {
 					fillH = max(3, 28*ratio)
 				}
 				color := usageColor(d, ratio)
-				label := fmt.Sprintf(a.t("mon.coreLabel"), i, pct)
+				label := fmt.Sprintf(a.t("Core %d · %.1f%%"), i, pct)
 				ui.Column().Key(fmt.Sprintf("core-%d", i)).Style(s.Width(s.Fill), s.Height(28), s.Radius(4), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip), s.Justify(s.End)).Label(label).Tooltip(label).
 					Children(func() {
 						h := ui.AnimateTo(func() float32 { return fillH }, springSmooth)
@@ -116,7 +116,7 @@ func (a *App) resourceProcessesSection(title, header string, procs []resourcePro
 		})
 		if len(procs) == 0 {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(18, 0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(a.t("mon.noProcesses")).Style(s.FontSize(metaSize), s.TextColor(d.Text4))
+				ui.Text(a.t("No process data")).Style(s.FontSize(metaSize), s.TextColor(d.Text4))
 			})
 			return
 		}
@@ -132,9 +132,9 @@ func (a *App) resourceProcessesSection(title, header string, procs []resourcePro
 
 func (a *App) resourceChartFooter(average, peak float32) {
 	d := design()
-	stats := fmt.Sprintf(a.t("mon.avgPeak"), average, peak)
+	stats := fmt.Sprintf(a.t("Avg %.0f%% · Peak %.0f%%"), average, peak)
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text(a.t("mon.recentWindow", a.resourceHistoryWindowSeconds())).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.Grow(1), s.SingleLine(true))
+		ui.Text(a.t("Last %ds", a.resourceHistoryWindowSeconds())).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.Grow(1), s.SingleLine(true))
 		ui.Text(stats).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.NoShrink(true), s.SingleLine(true))
 	})
 }
@@ -151,7 +151,7 @@ func (a *App) resourceModalFooter(x wsl.Distro) {
 		} else {
 			ui.Spacer()
 		}
-		actionButton(a.t("mon.taskManager"), "load", secondary).OnClick(func() {
+		actionButton(a.t("Task Manager"), "load", secondary).OnClick(func() {
 			a.Launch("taskmgr", x, "")
 			a.invalidate()
 		})
@@ -222,9 +222,9 @@ func (a *App) viewResourceModal() {
 
 func (a *App) viewResourceModalBody(x wsl.Distro) {
 	d := design()
-	title, iconName, accent := a.t("mon.cpuDetail"), "memory", d.Accent
+	title, iconName, accent := a.t("CPU details"), "memory", d.Accent
 	if a.ResourceModal == "memory" {
-		title, iconName, accent = a.t("mon.memoryDetail"), "load", d.Success
+		title, iconName, accent = a.t("Memory details"), "load", d.Success
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 22), s.Gap(10), s.Align(s.Center), s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
@@ -233,7 +233,7 @@ func (a *App) viewResourceModalBody(x wsl.Distro) {
 			})
 			ui.Text(title).Style(s.FontSize(sectionSize), s.FontWeight(600), s.TextColor(d.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			ui.Text(x.Name).Style(s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text3), s.NoShrink(true), s.SingleLine(true))
-			iconButton(a.t("common.close"), "close").OnClick(func() {
+			iconButton(a.t("Close"), "close").OnClick(func() {
 				a.ResourceModal = ""
 				a.invalidate()
 			})
@@ -274,11 +274,11 @@ func (a *App) viewCPUDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourc
 	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Text(primary).Style(s.Font(monoFont), s.FontSize(34), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(d.Text), s.SingleLine(true))
-			ui.Text(a.t("mon.currentUsage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
+			ui.Text(a.t("Current usage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
 		})
 		ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(2)).Children(func() {
-			ui.Text(a.t("mon.loadValue", load)).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.SingleLine(true))
-			ui.Text(a.t("mon.loadHint")).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
+			ui.Text(a.t("Load %s", load)).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.SingleLine(true))
+			ui.Text(a.t("1 / 5 / 15 minute load average")).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 		})
 	})
 	var cpuPts []float32
@@ -286,7 +286,7 @@ func (a *App) viewCPUDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourc
 	if hist != nil {
 		cpuPts, sample = hist.CPU, hist.Last
 	}
-	sparklineChart("resource-modal-cpu-chart", cpuPts, 100, accent, a.t("mon.sampling"), 96)
+	sparklineChart("resource-modal-cpu-chart", cpuPts, 100, accent, a.t("Sampling…"), 96)
 	avg, peak := seriesAveragePeak(cpuPts)
 	a.resourceChartFooter(avg, peak)
 	a.resourceCoresSection(sample)
@@ -294,12 +294,12 @@ func (a *App) viewCPUDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourc
 	if hist != nil {
 		procs = topCPUProcesses(hist.Last.Processes, 8)
 	}
-	a.resourceProcessesSection(a.t("mon.topProcesses"), a.t("mon.cpuUsage"), procs, accent, false)
+	a.resourceProcessesSection(a.t("Top processes by CPU"), a.t("CPU usage (%)"), procs, accent, false)
 }
 
 func (a *App) viewMemoryDetail(x wsl.Distro, raw wsl.Resources, hist *distroResourceHistory, accent s.Color) {
 	d := design()
-	primary, totalLine := "—", a.t("mon.sampling")
+	primary, totalLine := "—", a.t("Sampling…")
 	var sample resourceSample
 	var memPts []float32
 	if hist != nil {
@@ -311,7 +311,7 @@ func (a *App) viewMemoryDetail(x wsl.Distro, raw wsl.Resources, hist *distroReso
 		primary = formatBytesIEC(sample.MemUsedBytes)
 		isolated = sample.MemIsolated
 		if sample.MemTotalBytes > 0 {
-			totalLine = a.t("mon.memoryTotalSummary", formatBytesIEC(sample.MemTotalBytes), sample.MemRatio*100)
+			totalLine = a.t("Total %s · %.1f%% used", formatBytesIEC(sample.MemTotalBytes), sample.MemRatio*100)
 		}
 	} else if raw.DistroRSSBytes > 0 {
 		primary = formatBytesIEC(raw.DistroRSSBytes)
@@ -319,23 +319,23 @@ func (a *App) viewMemoryDetail(x wsl.Distro, raw wsl.Resources, hist *distroReso
 	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Text(primary).Style(s.Font(monoFont), s.FontSize(34), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(d.Text), s.SingleLine(true))
-			ui.Text(a.t("mon.currentUsage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
+			ui.Text(a.t("Current usage")).Style(s.FontSize(captionSize), s.TextColor(d.Text3), s.SingleLine(true))
 		})
 		ui.Column().Style(s.NoShrink(true), s.Align(s.End), s.Gap(2)).Children(func() {
 			ui.Text(totalLine).Style(s.Font(monoFont), s.FontSize(metaSize), s.FontFeatures("tnum"), s.TextColor(d.Text2), s.SingleLine(true))
-			scope := a.t("mon.rssScope")
+			scope := a.t("Sum of process RSS in this distro")
 			if !isolated {
-				scope = a.t("mon.vmScope")
+				scope = a.t("VM memory view")
 			}
 			ui.Text(scope).Style(s.FontSize(captionSize), s.TextColor(d.Text4), s.SingleLine(true))
 		})
 	})
-	sparklineChart("resource-modal-mem-chart", memPts, 100, accent, a.t("mon.sampling"), 96)
+	sparklineChart("resource-modal-mem-chart", memPts, 100, accent, a.t("Sampling…"), 96)
 	avg, peak := seriesAveragePeak(memPts)
 	a.resourceChartFooter(avg, peak)
 	var procs []resourceProcessSample
 	if hist != nil {
 		procs = topMemoryProcesses(hist.Last.Processes, 10)
 	}
-	a.resourceProcessesSection(a.t("mon.topMemory"), a.t("mon.memoryUsage"), procs, accent, true)
+	a.resourceProcessesSection(a.t("Top processes by memory"), a.t("Memory usage"), procs, accent, true)
 }

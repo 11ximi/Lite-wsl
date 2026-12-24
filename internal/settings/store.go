@@ -8,16 +8,17 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"lite-wsl/internal/theme"
 )
 
 type Settings struct {
-	Language           string `json:"language"`
-	Theme              string `json:"theme"`
-	CloseToTray        bool   `json:"closeToTray"`
+	Language    string `json:"language"`
+	Theme       string `json:"theme"`
+	CloseToTray bool   `json:"closeToTray"`
+	// LaunchAtStartup 控制当前用户的开机自启注册表 Run 项；StartMinimized 让开机启动只驻留托盘。
+	LaunchAtStartup    bool   `json:"launchAtStartup"`
+	StartMinimized     bool   `json:"startMinimized"`
 	TerminalCommand    string `json:"terminalCommand"`
 	IDEPath            string `json:"idePath"`
 	PollSeconds        int    `json:"pollSeconds"`
@@ -55,21 +56,7 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-func ValidFontFamily(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return true
-	}
-	if utf8.RuneCountInString(s) > 64 {
-		return false
-	}
-	for _, r := range s {
-		if unicode.IsControl(r) || strings.ContainsRune(",;\"'{}", r) {
-			return false
-		}
-	}
-	return true
-}
+func ValidFontFamily(s string) bool { return theme.ValidFontFamily(s) }
 
 // Load 返回默认值并报告错误；损坏文件会被改名保留，绝不覆盖。
 func (s *Store) Load() (Settings, error) {

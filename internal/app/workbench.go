@@ -58,9 +58,9 @@ func (a *App) directoryRows() []directoryRow {
 		state      wsl.State
 		folded     *bool
 	}{
-		{"running", a.t("sidebar.running"), wsl.Running, &a.SidebarRunningFolded},
-		{"stopped", a.t("sidebar.stopped"), wsl.Stopped, &a.SidebarStoppedFolded},
-		{"other", a.t("sidebar.other"), "", nil},
+		{"running", a.t("RUNNING"), wsl.Running, &a.SidebarRunningFolded},
+		{"stopped", a.t("STOPPED"), wsl.Stopped, &a.SidebarStoppedFolded},
+		{"other", a.t("OTHER"), "", nil},
 	} {
 		var indices []int
 		for _, idx := range a.filteredDistros() {
@@ -155,7 +155,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))
 				query := directoryInput(a)
 				var search ui.Element
-				ui.TextInputBase(query).Placeholder(a.t("common.search")).Key("directory-search").Label(a.t("common.search")).
+				ui.TextInputBase(query).Placeholder(a.t("Search distributions")).Key("directory-search").Label(a.t("Search distributions")).
 					Style(s.FontSize(bodySize), s.Grow(1), s.MinWidth(0)).
 					OnChange(func() {
 						a.Query = query.Peek()
@@ -177,14 +177,14 @@ func (a *App) viewDistroDirectory(narrow bool) {
 					rev.Get()
 					return a.Query != ""
 				}, func() {
-					iconButton(a.t("filter.clearSearch"), "close").Style(s.Width(18), s.Height(18)).OnClick(func() {
+					iconButton(a.t("Clear search"), "close").Style(s.Width(18), s.Height(18)).OnClick(func() {
 						a.Query = ""
 						a.invalidate()
 					})
 				}, nil)
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-				for i, label := range []string{a.t("filter.all"), a.t("filter.running"), a.t("filter.stopped")} {
+				for i, label := range []string{a.t("All"), a.t("Running"), a.t("Stopped")} {
 					idx := i
 					btn := ui.ButtonBase().Key(idx).Label(label).
 						Style(s.Height(24), s.Grow(1), s.Padding(0, 4), s.Radius(controlRadius), s.FontSize(metaSize)).
@@ -307,7 +307,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 						return s.Of(s.FontWeight(400))
 					}))
 					if entry.isDefault {
-						ui.Icon(iconSVG("star")).Style(s.FontSize(iconXs), s.TextColor(d.Accent), s.NoShrink(true)).Tooltip(a.t("distro.default"))
+						ui.Icon(iconSVG("star")).Style(s.FontSize(iconXs), s.TextColor(d.Accent), s.NoShrink(true)).Tooltip(a.t("Default"))
 					}
 				}).OnClick(func() {
 					if selected.Peek() != entry.key {
@@ -325,7 +325,7 @@ func (a *App) viewDistroDirectory(narrow bool) {
 			})
 		}).RowLabel(func(entry directoryRow) string { return entry.label }).
 			Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(0, 8), s.Gap(0)).
-			Label(a.t("nav.distros")).RowStyle(s.Background(s.Transparent)).Select(selected).
+			Label(a.t("Distributions")).RowStyle(s.Background(s.Transparent)).Select(selected).
 			// 关闭 List 内建的 Accent/灰色选中底色，选中外观统一由行内按钮的 SidebarActive 胶囊表达，
 			// 避免内建底色被按钮裁切后在行边缘露出蓝色残块。
 			SelectionColor(s.Transparent)
@@ -364,14 +364,14 @@ func (a *App) viewDistroDirectory(narrow bool) {
 				ui.Text(func() string {
 					rev.Get()
 					if a.Loading {
-						return a.t("status.loading")
+						return a.t("Loading…")
 					}
 					if len(a.Distros) == 0 {
-						return a.t("empty.title")
+						return a.t("Start a new workspace")
 					}
-					return a.t("empty.search")
+					return a.t("No matching distributions")
 				}).Style(s.FontSize(metaSize), s.TextColor(d.Text3))
-				actionButton(a.t("filter.clear"), "refresh", ghost).OnClick(func() { a.Query = ""; a.FilterIdx = 0; a.invalidate() })
+				actionButton(a.t("Clear filters"), "refresh", ghost).OnClick(func() { a.Query = ""; a.FilterIdx = 0; a.invalidate() })
 			})
 		}, nil)
 		if narrow {
@@ -384,8 +384,8 @@ func (a *App) viewDistroDirectory(narrow bool) {
 		}
 		ui.Column().Style(s.Padding(8), s.Gap(2), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 			for _, item := range []struct{ page, label, icon string }{
-				{"install", a.t("nav.install"), "plus"}, {"backup", a.t("nav.backup"), "backup"},
-				{"actions", a.t("nav.actions"), "actions"},
+				{"install", a.t("Online install"), "plus"}, {"backup", a.t("Import / Export"), "backup"},
+				{"actions", a.t("Custom actions"), "actions"},
 			} {
 				it := item
 				btn := actionButton(it.label, it.icon, ghost).Style(s.Width(s.Fill), s.Justify(s.Start)).
@@ -424,7 +424,7 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 			ui.Column().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(14, 20, 10, 20), s.Gap(10), s.BorderColor(d.Line1), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					if narrow {
-						iconButton(a.t("detail.back"), "arrow-left").OnClick(func() { a.DetailOpen = false; a.invalidate() })
+						iconButton(a.t("Back to distributions"), "arrow-left").OnClick(func() { a.DetailOpen = false; a.invalidate() })
 					}
 					ui.Text(cur.Name).Style(s.FontSize(17), s.FontWeight(600), s.SingleLine(true)).Tooltip(cur.Name)
 					statusPill(cur.State, a.stateLabel(string(cur.State)))
@@ -432,18 +432,18 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 						badge("WSL 1", d.Warning, d.WarningSoft)
 					}
 					if cur.Default {
-						badge(a.t("distro.default"), d.Accent, d.AccentSoft)
+						badge(a.t("Default"), d.Accent, d.AccentSoft)
 					}
 					ui.Spacer()
 					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-						actionButton(a.t("distro.terminal"), "terminal", primary).
-							Label(a.t("distro.terminal") + " " + cur.Name).OnClick(func() { a.Launch("terminal", cur, "") })
+						actionButton(a.t("Terminal"), "terminal", primary).
+							Label(a.t("Terminal") + " " + cur.Name).OnClick(func() { a.Launch("terminal", cur, "") })
 						if cur.State == wsl.Running {
-							actionButton(a.t("distro.stop"), "stop", secondary).Label(a.t("distro.stop") + " " + cur.Name).
+							actionButton(a.t("Stop"), "stop", secondary).Label(a.t("Stop") + " " + cur.Name).
 								OnClick(func() { a.AskLifecycle("stop", cur); a.invalidate() })
-							actionButton(a.t("distro.restart"), "refresh", ghost).OnClick(func() { a.AskLifecycle("restart", cur); a.invalidate() })
+							actionButton(a.t("Restart"), "refresh", ghost).OnClick(func() { a.AskLifecycle("restart", cur); a.invalidate() })
 						} else {
-							actionButton(a.t("distro.start"), "play", secondary).Label(a.t("distro.start") + " " + cur.Name).
+							actionButton(a.t("Start"), "play", secondary).Label(a.t("Start") + " " + cur.Name).
 								Disabled(cur.State != wsl.Stopped).OnClick(func() { a.runLifecycle("start", cur); a.invalidate() })
 						}
 					})
@@ -451,9 +451,9 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Row().Key("workspace-tabs").Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 						for i, item := range []struct{ label, icon string }{
-							{a.t("detail.overview"), "load"},
-							{a.t("detail.configuration"), "sliders"},
-							{a.t("detail.management"), "wrench"},
+							{a.t("Resources"), "load"},
+							{a.t("Configuration"), "sliders"},
+							{a.t("Manage"), "wrench"},
 						} {
 							idx := i
 							it := item
@@ -498,8 +498,8 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 					})
 					ui.Spacer()
 					ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-						actionButton(a.t("distro.explorer"), "folder", ghost).OnClick(func() { a.Launch("explorer", cur, "") })
-						actionButton(a.t("distro.ide"), "code", ghost).OnClick(func() { a.Launch("ide", cur, "") })
+						actionButton(a.t("Explorer"), "folder", ghost).OnClick(func() { a.Launch("explorer", cur, "") })
+						actionButton(a.t("Open in IDE"), "code", ghost).OnClick(func() { a.Launch("ide", cur, "") })
 					})
 				})
 			})
@@ -539,7 +539,7 @@ func (a *App) viewDistroWorkspace(x wsl.Distro, narrow bool) {
 		}, nil)
 		ui.Show(func() bool { rev.Get(); return a.DetailTab == 1 && a.ConfigSubTab == 1 }, func() {
 			ui.Row().Style(s.NoShrink(true), s.Width(s.Fill), s.Padding(10, 20), s.Justify(s.End), s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-				actionButton(a.t("settings.saveConf"), "check", primary).
+				actionButton(a.t("Save wsl.conf"), "check", primary).
 					Disabled(func() bool {
 						rev.Get()
 						return !a.ConfLoaded || a.ConfBusy || a.ConfIdentity != identity(x) || a.ConfErr != ""

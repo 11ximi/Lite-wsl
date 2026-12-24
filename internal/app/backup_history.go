@@ -34,7 +34,7 @@ func (a *App) VerifyArchive(path string) {
 	gen := a.ArchiveVerifyGen
 	a.ArchiveVerifyPath, a.ArchiveVerifyMsg, a.ArchiveVerifyErr = path, "", ""
 	if path == "" {
-		a.ArchiveVerifyErr = a.t("backup.verifyNeedPath")
+		a.ArchiveVerifyErr = a.t("Enter or choose an archive path first")
 		a.ArchiveVerifying = false
 		a.invalidate()
 		return
@@ -58,18 +58,18 @@ func (a *App) VerifyArchive(path string) {
 		}
 		a.ArchiveVerifying = false
 		if err != nil {
-			a.ArchiveVerifyErr = a.t("backup.verifyFailed", err.Error())
+			a.ArchiveVerifyErr = a.t("Archive verification failed: %s", err.Error())
 			return
 		}
 		if entry, ok := backups.FindByPath(entries, path); ok {
 			if entry.Size != r.size || !strings.EqualFold(entry.SHA256, r.sum) {
-				a.ArchiveVerifyErr = a.t("backup.verifyMismatch", formatBytesIEC(uint64(max(entry.Size, 0))), shortHash(entry.SHA256), formatBytesIEC(uint64(max(r.size, 0))), shortHash(r.sum))
+				a.ArchiveVerifyErr = a.t("Checksum mismatch: manifest %s / %s, file %s / %s", formatBytesIEC(uint64(max(entry.Size, 0))), shortHash(entry.SHA256), formatBytesIEC(uint64(max(r.size, 0))), shortHash(r.sum))
 				return
 			}
-			a.ArchiveVerifyMsg = a.t("backup.verifyOk", formatBytesIEC(uint64(r.size)), shortHash(r.sum))
+			a.ArchiveVerifyMsg = a.t("Verified: %s · SHA-256 %s (matches backup history)", formatBytesIEC(uint64(r.size)), shortHash(r.sum))
 			return
 		}
-		a.ArchiveVerifyMsg = a.t("backup.verifyNew", formatBytesIEC(uint64(r.size)), shortHash(r.sum))
+		a.ArchiveVerifyMsg = a.t("File readable: %s · SHA-256 %s (not in backup history)", formatBytesIEC(uint64(r.size)), shortHash(r.sum))
 	})
 }
 

@@ -74,12 +74,19 @@ func runSetupCommand(isSetup, isUninstall, isWorker, silent bool, sourceDir, tar
 				UserDataDir:    userDataDir,
 			}, nil)
 		} else {
+			// 静默升级沿用现有开机自启状态，全新静默安装默认不写入自启。
+			launchAtStartup, startMinimized := sys.ReadAutostart()
+			if !setup.IsUpgrade(targetDir) {
+				launchAtStartup, startMinimized = false, false
+			}
 			err = setup.Install(context.Background(), sys, setup.InstallOptions{
 				SourceDir:       sourceDir,
 				TargetDir:       targetDir,
 				Version:         app.Version,
 				DesktopShortcut: true,
 				StartMenu:       true,
+				LaunchAtStartup: launchAtStartup,
+				StartMinimized:  startMinimized,
 			}, nil)
 		}
 		if err != nil {
@@ -115,10 +122,10 @@ func runSetupCommand(isSetup, isUninstall, isWorker, silent bool, sourceDir, tar
 			Title:          title,
 			TitleBarStyle:  mygo.TitleBarHidden,
 			TitleBarHeight: 36,
-			Width:          560,
-			Height:         420,
-			MinWidth:       520,
-			MinHeight:      380,
+			Width:          600,
+			Height:         520,
+			MinWidth:       560,
+			MinHeight:      480,
 			Vibrancy:       mygo.VibrancyAcrylic,
 			Content:        ui.View(u.View),
 		})
