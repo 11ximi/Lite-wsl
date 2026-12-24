@@ -123,12 +123,12 @@ func (a *App) viewTasksContent() {
 			taskBtn.Style(
 				style.Background(style.Transparent), style.TextColor(tfg),
 				style.Hover(style.Background(d.HoverSidebar), style.TextColor(d.Text)),
-				style.Pressed(style.Background(d.PressedSurface), style.TextColor(d.Text)),
+				style.Pressed(style.Background(shellPressedBg(d)), style.TextColor(d.Text)),
 			)
 			taskBtn.Children(func() {
 				ui.Icon(iconSVG("load")).Style(style.FontSize(iconXs))
 				ui.Text(taskLabel).Style(style.SingleLine(true), style.FontFeatures("tnum"))
-			}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity" })
+			}).OnClick(func() { a.SettingsOpen = false; a.Page = "activity"; a.invalidate() })
 		})
 		if len(list) > 0 {
 			last := list[len(list)-1]

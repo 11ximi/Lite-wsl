@@ -93,7 +93,7 @@ func (a *App) resourceCoresSection(sample resourceSample) {
 				}
 				color := usageColor(d, ratio)
 				label := fmt.Sprintf(a.t("Core %d · %.1f%%"), i, pct)
-				ui.Column().Key(fmt.Sprintf("core-%d", i)).Style(s.Width(s.Fill), s.Height(28), s.Radius(4), s.Background(d.WellBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip), s.Justify(s.End)).Label(label).Tooltip(label).
+				ui.Column().Key(fmt.Sprintf("core-%d", i)).Style(s.Width(s.Fill), s.Height(28), s.Radius(4), s.Background(tintedSurface(d, d.WellBg, 0.30, 0.44)), s.BorderWidth(1), s.BorderColor(d.Line1), s.Overflow(s.Clip), s.Justify(s.End)).Label(label).Tooltip(label).
 					Children(func() {
 						h := ui.AnimateTo(func() float32 { return fillH }, springSmooth)
 						ui.Box().Style(s.Width(s.Fill), s.Height(func() float32 { return h.Get() }), s.Radius(3), s.Background(color))

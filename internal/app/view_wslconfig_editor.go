@@ -48,7 +48,7 @@ func (a *App) viewWSLConfigEditor() {
 				text := pageSignal(a, &a.WSLConfigText)
 				ed := ui.TextArea(text)
 				ed.Key("wslconfig-raw-editor").Label(a.t(".wslconfig (unsaved edits)"))
-				ed.Style(s.Grow(1), s.MinHeight(0), s.Font(monoFont), s.FontSize(metaSize), s.Padding(12), s.Radius(rowRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.TextColor(d.Text), s.Focused(s.BorderColor(d.Accent)))
+				ed.Style(s.Grow(1), s.MinHeight(0), s.Font(monoFont), s.FontSize(metaSize), s.Padding(12), s.Radius(rowRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.TextColor(d.Text), s.Focused(s.BorderColor(d.Accent)))
 				if a.FocusWSLConfigEditor {
 					a.FocusWSLConfigEditor = false
 					ed.AutoFocus()

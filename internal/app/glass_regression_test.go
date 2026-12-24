@@ -182,3 +182,285 @@ func TestGlassWin10FallbackAndMaterialModes(t *testing.T) {
 		t.Fatalf("ReduceTransparency should force opaque surfaces, minAlpha=%d", got)
 	}
 }
+
+// 拖动设置模态中的「材质不透明度」滑杆不得触发 viewRoot 或外观区重建，
+// 确保滑杆可连续拖动且设置模态不闪退、主窗壳层透明度实时跟随变化。
+func TestMaterialOpacitySliderDragKeepsSettingsModalMounted(t *testing.T) {
+	oldAvail := windowMaterialAvailable
+	t.Cleanup(func() { windowMaterialAvailable = oldAvail })
+	windowMaterialAvailable = true
+
+	fb := &fakeBackend{distros: []wsl.Distro{
+		{Name: "archlinux", State: wsl.Running, Version: 2, Default: true},
+	}}
+	a, _ := newTestApp(t, fb)
+	a.Settings.WindowMaterial = "glass"
+	a.Settings.MaterialOpacity = 0.72
+	a.OpenSettings()
+	a.SettingsTab = 2
+
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetVibrancy(true)
+	tt.Frame()
+
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "调整材质不透明度")
+	if !ok {
+		t.Fatalf("material opacity slider missing: %v", tt.Texts())
+	}
+	beforeAlpha := tt.Image().RGBAAt(120, 400).A
+	start := ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.5, Y: slider.Bounds.Center().Y}
+	end := ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.92, Y: slider.Bounds.Center().Y}
+	tt.Drag(start, end)
+	tt.Frame()
+
+	if !a.SettingsOpen {
+		t.Fatal("dragging opacity slider closed settings modal")
+	}
+	if a.Settings.MaterialOpacity <= 0.80 {
+		t.Fatalf("dragging opacity slider right did not increase opacity: %.2f", a.Settings.MaterialOpacity)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "调整材质不透明度"); !ok {
+		t.Fatal("opacity slider disappeared after drag")
+	}
+	afterAlpha := tt.Image().RGBAAt(120, 400).A
+	if afterAlpha <= beforeAlpha {
+		t.Fatalf("shell alpha did not increase with opacity drag: before=%d after=%d", beforeAlpha, afterAlpha)
+	}
+}
+
+func avgAlphaIn(img *image.RGBA, x0, y0, x1, y1 int) float64 {
+	b := img.Bounds()
+	if x1 > b.Max.X {
+		x1 = b.Max.X
+	}
+	if y1 > b.Max.Y {
+		y1 = b.Max.Y
+	}
+	var sum float64
+	var n int
+	for y := y0; y < y1; y += 3 {
+		for x := x0; x < x1; x += 3 {
+			sum += float64(img.RGBAAt(x, y).A) / 255.0
+			n++
+		}
+	}
+	if n == 0 {
+		return 1
+	}
+	return sum / float64(n)
+}
+
+// 全面校验设置弹窗内所有即时生效控件（主题模式、强调色、窗口材质、材质不透明度滑杆含搜索态、语言切换）
+// 均不会销毁重建 DialogBase、不会闪回主页，并验证底栏任务活动入口点击即切页。
+func TestSettingsModalControlsNeverUnmountOrBounce(t *testing.T) {
+	oldAvail := windowMaterialAvailable
+	t.Cleanup(func() { windowMaterialAvailable = oldAvail })
+	windowMaterialAvailable = true
+
+	fb := &fakeBackend{distros: []wsl.Distro{
+		{Name: "archlinux", State: wsl.Running, Version: 2, Default: true},
+	}}
+	a, _ := newTestApp(t, fb)
+	a.Settings.WindowMaterial = "glass"
+	a.Settings.MaterialOpacity = 0.72
+	a.OpenSettings()
+	a.SettingsTab = 2
+
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.SetVibrancy(true)
+	tt.Frame()
+
+	assertModalAlive := func(step string) {
+		t.Helper()
+		if !a.SettingsOpen {
+			t.Fatalf("%s: SettingsOpen became false", step)
+		}
+		if _, ok := tt.AccessNamed("关闭"); !ok {
+			if _, okEn := tt.AccessNamed("Close"); !okEn {
+				t.Fatalf("%s: settings modal unmounted or missing close button; texts=%v", step, tt.Texts())
+			}
+		}
+		// 如果 DialogBase 被销毁重建，modalTransition 会让第 1 帧进入 opacity=0 动画，中心像素 alpha 会掉到低透明度。
+		// 保持挂载时设置弹窗面板本身始终稳定可见（alpha >= 180）。
+		if got := tt.Image().RGBAAt(610, 400).A; got < 180 {
+			t.Fatalf("%s: settings modal flashed/remounted (center alpha=%d)", step, got)
+		}
+	}
+
+	// 1. 切换浅色 / 深色主题
+	lightBtn, ok := tt.AccessNamed("浅色")
+	if !ok {
+		t.Fatalf("light mode button missing: %v", tt.Texts())
+	}
+	tt.ClickAt(lightBtn.Bounds.Center())
+	tt.Frame()
+	if a.Settings.Theme != "light" {
+		t.Fatalf("theme = %q, want light", a.Settings.Theme)
+	}
+	assertModalAlive("switch to light")
+
+	darkBtn, ok := tt.AccessNamed("深色")
+	if !ok {
+		t.Fatalf("dark mode button missing: %v", tt.Texts())
+	}
+	tt.ClickAt(darkBtn.Bounds.Center())
+	tt.Frame()
+	if a.Settings.Theme != "dark" {
+		t.Fatalf("theme = %q, want dark", a.Settings.Theme)
+	}
+	assertModalAlive("switch to dark")
+
+	// 2. 切换窗口材质（透明 -> 不透明 -> 玻璃）
+	for _, tc := range []struct {
+		label string
+		want  string
+	}{
+		{"透明", "transparent"},
+		{"不透明", "opaque"},
+		{"玻璃", "glass"},
+	} {
+		btn, ok := tt.AccessNamed(tc.label)
+		if !ok {
+			t.Fatalf("material button %q missing: %v", tc.label, tt.Texts())
+		}
+		tt.ClickAt(btn.Bounds.Center())
+		tt.Frame()
+		if a.Settings.WindowMaterial != tc.want {
+			t.Fatalf("WindowMaterial = %q, want %q", a.Settings.WindowMaterial, tc.want)
+		}
+		assertModalAlive("material " + tc.want)
+	}
+
+	// 3. 搜索态拖动材质不透明度滑杆（回归检查：搜索过滤打开时也不得重建滑杆）
+	a.SettingsQuery = "材质"
+	a.invalidate()
+	tt.Frame()
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "调整材质不透明度")
+	if !ok {
+		t.Fatalf("material opacity slider missing under search: %v", tt.Texts())
+	}
+	tt.Drag(
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.5, Y: slider.Bounds.Center().Y},
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.9, Y: slider.Bounds.Center().Y},
+	)
+	tt.Frame()
+	if a.Settings.MaterialOpacity <= 0.80 {
+		t.Fatalf("search-mode slider drag did not update opacity: %.2f", a.Settings.MaterialOpacity)
+	}
+	assertModalAlive("search-mode slider drag")
+	a.SettingsQuery = ""
+	a.invalidate()
+	tt.Frame()
+
+	// 4. 切换语言（中文 -> English -> 简体中文）
+	genBtn, ok := tt.AccessNamed("常规")
+	if !ok {
+		t.Fatalf("general category missing: %v", tt.Texts())
+	}
+	tt.ClickAt(genBtn.Bounds.Center())
+	tt.Frame()
+
+	enBtn, ok := tt.AccessNamed("English")
+	if !ok {
+		t.Fatalf("English language button missing: %v", tt.Texts())
+	}
+	tt.ClickAt(enBtn.Bounds.Center())
+	tt.Frame()
+	if a.Lang != "en" {
+		t.Fatalf("Lang = %q, want en", a.Lang)
+	}
+	assertModalAlive("switch to English")
+
+	zhBtn, ok := tt.AccessNamed("中文")
+	if !ok {
+		t.Fatalf("Chinese language button missing: %v", tt.Texts())
+	}
+	tt.ClickAt(zhBtn.Bounds.Center())
+	tt.Frame()
+	if a.Lang != "zh" {
+		t.Fatalf("Lang = %q, want zh", a.Lang)
+	}
+	assertModalAlive("switch back to zh-CN")
+
+	// 5. 关闭弹窗并验证侧栏左下角「任务活动」点击即刻导航
+	a.CloseSettings()
+	a.invalidate()
+	tt.Frame()
+	actBtn, ok := tt.AccessNamed("任务活动")
+	if !ok {
+		t.Fatalf("activity button missing: %v", tt.Texts())
+	}
+	tt.ClickAt(actBtn.Bounds.Center())
+	tt.Frame()
+	if a.Page != "activity" {
+		t.Fatalf("clicking Activity did not navigate immediately: Page=%q", a.Page)
+	}
+}
+
+// 像素级通透度巡检：确保主页面资源监视卡片、卡片悬停态、顶栏搜索胶囊悬停态、
+// 停止状态横幅与配置页底栏在玻璃模式下均保持半透明，不再退回实心遮挡块。
+func TestAllPagesGlassAlphaAudit(t *testing.T) {
+	fb := &fakeBackend{distros: []wsl.Distro{
+		{Name: "archlinux", State: wsl.Running, Version: 2, Default: true},
+		{Name: "Ubuntu", State: wsl.Stopped, Version: 2},
+	}}
+	a, _ := newTestApp(t, fb)
+	a.SetThemeID("dark")
+	a.Settings.WindowMaterial = "glass"
+	a.Settings.MaterialOpacity = 0.72
+
+	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
+	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
+	tt.SetVibrancy(true)
+	tt.Frame()
+
+	img := tt.Image()
+	if sideAvg := avgAlphaIn(img, 12, 48, 220, 740); sideAvg > 0.34 {
+		t.Fatalf("dark glass sidebar too opaque: avgA=%.3f (want <= 0.34)", sideAvg)
+	}
+	if mainAvg := avgAlphaIn(img, 248, 56, 1196, 770); mainAvg > 0.80 {
+		t.Fatalf("dark glass distros workspace/cards too opaque: avgA=%.3f (want <= 0.80)", mainAvg)
+	}
+
+	// 悬停在 CPU 监控卡片上时，卡片底色仍须保持半透明玻璃，不得闪出 100% 实心悬停色。
+	cpuCard, ok := tt.AccessNamed("CPU")
+	if !ok {
+		t.Fatalf("CPU monitor card missing: %v", tt.Texts())
+	}
+	tt.MoveTo(cpuCard.Bounds.Center())
+	tt.Frame()
+	hoverPt := cpuCard.Bounds
+	if alpha := tt.Image().RGBAAt(int(hoverPt.X+hoverPt.W-18), int(hoverPt.Y+hoverPt.H-18)).A; alpha >= 255 {
+		t.Fatalf("hovered CPU card turned 100%% opaque (alpha=%d)", alpha)
+	}
+
+	// 悬停在顶栏命令搜索胶囊上时，胶囊仍须保持半透明。
+	cmdPill, ok := tt.AccessNamed("命令栏")
+	if !ok {
+		t.Fatalf("titlebar command pill missing: %v", tt.Texts())
+	}
+	tt.MoveTo(cmdPill.Bounds.Center())
+	tt.Frame()
+	if alpha := tt.Image().RGBAAt(int(cmdPill.Bounds.X+10), int(cmdPill.Bounds.Y+4)).A; alpha >= 255 {
+		t.Fatalf("hovered titlebar command pill turned 100%% opaque (alpha=%d)", alpha)
+	}
+
+	// 切到已停止发行版，确认停止提示横幅半透明。
+	a.Select("Ubuntu")
+	a.invalidate()
+	tt.Frame()
+	if got := avgAlphaIn(tt.Image(), 260, 145, 1170, 210); got >= 0.98 {
+		t.Fatalf("stopped distro banner turned opaque: avgA=%.3f", got)
+	}
+
+	// 切到配置子页，确认底部保存栏保持半透明。
+	a.Select("archlinux")
+	a.DetailTab = 1
+	a.ConfigSubTab = 0
+	a.invalidate()
+	tt.Frame()
+	if got := tt.Image().RGBAAt(300, 776).A; got >= 255 {
+		t.Fatalf("config sticky bar turned 100%% opaque (alpha=%d)", got)
+	}
+}

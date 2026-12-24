@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	kiti18n "github.com/11ximi/lite-kit/i18n"
@@ -32,17 +33,56 @@ func (a *App) viewSettingsModal() {
 	beginPageSignals(a)
 	open := pageChoiceSignal(a, &a.SettingsOpen)
 	ui.DialogBase(open, func(backdrop, p ui.Element) {
-		d := design()
 		c := ui.Current()
 		modalH := func() float32 { return min(float32(600), max(float32(420), c.Size().Get().Height-60)) }
-		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
-		p.Key("settings-modal").Material(panelGlassMaterial(d)).Style(s.Width(780), s.MaxWidth(s.Percent(92)), s.Height(modalH), s.MaxHeight(s.Percent(88)),
-			s.Radius(dialogRadius), s.Overflow(s.Clip), s.Background(settingsGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
-			s.Shadow(s.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}), modalTransition())
-		if d.Dark {
-			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
-		}
-		a.viewSettingsTwoPane(true)
+		backdrop.Style(
+			s.Background(func() s.Color {
+				a.revisionSignal().Get()
+				return design().ModalBackdrop
+			}),
+			backdropTransition(),
+		)
+		p.Key("settings-modal").Material(panelGlassMaterial(design())).Style(
+			s.Width(780), s.MaxWidth(s.Percent(92)), s.Height(modalH), s.MaxHeight(s.Percent(88)),
+			s.Radius(dialogRadius), s.Overflow(s.Clip), s.BorderWidth(1),
+			modalTransition(),
+			s.Dynamic(func() s.Attr {
+				a.revisionSignal().Get()
+				d := design()
+				shadows := []s.BoxShadow{{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}}
+				if d.Dark {
+					shadows = append(shadows, s.BoxShadow{X: 0, Y: 1, Blur: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true})
+				}
+				return s.Of(
+					s.Background(settingsGlassBg(d)),
+					s.BorderColor(d.Line2),
+					s.Shadow(shadows[0], shadows[1:]...),
+				)
+			}),
+		)
+		ui.Effect(func() {
+			a.revisionSignal().Get()
+			_ = c.Preferences()
+			p.Material(panelGlassMaterial(design()))
+		})
+		ui.DynamicOn(func() string {
+			a.revisionSignal().Get()
+			themeName := a.Settings.Theme
+			if themeName == "system" {
+				if a.systemDark() {
+					themeName += ":dark"
+				} else {
+					themeName += ":light"
+				}
+			}
+			prefs := c.Preferences()
+			return fmt.Sprintf("%s|%s|%s|%s|%s|%t|%t|%t",
+				themeName, a.Settings.AccentColor, a.Settings.FontFamily, a.Lang,
+				a.windowMaterialMode(), c.Vibrancy().Get(),
+				prefs.ReduceTransparency, prefs.HighContrast)
+		}, func(string) {
+			a.viewSettingsTwoPane(true)
+		})
 	})
 }
 
@@ -100,7 +140,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 				}
 			})
 			sbox := ui.Row().Key("settings-search-box")
-			sbox.Style(s.Width(s.Fill), s.Height(controlHeight), s.Padding(0, 5, 0, 8), s.Gap(6), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line1), s.Focused(s.BorderColor(d.Accent)))
+			sbox.Style(s.Width(s.Fill), s.Height(controlHeight), s.Padding(0, 5, 0, 8), s.Gap(6), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line1), s.Focused(s.BorderColor(d.Accent)))
 			var inp ui.Element
 			sbox.Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconXs), s.TextColor(d.Text3), s.NoShrink(true))
@@ -113,15 +153,41 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.6.1 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.6.2 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 			ui.ScrollView().Style(s.Grow(1)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					ui.Dynamic(func() {
-						_ = a.revisionSignal().Get()
-						_ = query.Get()
+					type sectionsKey struct {
+						tab      int
+						query    string
+						theme    string
+						accent   string
+						font     string
+						material string
+						lang     string
+						rev      uint64
+					}
+					ui.DynamicOn(func() sectionsKey {
+						rev := a.revisionSignal().Get()
+						q := query.Get()
+						k := sectionsKey{
+							tab:      a.SettingsTab,
+							query:    q,
+							theme:    a.Settings.Theme,
+							accent:   a.Settings.AccentColor,
+							font:     a.Settings.FontFamily,
+							material: a.windowMaterialMode(),
+							lang:     a.Lang,
+						}
+						// 外观页控件均自带细粒度 Watch 同步（如材质不透明度滑杆），
+						// 不因 revision 变动重建整块元素树，确保滑杆可连续平滑拖动。
+						if a.SettingsTab != 2 || strings.TrimSpace(q) != "" {
+							k.rev = rev
+						}
+						return k
+					}, func(sectionsKey) {
 						a.settingsSections(d, pathInputWidth)
 					})
 				})
@@ -325,7 +391,7 @@ func settingsInstantInput(a *App, key, label string, value *string, width float3
 	if onSubmit != nil {
 		raw.OnSubmit(onSubmit)
 	}
-	raw.Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
+	raw.Key(key).Label(label).Style(s.Width(width), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.FontSize(bodySize), s.Focused(s.BorderColor(d.Accent)))
 }
 
 func (a *App) viewUpdates() {
@@ -480,7 +546,7 @@ func (a *App) viewSettingsGlobalSection() {
 			sectionHeading(a.t(".wslconfig editor"), a.t("Global VM settings; saving creates a backup."), "")
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 				entry := ui.ButtonBase().Key("wslconfig-file-entry").Label(a.WSLConfigPath).Tooltip(a.t("Edit file"))
-				entry.Style(s.Grow(1), s.MinWidth(180), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Radius(controlRadius), s.Justify(s.Start), s.Align(s.Center), s.Background(d.FieldBg), s.BorderWidth(1), s.BorderColor(d.Line2), s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)))
+				entry.Style(s.Grow(1), s.MinWidth(180), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Radius(controlRadius), s.Justify(s.Start), s.Align(s.Center), s.Background(glassFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2), s.Hover(s.Background(cardGlassHoverBg(d)), s.BorderColor(d.Line3)))
 				entry.Children(func() {
 					ui.Icon(iconSVG("file-text")).Style(s.FontSize(iconSm), s.TextColor(d.Accent), s.NoShrink(true))
 					ui.Text(a.WSLConfigPath).Style(s.Grow(1), s.MinWidth(0), s.Font(monoFont), s.FontSize(metaSize), s.TextColor(d.Text), s.SingleLine(true))
@@ -520,7 +586,7 @@ func (a *App) viewWSLConfigStickyBar(barBg s.Color) {
 // 右下角与左侧版本栏保持 34 DIP 等高基线，展示已保存或错误状态。
 func (a *App) viewSettingsStickyBar(isModal bool) {
 	d := design()
-	barBg := d.Sidebar
+	barBg := tintedSurface(d, d.WellBg, 0.34, 0.46)
 	if isModal {
 		barBg = modalSidebarBg(d)
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"strings"
 
 	"github.com/11ximi/lite-ui/appearanceui"
@@ -179,7 +180,15 @@ func (a *App) SetWindowMaterial(mode string) {
 	a.invalidate()
 }
 
+func (a *App) materialOpacitySignal() *ui.Signal[float64] {
+	if a.materialOpacitySig == nil {
+		a.materialOpacitySig = ui.NewSignal(a.materialOpacityValue())
+	}
+	return a.materialOpacitySig
+}
+
 // SetMaterialOpacity 即时更新材质不透明度（0.50–0.95）并持久化。
+// 仅通过细粒度 materialOpacitySig 驱动壳层着色与滑杆重绘，不触发全局 revision 重建或 DWM Vibrancy 闪烁。
 func (a *App) SetMaterialOpacity(opacity float64) {
 	if opacity < 0.50 {
 		opacity = 0.50
@@ -187,10 +196,16 @@ func (a *App) SetMaterialOpacity(opacity float64) {
 	if opacity > 0.95 {
 		opacity = 0.95
 	}
+	opacity = math.Round(opacity*100) / 100
+	if opacity == a.Settings.MaterialOpacity {
+		return
+	}
 	a.Settings.MaterialOpacity = opacity
+	a.materialOpacitySignal().Set(opacity)
 	a.persistTheme()
-	a.ApplyMaterial()
-	a.invalidate()
+	if a.SettingsErr != "" {
+		a.invalidate()
+	}
 }
 
 func (a *App) persistTheme() {

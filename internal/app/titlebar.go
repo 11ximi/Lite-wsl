@@ -112,9 +112,9 @@ func (a *App) viewApplicationTitleBar() {
 				Tooltip(a.t("Command palette")+" (Ctrl+K)").
 				Style(s.Height(26), s.Padding(0, 10), s.Gap(7), s.Radius(pillRadius), s.NoShrink(true), s.Align(s.Center),
 					s.Width(func() s.Length { return s.Px(min(float32(280), max(float32(180), width()*0.24))) }),
-					s.Background(cardGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
-					s.Hover(s.Background(d.HoverSurface), s.BorderColor(d.Line3)),
-					s.Pressed(s.Background(d.PressedSurface), s.BorderColor(d.Line3)))
+					s.Background(shellFieldBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
+					s.Hover(s.Background(shellHoverBg(d)), s.BorderColor(d.Line3)),
+					s.Pressed(s.Background(shellPressedBg(d)), s.BorderColor(d.Line3)))
 			applyPressScale(btn)
 			btn.Children(func() {
 				ui.Icon(iconSVG("search")).Style(s.FontSize(iconSm), s.TextColor(d.Text3), s.NoShrink(true))

@@ -398,7 +398,7 @@ func (a *App) viewCommandPalette() {
 										return s.Of(s.Background(d.AccentSoft), s.TextColor(d.Text))
 									}
 									return s.Of(s.Background(s.Transparent), s.TextColor(d.Text2),
-										s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)))
+										s.Hover(s.Background(cardGlassHoverBg(d)), s.TextColor(d.Text)))
 								}),
 							)
 							row.Children(func() {
@@ -423,7 +423,7 @@ func (a *App) viewCommandPalette() {
 			})
 
 			ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 14), s.Align(s.Center),
-				s.Background(d.WellBg), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+				s.Background(modalSidebarBg(d)), s.BorderColor(d.Line1), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 				ui.Text(a.t("↑↓ Select · Enter Run · Esc Close")).Style(s.FontSize(captionSize), s.TextColor(d.Text3))
 			})
 		})
