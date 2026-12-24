@@ -135,7 +135,7 @@ func TestBackupChooseIndependentDistroAndStyledTabs(t *testing.T) {
 	}
 }
 
-func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
+func TestUpdateSettingsTogglePersistsImmediatelyAndActions(t *testing.T) {
 	fb := &fakeBackend{distros: []wsl.Distro{{Name: "Ubuntu", State: wsl.Running}}}
 	a, store := newTestApp(t, fb)
 	updates := &fakeUpdates{automatic: true}
@@ -155,8 +155,8 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 		t.Fatal("找不到自动检查开关")
 	}
 	tt.Frame()
-	if updates.automatic || !a.settingsDirty() {
-		t.Fatal("automatic toggle did not make settings dirty")
+	if updates.automatic {
+		t.Fatal("automatic toggle was not applied")
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "自动下载、安装并重启"); ok {
 		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
@@ -164,18 +164,12 @@ func TestUpdateSettingsTogglePersistsOnlyOnSaveAndActions(t *testing.T) {
 		t.Fatal("找不到自动安装开关")
 	}
 	tt.Frame()
-	if !updates.autoInstall || !a.settingsDirty() {
+	if !updates.autoInstall {
 		t.Fatal("automatic install toggle was not applied")
 	}
-	if v, _ := store.Load(); !v.AutoCheckUpdates || v.AutoInstallUpdates {
-		t.Fatal("toggle persisted without Save")
-	}
-	a.SaveSettings()
-	a.SettingsBaselineAutomatic = a.autoUpdateEnabled()
-	a.SettingsBaselineAutoInstall = a.autoInstallEnabled()
 	v, _ := store.Load()
-	if v.AutoCheckUpdates || !v.AutoInstallUpdates || a.settingsDirty() {
-		t.Fatal("Save did not persist automatic toggles")
+	if v.AutoCheckUpdates || !v.AutoInstallUpdates {
+		t.Fatalf("instant save did not persist automatic toggles: %+v", v)
 	}
 	a.Update = UpdateInfo{Available: true, Version: "0.2.3", PageURL: "https://github.com/11ximi/lite-wsl/releases/tag/v0.2.3"}
 	a.invalidate()
@@ -379,7 +373,7 @@ func TestSettingsBottomFootersShareBaseline(t *testing.T) {
 	tt := ui.NewTesterWith(a.View, 1220, 800, ui.TesterOptions{Dark: true})
 	tt.SetTitleBar(ui.TitleBar{Height: 36, Right: 138, Bottom: 36})
 	tt.Frame()
-	left, ok := tt.AccessNamed(a.t("v0.5.1 · settings.json"))
+	left, ok := tt.AccessNamed(a.t("v0.6.0 · settings.json"))
 	if !ok {
 		t.Fatal("找不到设置版本页脚")
 	}

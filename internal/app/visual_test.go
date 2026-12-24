@@ -321,28 +321,24 @@ func TestDangerConfirmButtonStaysDangerOnHover(t *testing.T) {
 	}
 }
 
-func TestSettingsSaveButtonOnlyWhenDirty(t *testing.T) {
+func TestSettingsInstantSaveHasNoStickySaveBar(t *testing.T) {
 	for _, size := range [][2]int{{800, 600}, {1200, 840}} {
 		a := previewApp(t)
 		a.Page = "settings"
 		tt := ui.NewTesterWith(a.View, float32(size[0]), float32(size[1]), ui.TesterOptions{Dark: true})
 		tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138, Bottom: 44})
-		if tt.HasText("保存设置") {
-			t.Fatalf("%dx%d 干净状态不应显示保存操作", size[0], size[1])
-		}
-		a.SettingsPoll = "12"
-		a.invalidate()
 		tt.Frame()
-		save, ok := tt.AccessNamed("保存设置")
-		if !ok || !tt.HasText("有未保存的修改") || !tt.HasText("还原") {
-			t.Fatalf("%dx%d 修改后缺少保存或还原", size[0], size[1])
+		if tt.HasText("保存设置") || tt.HasText("有未保存的修改") {
+			t.Fatalf("%dx%d 即时保存模式不应显示底部保存按钮", size[0], size[1])
 		}
-		if save.Bounds.Y < 0 || save.Bounds.Y+save.Bounds.H > float32(size[1]) {
-			t.Fatalf("%dx%d 保存按钮滚出视口: %+v", size[0], size[1], save.Bounds)
+		sw, ok := tt.AccessByRole(ui.RoleSwitch, a.t("Desktop notifications"))
+		if !ok {
+			t.Fatalf("%dx%d 找不到桌面通知开关", size[0], size[1])
 		}
-		click(t, tt, "还原")
-		if a.SettingsPoll == "12" || tt.HasText("保存设置") {
-			t.Fatalf("%dx%d 还原未回到干净状态", size[0], size[1])
+		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
+		tt.Frame()
+		if tt.HasText("保存设置") || !tt.HasText(a.t("Settings saved")) {
+			t.Fatalf("%dx%d 点击开关后应立即保存并提示: %s", size[0], size[1], texts(tt))
 		}
 	}
 }
@@ -467,7 +463,6 @@ func TestExportPreviewsV3(t *testing.T) {
 		a := richApp(t)
 		a.SetThemeID("dark")
 		a.Page = "settings"
-		a.ensureSettingsBaseline()
 		a.SettingsPoll = "15"
 		save(t, "state-settings-dirty-800x600", a, 800, 600, true)
 	})

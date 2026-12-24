@@ -13,7 +13,7 @@ import (
 	"lite-wsl/internal/platform"
 )
 
-const Version = "0.5.1"
+const Version = "0.6.0"
 
 // CurrentVersion 优先读取 MyGo 生产构建注入的版本号，开发运行回退到 Version 常量。
 func CurrentVersion() string {
@@ -350,11 +350,11 @@ func (u *AutoUpdater) OpenPage(address string) {
 	})
 }
 
-func updateProgressRatio(done, total int64) float32 {
+func updateProgressRatio(done, total int64) float64 {
 	if total <= 0 {
 		return -1
 	}
-	r := float32(done) / float32(total)
+	r := float64(done) / float64(total)
 	if r < 0 {
 		r = 0
 	}
@@ -364,7 +364,7 @@ func updateProgressRatio(done, total int64) float32 {
 	return r
 }
 
-func (a *App) updateProgressSignal() *ui.Signal[float32] {
+func (a *App) updateProgressSignal() *ui.Signal[float64] {
 	if a.updateProgress == nil {
 		a.updateProgress = ui.NewSignal(updateProgressRatio(a.Update.Downloaded, a.Update.Total))
 	}

@@ -2,6 +2,19 @@
 
 环境：Linux/WSL，Go 1.27.4，MyGo `v1.0.0-beta.14`（`go.mod` 固定；历史记录中的版本为当时版本）。参考项目 `/home/suyu/wsl-ui` 只读。
 
+### v0.6.0 共享 UI 库 lite-ui 与设置点击即生效
+
+- 改动：
+  - 新增依赖 `github.com/11ximi/lite-ui v0.5.1`：`design.go` 的设计令牌/玻璃/圆角/字号改为 `lite-ui/tokens` 别名（令牌与玻璃数值与 v0.5.1 完全一致），`motion.go` 的曲线/过渡改转出 `lite-ui/motion`，`icons.go` 改走 `lite-ui/icons`，`titlebar.go` 使用 `lite-ui/components.TitleBarLayout`，按钮/提示/徽章/分隔线改用 `lite-ui/components` 原语；同步 `THIRD_PARTY_NOTICES.txt`。
+  - 设置页改为点击即生效：删除 `ensureSettingsBaseline` / `settingsDirty` / 底部保存与还原按钮，新增 `persistSettings(applyStartup)` 与 `applyStartupSetting`（写注册表失败回滚内存值并提示错误）；语言、自启与静默、外观三件套、更新开关分别接入 `lite-ui/languageui`、`startupui`、`appearanceui`、`updateui`；轮询秒数与终端/IDE 输入保留 Apply 按钮与 Enter 提交。
+  - 安装/卸载向导改为 `lite-ui/setupui` 适配（`internal/app/view_setup.go` 从 600+ 行减为 270 行：`wslSetupEngine` 适配 `internal/setup`，`RunWindow` 委托共享窗口，`PreferredWindowSize`/`Stage`/`ErrorText`/`PreventClose` 转发给 `setupui.UI`）。
+  - 更新进度信号 `float32` → `float64` 对齐 `updateui`；删除 15 条死词条（更新面板、向导与旧保存栏文案）。
+- 执行：
+  - `gofmt -l .` 无输出；`go vet ./...`、`go mod tidy`（无新增差异）、`go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.14 vet .` 通过；`go test ./... -count=1` 全部 13 包通过；`go test -race -count=1`（11 个核心包）通过。
+  - Windows 交叉编译（`-tags mygo_nowebview -ldflags '-H=windowsgui'`）amd64 与 arm64 均通过。
+  - 导出并目检 `setup-install-dark-zh.png`（`lite-ui/setupui` 单表面向导）、`setup-install-light-zh.png`、`settings-dark.png`（无底部保存栏、轮询秒数带「应用」按钮、静默启动在开机自启关闭时禁用）、`workbench-1-zh-dark-1200x840.png`：中英文无截断，令牌与玻璃观感与 v0.5.1 一致。
+- 未验证：真实 Windows 上点击即生效对各设置与注册表的实机写入/回滚、`lite-ui/setupui` 窗口实机尺寸与进行中关闭拦截；ARM64 未实机运行；签名发布包由 GitHub Actions Release workflow 生成。
+
 ### v0.5.1 lite-kit v0.5.0 与原子写/卸载/启静默开关收尾
 
 - 改动：`github.com/11ximi/lite-kit` 升级到 `v0.5.0`，`settings/store.go`、`actions/service.go`、`backups/store.go`、`config/wslconfig.go` 改用 `lite-kit/atomicfile`（原子写、`BackupCorrupt`）消除重复实现；`internal/setup` 新增 `HandOffUninstall`（同卷零拷贝快速卸载，跨卷回退 `--uninstall-worker`）且临时 worker 改为唯一文件名；静默卸载优先走 `HandOffUninstall`，并补齐交接进程参数 `--wait-pid` / `--remove-user-data` 与 `setup.RunWorker`（修复评审发现的缺陷：交接启动的 worker 会被标准 flag 解析以未知参数直接退出、且不会等待父进程退出）；`main.go` 数据目录改用 `mygo.App.Path(PathUserData)`（已 `SetName("Lite WSL")`，仍为 `%AppData%\Lite WSL`），更新器版本优先读 MyGo 注入的 `mygo.App.Version()`；设置页与安装向导的「静默启动」在未开启开机自启时禁用并联动关闭；`tern*` 命名与旧 Tern 注释清理为 `arc*`；版本号同步至 `0.5.1`。

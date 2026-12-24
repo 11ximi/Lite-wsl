@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.0
+
+- 引入共享 UI 库 `github.com/11ximi/lite-ui v0.5.1`：语义令牌与中性玻璃、动效曲线/过渡、线形图标库与 Arc 组件原语（`tokens` / `motion` / `icons` / `components`），本仓库 `design.go`、`motion.go`、`icons.go`、`titlebar.go` 改为薄适配，视觉常量（含玻璃层级 0.16/0.60、0.52/0.64 等）与既有观感保持不变；同步 `THIRD_PARTY_NOTICES.txt`。
+- **设置页改为点击即生效**：语言、关闭到托盘、桌面通知、开机自启/静默启动、自动检查/安装更新、外观模式/强调色/字体切换后立即保存并应用，取消底部「保存设置 / 还原」与未保存基线；写入注册表失败时回滚开关与内存值并显示错误；资源轮询秒数与终端/IDE 输入保留「应用」按钮与回车提交校验。语言、外观、自启、更新四块分别复用 `lite-ui/languageui`、`appearanceui`、`startupui`、`updateui`。
+- **安装/卸载向导复用 `lite-ui/setupui`**：单一表面自动定高窗口（品牌图标、原地升级检测、盘符根目录自动补子目录、进度就地刷新、进行中防关闭、同卷快速卸载交接），删除本仓库重复的向导视图实现，`View()` 仅委托共享窗口；`setup_ui_test.go` 与预览导出改用 `PreferredWindowSize`。
+- 更新下载进度信号改为 `float64`（对齐 `updateui`）；清理 15 条已迁移到 lite-ui 或功能移除后遗留的死词条。版本号同步至 `0.6.0`。
+- 已执行 `gofmt -l .`、`go vet ./...`、`go mod tidy`（无新增差异）、`mygo vet`、`go test ./... -count=1`、重点包 `-race`、Windows amd64/ARM64 交叉编译并导出目检安装向导/设置/工作台预览；未在真实 Windows 上验证点击即生效写入注册表、lite-ui/setupui 窗口在实机的尺寸与关闭拦截，详见 [v0.6.0 发行说明](docs/releases/v0.6.0.md)。
+
 ## v0.5.1
 
 - 升级到 `github.com/11ximi/lite-kit v0.5.0`：设置、动作库、备份历史与 `.wslconfig` 的原子写与损坏文件备份统一改用 `lite-kit/atomicfile`，删除重复实现；卸载新增同卷零拷贝快速路径（跨卷自动回退 `--uninstall-worker`），临时卸载进程改为唯一文件名并支持 `--wait-pid` 等待父进程退出（新增 `setup.RunWorker`）；数据目录与版本号读取改用 MyGo 官方 `mygo.App.Path(PathUserData)` / `mygo.App.Version()`（目录仍为 `%AppData%\Lite WSL`，开发运行回退内置版本常量）。

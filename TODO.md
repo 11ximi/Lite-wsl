@@ -4,6 +4,8 @@
 
 ## 已完成（近期）
 
+- [x] 引入共享 UI 库 `github.com/11ximi/lite-ui v0.5.1`（v0.6.0）：设计令牌/动效/图标/组件与 `setupui`、`startupui`、`appearanceui`、`languageui`、`updateui` 复用共享实现，设置页改为点击即生效，见 [v0.6.0 发行说明](docs/releases/v0.6.0.md)。
+
 - [x] 依赖与原生 UI 升级到 MyGo `v1.0.0-beta.14`：迁移 signal 保留式视图、`style` 属性、动效/玻璃/对话框与测试 API；构建 CLI、文档与第三方声明同步，见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 - [x] 移除镜像源功能：只保留 WSL 官方目录在线安装与 tar 导入；相关代码、测试、词条与文档已清理。
 - [x] UI 迁移到 Arc 风格：竖向侧边栏、圆角内容卡片、命令栏、浮层层级与动效收口；设计规范见 [docs/ARC-DESIGN-SYSTEM.md](docs/ARC-DESIGN-SYSTEM.md)。

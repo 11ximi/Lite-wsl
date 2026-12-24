@@ -1,6 +1,7 @@
 package app
 
 import (
+	litecomponents "github.com/11ximi/lite-ui/components"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
@@ -8,16 +9,11 @@ import (
 
 const applicationTitleBarHeight float32 = 36
 
-type titleBarLayout struct {
-	Height, RightPadding float32
-}
+type titleBarLayout = litecomponents.TitleBarMetrics
 
 // applicationTitleBarLayout 统一真实窗口与 headless 的顶栏布局，右侧严格预留原生三键安全区。
 func applicationTitleBarLayout(width float32, bar ui.TitleBar) titleBarLayout {
-	return titleBarLayout{
-		Height:       max(applicationTitleBarHeight, bar.Height),
-		RightPadding: min(max(bar.Right, 0), max(width, 0)),
-	}
+	return litecomponents.TitleBarLayout(width, bar)
 }
 
 func (a *App) viewBrandButton() {

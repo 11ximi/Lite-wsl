@@ -372,11 +372,17 @@ func TestSettingsSaveAndBilingualPersist(t *testing.T) {
 	a, store := newTestApp(t, fb)
 	tt := ui.NewTester(a.View, 1280, 1500)
 	click(t, tt, "设置")
+	// 开关点击即刻保存，无需再点保存按钮。
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, a.t("Close window to tray")); ok {
+		tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
+		tt.Frame()
+	} else {
+		t.Fatal("缺少关闭到托盘开关")
+	}
 	a.SettingsPoll = "7"
-	a.Settings.CloseToTray = false
 	a.invalidate()
 	tt.Frame()
-	click(t, tt, "保存设置")
+	click(t, tt, a.t("Apply")+" "+a.t("Resource poll seconds"))
 	got, e := store.Load()
 	if e != nil {
 		t.Fatal(e)
@@ -387,7 +393,7 @@ func TestSettingsSaveAndBilingualPersist(t *testing.T) {
 	a.SettingsPoll = "x"
 	a.invalidate()
 	tt.Frame()
-	click(t, tt, "保存设置")
+	click(t, tt, a.t("Apply")+" "+a.t("Resource poll seconds"))
 	if !tt.HasText("轮询秒数必须是整数") {
 		t.Fatalf("非法设置未提示: %s", texts(tt))
 	}

@@ -555,30 +555,27 @@ func (a *App) writeConfVersion(d wsl.Distro, text, original, id string) {
 	})
 }
 
-func (a *App) SaveSettings() {
+// persistSettings 立即把当前常规设置写入磁盘并通知运行期回调（用于所有点击即生效的设置项）。
+func (a *App) persistSettings(applyStartup bool) error {
 	a.Settings.Language = a.Lang
-	n, e := strconv.Atoi(strings.TrimSpace(a.SettingsPoll))
-	if e != nil {
-		a.SettingsErr = a.t("Poll seconds must be an integer")
-		return
+	if a.Updates != nil {
+		a.Settings.AutoCheckUpdates = a.autoUpdateEnabled()
+		a.Settings.AutoInstallUpdates = a.autoInstallEnabled()
 	}
-	a.Settings.PollSeconds = n
-	a.Settings.AutoCheckUpdates = a.autoUpdateEnabled()
-	a.Settings.AutoInstallUpdates = a.autoInstallEnabled()
 	if e := a.Settings.Validate(); e != nil {
 		a.SettingsErr = e.Error()
-		return
+		return e
+	}
+	if applyStartup && a.StartupApply != nil {
+		if e := a.StartupApply(a.Settings.LaunchAtStartup, a.Settings.StartMinimized); e != nil {
+			a.SettingsErr = e.Error()
+			return e
+		}
 	}
 	if a.Store != nil {
 		if e := a.Store.Save(a.Settings); e != nil {
 			a.SettingsErr = e.Error()
-			return
-		}
-	}
-	if a.StartupApply != nil {
-		if e := a.StartupApply(a.Settings.LaunchAtStartup, a.Settings.StartMinimized); e != nil {
-			a.SettingsErr = e.Error()
-			return
+			return e
 		}
 	}
 	a.SettingsErr = ""
@@ -586,6 +583,36 @@ func (a *App) SaveSettings() {
 	a.ApplyTheme()
 	if a.RuntimeApply != nil {
 		a.RuntimeApply(a.Settings)
+	}
+	return nil
+}
+
+// applyStartupSetting 立即把开机自启与静默启动写入系统并持久化；写入失败时回滚内存值。
+func (a *App) applyStartupSetting(enabled, silent bool) error {
+	if !enabled {
+		silent = false
+	}
+	prevEnabled, prevSilent := a.Settings.LaunchAtStartup, a.Settings.StartMinimized
+	a.Settings.LaunchAtStartup = enabled
+	a.Settings.StartMinimized = silent
+	if err := a.persistSettings(true); err != nil {
+		a.Settings.LaunchAtStartup = prevEnabled
+		a.Settings.StartMinimized = prevSilent
+		return err
+	}
+	return nil
+}
+
+func (a *App) SaveSettings() {
+	n, e := strconv.Atoi(strings.TrimSpace(a.SettingsPoll))
+	if e != nil {
+		a.SettingsErr = a.t("Poll seconds must be an integer")
+		return
+	}
+	prevPoll := a.Settings.PollSeconds
+	a.Settings.PollSeconds = n
+	if err := a.persistSettings(true); err != nil {
+		a.Settings.PollSeconds = prevPoll
 	}
 }
 

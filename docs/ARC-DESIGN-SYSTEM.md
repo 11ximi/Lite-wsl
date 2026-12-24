@@ -4,7 +4,7 @@ Lite WSL 的界面采用 **Arc / Zen 浏览器风格** 的原生桌面设计语�
 
 本文件是当前唯一的界面设计规范（旧 Tern 规范已清理）。
 
-## 1. 表面层级与令牌（`internal/app/design.go`）
+## 1. 表面层级与令牌（`github.com/11ximi/lite-ui/tokens`，`internal/app/design.go` 薄适配）
 
 所有页面代码必须在 UI 主线程内通过 `d := design()` 获取 `designTokens`，再以 `s.Background(d.Surface)` 等样式属性应用到元素，禁止写死色值或直接判断主题名取色。MyGo 1.0 的样式是 `github.com/egoist/mygo/style` 包的属性（约定导入为 `s`）；颜色仍以这里的主题令牌为唯一来源，通过绑定或条件样式跟随后续状态变化。
 
@@ -45,9 +45,9 @@ Lite WSL 的界面采用 **Arc / Zen 浏览器风格** 的原生桌面设计语�
 9. 窄窗工作区返回目录
 10. 目录搜索关键字
 
-## 4. 动效规范（`internal/app/motion.go`）
+## 4. 动效规范（`github.com/11ximi/lite-ui/motion`，`internal/app/motion.go` 别名）
 
-- 所有时长与曲线收口到 `motion.go`；MyGo 1.0 使用 `ui.Animate(&ui.Transition{...})`、`s.Enter` / `s.Exit` 与 `ui.NewAnimated` / `ui.NewAnimatedColor`，默认只动画绘制属性，需要位置或尺寸变化时显式声明 `Transition.Position` / `Size`。进场轻盈、离场更快：
+- 所有时长与曲线收口到 `lite-ui/motion`（本仓库 `motion.go` 别名）；MyGo 1.0 使用 `ui.Animate(&ui.Transition{...})`、`s.Enter` / `s.Exit` 与 `ui.NewAnimated` / `ui.NewAnimatedColor`，默认只动画绘制属性，需要位置或尺寸变化时显式声明 `Transition.Position` / `Size`。进场轻盈、离场更快：
   - 悬停颜色：0 ms 移入、150 ms 移出渐隐（`NonMotion: true`，由 `s.Hover` 等状态属性触发）
   - 按压缩放：0.97 微缩，100 ms 压下、300 ms 弹回（状态样式结合动画属性）
   - 居中模态：260 ms 进 / 130 ms 出

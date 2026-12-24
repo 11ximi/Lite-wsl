@@ -1,81 +1,63 @@
 package app
 
 import (
-	"math"
 	"sync"
 	"unicode/utf8"
 
+	litecomponents "github.com/11ximi/lite-ui/components"
+	litetokens "github.com/11ximi/lite-ui/tokens"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
 )
 
-// designTokens 定义 Arc 风格语义令牌：
-// 外层壳层（Shell/Sidebar）、圆角内容工作区（WorkspaceBg/Canvas）、卡片（Surface/Panel）与
-// 4 级发丝线（Line1–Line4）、4 级文本及克制语义色均由 Arc Light/Dark 主题派生并保障对比度。
-type designTokens struct {
-	Dark                                                                 bool
-	Shell, WorkspaceBg, CardBorder, SidebarActive                        s.Color
-	Canvas, Sidebar, Panel, Surface, Inset                               s.Color
-	SubtleFill, WellBg, TrackBg, ControlBg, FieldBg                      s.Color
-	NavSelected, RowSelected, RowSelectedBorder                          s.Color
-	Hover, HoverCanvas, HoverSidebar, HoverSurface                       s.Color
-	Pressed, PressedSurface                                              s.Color
-	Text, Text2, Text3, Text4, Muted                                     s.Color
-	Hairline, Line1, Line2, Line3, Line4                                 s.Color
-	BorderSubtle, Border, BorderStrong                                   s.Color
-	Accent, AccentFill, AccentSoft, AccentHover, AccentPressed, OnAccent s.Color
-	Selection                                                            s.Color
-	Success, SuccessSoft, Warning, WarningSoft                           s.Color
-	Danger, DangerSoft, DangerHover, DangerPressed, OnDanger             s.Color
-	CardShadow, ModalBackdrop                                            s.Color
-}
+// designTokens 直接复用 github.com/11ximi/lite-ui/tokens.Tokens 语义令牌体系。
+type designTokens = litetokens.Tokens
 
 const (
-	uiFont   = theme.DefaultUIFontStack
-	monoFont = theme.DefaultMonoFontStack
+	uiFont   = litetokens.DefaultUIFont
+	monoFont = litetokens.DefaultMonoFont
 
-	// Arc 桌面字号与密度基线（正文 13px，次级 12px，段文 14px，控件高 28px，导航行 30px）。
-	captionSize   float32 = 12
-	metaSize      float32 = 12
-	bodySize      float32 = 13
-	copySize      float32 = 14
-	cardTitleSize float32 = 14
-	sectionSize   float32 = 15
+	// Arc 桌面字号与密度基线（复用自 lite-ui/tokens）。
+	captionSize   float32 = litetokens.CaptionSize
+	metaSize      float32 = litetokens.MetaSize
+	bodySize      float32 = litetokens.BodySize
+	copySize      float32 = litetokens.CopySize
+	cardTitleSize float32 = litetokens.CardTitleSize
+	sectionSize   float32 = litetokens.SectionSize
 	heroTitleSize float32 = 24
-	statValueSize float32 = 18
+	statValueSize float32 = litetokens.StatValueSize
 
-	// Windows 中文 DirectWrite 不压负字间距，保持清晰可读。
-	chromeTrack float32 = 0
-	titleTrack  float32 = 0
+	chromeTrack float32 = litetokens.ChromeTrack
+	titleTrack  float32 = litetokens.TitleTrack
 
-	// 图标字号阶梯（12–18px 控件图标，28px 空态图标）。
-	iconXs    float32 = 12
-	iconSm    float32 = 14
-	iconMd    float32 = 15
-	iconLg    float32 = 16
-	iconHero  float32 = 18
-	iconEmpty float32 = 28
+	// 图标字号阶梯。
+	iconXs    float32 = litetokens.IconXs
+	iconSm    float32 = litetokens.IconSm
+	iconMd    float32 = litetokens.IconMd
+	iconLg    float32 = litetokens.IconLg
+	iconHero  float32 = litetokens.IconHero
+	iconEmpty float32 = litetokens.IconEmpty
 
-	// 圆角与尺寸规范（Arc 风格分层圆角：芯片 6px、控件 8px、内层 10px、卡片 14px、工作区 16px、弹窗 18px）。
-	chipRadius      float32 = 6
-	controlRadius   float32 = 8
-	rowRadius       float32 = 10
-	cardRadius      float32 = 14
-	workspaceRadius float32 = 16
-	dialogRadius    float32 = 18
-	pillRadius      float32 = 999
+	// 圆角与尺寸规范。
+	chipRadius      float32 = litetokens.ChipRadius
+	controlRadius   float32 = litetokens.ControlRadius
+	rowRadius       float32 = litetokens.RowRadius
+	cardRadius      float32 = litetokens.CardRadius
+	workspaceRadius float32 = litetokens.WorkspaceRadius
+	dialogRadius    float32 = litetokens.DialogRadius
+	pillRadius      float32 = litetokens.PillRadius
 
-	titleBarHeight       float32 = 36
-	navItemHeight        float32 = 30
-	controlHeight        float32 = 28
-	compactControlHeight float32 = 26
-	largeControl         float32 = 32
-	statusBarHeight      float32 = 26
+	titleBarHeight       float32 = litetokens.TitleBarHeight
+	navItemHeight        float32 = litetokens.NavItemHeight
+	controlHeight        float32 = litetokens.ControlHeight
+	compactControlHeight float32 = litetokens.CompactControlHeight
+	largeControl         float32 = litetokens.LargeControlHeight
+	statusBarHeight      float32 = litetokens.StatusBarHeight
 
-	pagePadding       float32 = 22
-	narrowPagePadding float32 = 16
+	pagePadding       float32 = litetokens.PagePadding
+	narrowPagePadding float32 = litetokens.NarrowPagePadding
 	sidebarWidth      float32 = 228
 	railWidth         float32 = 52
 )
@@ -155,200 +137,7 @@ func modelChanged() {
 	}
 }
 
-func tokensFor(t theme.Theme, dark bool) designTokens {
-	if theme.Builtin(t.ID) {
-		dark = t.ID == "dark" || (t.ID == "system" && dark) || t.ID == ""
-	}
-	page, sidebar := s.Hex(t.Page), s.Hex(t.Sidebar)
-	rawSurface, raise := s.Hex(t.Surface), s.Hex(t.Raise)
-	text, accent := s.Hex(t.Text), s.Hex(t.Accent)
-
-	// 保证卡片与详情面板在所有主题下都略亮于 Canvas，形成清晰的表面层级。
-	surface := rawSurface
-	if dark && luminance(surface) <= luminance(page)+0.002 {
-		surface = mix(page, raise, 0.45)
-		if luminance(surface) <= luminance(page)+0.001 {
-			surface = mix(page, s.RGB(255, 255, 255), 0.04)
-		}
-	}
-	panelSurface := surface
-
-	// 4 级发丝线（浅色 6%/9%/14%/22%、深色 7%/10%/15%/24%）。
-	var line1, line2, line3, line4 s.Color
-	if dark {
-		line1 = mix(surface, text, 0.07)
-		line2 = mix(page, text, 0.10)
-		line3 = mix(page, text, 0.15)
-		line4 = mix(page, text, 0.24)
-	} else {
-		line1 = mix(surface, text, 0.06)
-		line2 = mix(page, text, 0.09)
-		line3 = mix(page, text, 0.14)
-		line4 = mix(page, text, 0.22)
-	}
-
-	selection := s.Hex(t.Selection)
-	// 浅色强调色对比度微调，保障纯白文字 >= 4.5:1。
-	if !dark && contrast(s.RGB(255, 255, 255), accent) < 4.6 && contrast(s.RGB(255, 255, 255), accent) >= 3.2 {
-		for i := 0; i < 6 && contrast(s.RGB(255, 255, 255), accent) < 4.6; i++ {
-			accent = mix(accent, s.RGB(0, 0, 0), 0.04)
-		}
-	}
-	accentFill := accent
-	if !dark {
-		accentFill = mix(accent, s.RGB(0, 0, 0), 0.08)
-	} else {
-		// 深色强调色作为背景时需要白色文字达到 4.5:1，逐级加深而不是扩大色相差异。
-		for i := 0; i < 8 && contrast(s.RGB(255, 255, 255), accentFill) < 4.5; i++ {
-			accentFill = mix(accentFill, s.RGB(0, 0, 0), 0.06)
-		}
-	}
-	accentLift := mix(accentFill, s.RGB(0, 0, 0), 0.10)
-	accentDeep := mix(accentFill, s.RGB(0, 0, 0), 0.18)
-	if dark {
-		accentLift = mix(accentFill, s.RGB(255, 255, 255), 0.12)
-		accentDeep = mix(accentFill, s.RGB(0, 0, 0), 0.20)
-	}
-	accentSoftT := float32(0.11)
-	if dark {
-		accentSoftT = 0.15
-	}
-
-	bg := page
-	if contrast(text, surface) < contrast(text, bg) {
-		bg = surface
-	}
-	// 侧栏、顶栏与页脚直接画在半透明/混合壳层（sidebarSurface）上，
-	// 次文字需在壳层底色上同样达到 4.5:1，而不只是页面与卡片底色。
-	shellBase := shellBaseFor(sidebar, accent, dark)
-	muted := ensureContrast(s.Hex(t.Muted), bg, dark)
-	text2 := mix(text, muted, 0.55)
-	if contrast(text2, shellBase) < 4.5 {
-		text2 = ensureContrast(text2, shellBase, dark)
-	}
-	text3 := muted
-	if contrast(text3, shellBase) < 4.5 {
-		text3 = ensureContrast(text3, shellBase, dark)
-	}
-	text4 := mix(muted, page, 0.35)
-	success := ensureContrast(s.Hex(t.Success), bg, dark)
-	warning := ensureContrast(s.Hex(t.Warning), bg, dark)
-	danger := ensureContrast(s.Hex(t.Danger), bg, dark)
-
-	dangerHover := mix(danger, s.RGB(0, 0, 0), 0.12)
-	dangerPressed := mix(danger, s.RGB(0, 0, 0), 0.22)
-	if dark {
-		dangerHover = mix(danger, s.RGB(255, 255, 255), 0.12)
-		dangerPressed = mix(danger, s.RGB(0, 0, 0), 0.18)
-	}
-
-	hoverCanvas := mix(page, text, 0.06)
-	hoverSidebar := mix(sidebar, text, 0.07)
-	hoverSurface := mix(surface, text, 0.07)
-	pressedCanvas := mix(page, text, 0.12)
-	pressedSurface := mix(surface, text, 0.13)
-
-	var navSelected, rowSelected, rowSelectedBorder, subtleFill, wellBg, trackBg, controlBg, fieldBg, cardShadow, modalBackdrop s.Color
-	if dark {
-		navSelected = mix(sidebar, text, 0.11)
-		rowSelected = mix(surface, accent, 0.11)
-		rowSelectedBorder = mix(line2, accent, 0.32)
-		subtleFill = mix(surface, page, 0.45)
-		wellBg = mix(page, text, 0.03)
-		trackBg = mix(page, sidebar, 0.55)
-		controlBg = mix(page, surface, 0.50)
-		fieldBg = mix(page, s.RGB(0, 0, 0), 0.22)
-		cardShadow = s.RGBA(0, 0, 0, 0.24)
-		modalBackdrop = s.RGBA(0, 0, 0, 0.48)
-	} else {
-		navSelected = mix(sidebar, text, 0.08)
-		rowSelected = mix(surface, accent, 0.08)
-		rowSelectedBorder = mix(line2, accent, 0.32)
-		subtleFill = mix(surface, page, 0.58)
-		wellBg = mix(page, s.RGB(0, 0, 0), 0.025)
-		trackBg = mix(page, text, 0.05)
-		controlBg = surface
-		fieldBg = mix(surface, s.RGB(0, 0, 0), 0.04)
-		cardShadow = s.RGBA(0, 0, 0, 0.06)
-		modalBackdrop = s.RGBA(24, 26, 44, 0.28)
-	}
-
-	// Arc 壳层与圆角工作区卡片：Page 与 Sidebar 亮度接近时微调工作区底色以保持层级。
-	shell := sidebar
-	workspaceBg := page
-	var cardBorder, sidebarActive s.Color
-	if dark {
-		if math.Abs(luminance(workspaceBg)-luminance(shell)) < 0.004 {
-			workspaceBg = mix(page, surface, 0.45)
-		}
-		cardBorder = mix(workspaceBg, text, 0.09)
-		sidebarActive = mix(sidebar, text, 0.12)
-	} else {
-		if math.Abs(luminance(workspaceBg)-luminance(shell)) < 0.01 {
-			workspaceBg = surface
-		}
-		cardBorder = mix(shell, text, 0.09)
-		sidebarActive = surface
-	}
-
-	return designTokens{
-		Dark:              dark,
-		Shell:             shell,
-		WorkspaceBg:       workspaceBg,
-		CardBorder:        cardBorder,
-		SidebarActive:     sidebarActive,
-		Canvas:            page,
-		Sidebar:           sidebar,
-		Panel:             panelSurface,
-		Surface:           surface,
-		Inset:             raise,
-		SubtleFill:        subtleFill,
-		WellBg:            wellBg,
-		TrackBg:           trackBg,
-		ControlBg:         controlBg,
-		FieldBg:           fieldBg,
-		NavSelected:       navSelected,
-		RowSelected:       rowSelected,
-		RowSelectedBorder: rowSelectedBorder,
-		Hover:             hoverCanvas,
-		HoverCanvas:       hoverCanvas,
-		HoverSidebar:      hoverSidebar,
-		HoverSurface:      hoverSurface,
-		Pressed:           pressedCanvas,
-		PressedSurface:    pressedSurface,
-		Text:              text,
-		Text2:             text2,
-		Text3:             text3,
-		Text4:             text4,
-		Muted:             muted,
-		Hairline:          line1,
-		Line1:             line1,
-		Line2:             line2,
-		Line3:             line3,
-		Line4:             line4,
-		BorderSubtle:      line1,
-		Border:            line2,
-		BorderStrong:      line3,
-		Accent:            accent,
-		AccentFill:        accentFill,
-		AccentSoft:        mix(page, accent, accentSoftT),
-		AccentHover:       accentLift,
-		AccentPressed:     accentDeep,
-		OnAccent:          readableOn(accentFill),
-		Selection:         selection,
-		Success:           success,
-		SuccessSoft:       mix(page, success, 0.14),
-		Warning:           warning,
-		WarningSoft:       mix(page, warning, 0.14),
-		Danger:            danger,
-		DangerSoft:        mix(page, danger, 0.13),
-		DangerHover:       dangerHover,
-		DangerPressed:     dangerPressed,
-		OnDanger:          readableOn(danger),
-		CardShadow:        cardShadow,
-		ModalBackdrop:     modalBackdrop,
-	}
-}
+func tokensFor(t theme.Theme, dark bool) designTokens { return litetokens.For(t, dark) }
 
 // usageColor 按占用比例返回核心/负载条的颜色：低占用用主题中性色，
 // 50% 过渡到警告黄，100% 到危险红；全部取自已校验对比度的主题令牌。
@@ -366,61 +155,13 @@ func usageColor(d designTokens, ratio float32) s.Color {
 	return mix(d.Warning, d.Danger, (ratio-0.5)/0.5)
 }
 
-// mix 在 sRGB 空间按 t 混合 b 到 a。
-func mix(a, b s.Color, t float32) s.Color {
-	if t < 0 {
-		t = 0
-	}
-	if t > 1 {
-		t = 1
-	}
-	ch := func(x, y uint8) uint8 { return uint8(float32(x)*(1-t) + float32(y)*t + 0.5) }
-	return s.RGB(ch(a.R, b.R), ch(a.G, b.G), ch(a.B, b.B))
-}
-
-func linear(v uint8) float64 {
-	x := float64(v) / 255
-	if x <= 0.04045 {
-		return x / 12.92
-	}
-	return math.Pow((x+0.055)/1.055, 2.4)
-}
-
-func luminance(c s.Color) float64 {
-	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
-}
-
-func contrast(a, b s.Color) float64 {
-	x, y := luminance(a), luminance(b)
-	if x < y {
-		x, y = y, x
-	}
-	return (x + 0.05) / (y + 0.05)
-}
-
-// ensureContrast 把前景色向主文字方向混合，直到与背景达到 4.5:1。
+func mix(a, b s.Color, t float32) s.Color { return litetokens.Mix(a, b, t) }
+func luminance(c s.Color) float64         { return litetokens.Luminance(c) }
+func contrast(a, b s.Color) float64       { return litetokens.Contrast(a, b) }
 func ensureContrast(fg, bg s.Color, dark bool) s.Color {
-	target := s.RGB(0, 0, 0)
-	if dark {
-		target = s.RGB(255, 255, 255)
-	}
-	for i := 1; i <= 12 && contrast(fg, bg) < 4.5; i++ {
-		fg = mix(fg, target, 0.05)
-	}
-	return fg
+	return litetokens.EnsureContrast(fg, bg, dark)
 }
-
-// readableOn 按对比度自动选择文字色；纯白已达 4.5:1 时优先纯白。
-func readableOn(bg s.Color) s.Color {
-	black, white := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
-	if contrast(white, bg) >= 4.5 {
-		return white
-	}
-	if contrast(black, bg) >= contrast(white, bg) {
-		return black
-	}
-	return white
-}
+func readableOn(bg s.Color) s.Color { return litetokens.ReadableOn(bg) }
 
 func pagePadFor(width float32) float32 {
 	if width < 1000 {
@@ -429,65 +170,17 @@ func pagePadFor(width float32) float32 {
 	return pagePadding
 }
 
-// sidebarBase 在主题壳层色上轻微混入强调色：透明玻璃是主体，主题色只作低饱和染色点缀，
-// 强调色主要用于按钮、高亮、焦点与状态等前景元素。
 func sidebarBase(shell, accent s.Color, dark bool) s.Color {
-	amount := float32(0.04)
-	if !dark {
-		amount = 0.02
-	}
-	return mix(shell, accent, amount)
+	return litetokens.SidebarBase(shell, accent, dark)
 }
-
-// neutralGlass 把主题表面色向自身亮度灰混合，去掉大部分色相偏移：
-// 玻璃由系统材质透出桌面，主题色只在控件与前景点缀，中性底色避免整窗被主题染色。
-func neutralGlass(c s.Color, amount float32) s.Color {
-	lum := uint8(0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B) + 0.5)
-	out := mix(c, s.RGB(lum, lum, lum), amount)
-	out.A = c.A
-	return out
-}
-
-// shellBaseFor 返回无材质时壳层文字的底色：即 shellChrome 无材质回退的混合壳层。
+func neutralGlass(c s.Color, amount float32) s.Color { return litetokens.NeutralGlass(c, amount) }
 func shellBaseFor(shell, accent s.Color, dark bool) s.Color {
-	return sidebarBase(shell, accent, dark)
+	return litetokens.SidebarBase(shell, accent, dark)
 }
-
-// sidebarSurface 返回侧栏的强调色基底：与 tokensFor 计算壳层文字对比度时使用同一公式。
-func sidebarSurface(d designTokens) s.Color {
-	return sidebarBase(d.Shell, d.Accent, d.Dark)
-}
-
-// shellChrome 返回外层壳层底色：系统材质可用时以中性半透明玻璃透出材质，
-// 主题色只作低比例点缀；否则回退到不透明的主题壳层。
-func shellChrome(d designTokens) s.Color {
-	c := ui.Current()
-	base := sidebarSurface(d)
-	if c.Vibrancy().Peek() {
-		glassBase := neutralGlass(base, 0.85)
-		if d.Dark {
-			return s.RGBA(glassBase.R, glassBase.G, glassBase.B, 0.16)
-		}
-		// 浅色玻璃叠在偏暗的桌面材质上容易显灰：基色向白轻微提亮并保留足够遮盖。
-		light := mix(glassBase, s.RGB(255, 255, 255), 0.18)
-		return s.RGBA(light.R, light.G, light.B, 0.60)
-	}
-	return base
-}
-
-// workspacePaneBg 返回主工作区圆角视口底色：系统材质可用时以中性半透明玻璃叠在壳层上
-// （Dark 0.52 / Light 0.64），不再混入强调色，让系统材质的模糊桌面清晰透出，
-// 同时保持页面文字可读。无材质环境使用不透明 WorkspaceBg。
+func sidebarSurface(d designTokens) s.Color { return litetokens.SidebarBase(d.Shell, d.Accent, d.Dark) }
+func shellChrome(d designTokens) s.Color    { return litetokens.ShellChrome(ui.Current(), d) }
 func workspacePaneBg(d designTokens) s.Color {
-	c := ui.Current()
-	if c.Vibrancy().Peek() {
-		base := neutralGlass(d.WorkspaceBg, 0.88)
-		if d.Dark {
-			return s.RGBA(base.R, base.G, base.B, 0.52)
-		}
-		return s.RGBA(base.R, base.G, base.B, 0.64)
-	}
-	return d.WorkspaceBg
+	return litetokens.WorkspacePaneBg(ui.Current(), d)
 }
 
 // tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用时只叠加半透明底色，
@@ -504,42 +197,9 @@ func tintedSurface(d designTokens, col s.Color, darkAlpha, lightAlpha float32) s
 	return s.RGBA(col.R, col.G, col.B, alpha)
 }
 
-// settingsGlassBg 是设置页与设置模态专用的玻璃底色：设置内容层级多、容易与下层页面叠层，
-// 因此比普通工作区更实（Dark 0.72 / Light 0.82），保留透明玻璃但不直接穿透。
-func settingsGlassBg(d designTokens) s.Color {
-	base := d.WorkspaceBg
-	if !d.Dark {
-		base = d.Panel
-	}
-	base = neutralGlass(base, 0.88)
-	if d.Dark {
-		return s.RGBA(base.R, base.G, base.B, 0.72)
-	}
-	return s.RGBA(base.R, base.G, base.B, 0.82)
-}
-
-// modalGlassBg 返回居中悬浮弹窗的半透明磨砂底色，与 glass.Blur 叠加呈现 Arc 质感。
-// 弹窗盖在页面上属于叠层，因此使用较高不透明度避免下层页面文字透上来。
-func modalGlassBg(d designTokens) s.Color {
-	base := d.WorkspaceBg
-	if !d.Dark {
-		base = d.Panel
-	}
-	base = neutralGlass(base, 0.85)
-	if d.Dark {
-		return s.RGBA(base.R, base.G, base.B, 0.85)
-	}
-	return s.RGBA(base.R, base.G, base.B, 0.88)
-}
-
-// modalSidebarBg 返回弹窗左侧栏与悬停滑出侧边栏的半透明底色。
-func modalSidebarBg(d designTokens) s.Color {
-	base := neutralGlass(d.Shell, 0.85)
-	if d.Dark {
-		return s.RGBA(base.R, base.G, base.B, 0.85)
-	}
-	return s.RGBA(base.R, base.G, base.B, 0.89)
-}
+func settingsGlassBg(d designTokens) s.Color { return litetokens.SettingsGlassBg(d) }
+func modalGlassBg(d designTokens) s.Color    { return litetokens.ModalGlassBg(d) }
+func modalSidebarBg(d designTokens) s.Color  { return litetokens.ModalSidebarBg(d) }
 
 // applyWorkspaceCard 为右侧 Arc 圆角内容工作区提供统一边框与轻阴影。
 func applyWorkspaceCard(e ui.Element, d designTokens, bg s.Color) ui.Element {
@@ -577,73 +237,26 @@ func pageHeader(title, subtitle string, actions func()) {
 	})
 }
 
-type buttonKind int
+type buttonKind = litecomponents.ButtonKind
 
 const (
-	secondary buttonKind = iota
-	primary
-	ghost
-	destructive
-	dangerSolid
+	secondary   = litecomponents.ButtonSecondary
+	primary     = litecomponents.ButtonPrimary
+	ghost       = litecomponents.ButtonGhost
+	destructive = litecomponents.ButtonDestructive
+	dangerSolid = litecomponents.ButtonDangerSolid
 )
 
-// actionButton 保留 28 DIP 紧凑按钮尺寸，用原生 Hover/Pressed 状态属性表达反馈。
 func actionButton(label, icon string, kind buttonKind) ui.Element {
-	d := design()
-	e := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Height(controlHeight), s.Padding(0, 10), s.Radius(controlRadius), s.FontSize(bodySize))
-	bg, fg := d.Line1, d.Text2
-	hoverBg, hoverFg := d.Line2, d.Text
-	pressedBg, pressedFg := d.Line3, d.Text
-	switch kind {
-	case primary:
-		bg, fg, hoverBg, hoverFg, pressedBg, pressedFg = d.AccentFill, d.OnAccent, d.AccentHover, d.OnAccent, d.AccentPressed, d.OnAccent
-	case ghost:
-		bg, fg, hoverBg, hoverFg, pressedBg, pressedFg = s.Transparent, d.Text3, d.Line1, d.Text, d.Line2, d.Text
-	case destructive:
-		bg, fg, hoverBg, pressedBg = d.DangerSoft, d.Danger, mix(d.Canvas, d.Danger, 0.20), mix(d.Canvas, d.Danger, 0.26)
-	case dangerSolid:
-		bg, fg, hoverBg, pressedBg = d.Danger, d.OnDanger, d.DangerHover, d.DangerPressed
-	}
-	e.Style(s.Background(bg), s.TextColor(fg),
-		s.Hover(s.Background(hoverBg), s.TextColor(hoverFg)),
-		s.Pressed(s.Background(pressedBg), s.TextColor(pressedFg)),
-		ui.Animate(&ui.Transition{Animation: animColorOut, Colors: true}))
-	applyPressScale(e)
-	e.Children(func() {
-		if icon != "" {
-			ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm))
-		}
-		weight := s.FontWeight(500)
-		if kind == primary || kind == dangerSolid {
-			weight = s.FontWeight(600)
-		}
-		ui.Text(label).Style(s.SingleLine(true), s.LetterSpacing(chromeTrack), weight)
-	})
-	return e
+	return litecomponents.ActionButton(design(), kind, "", label, icon)
 }
 
 func iconButton(label, icon string) ui.Element {
-	d := design()
-	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(compactControlHeight), s.Height(compactControlHeight), s.Align(s.Center), s.Justify(s.Center), s.Radius(controlRadius))
-	e.Style(s.Background(s.Transparent), s.TextColor(d.Text3),
-		s.Hover(s.Background(d.HoverSurface), s.TextColor(d.Text)),
-		s.Pressed(s.Background(d.PressedSurface), s.TextColor(d.Text)),
-		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
-	applyPressScale(e)
-	e.Children(func() { ui.Icon(iconSVG(icon)).Style(s.FontSize(iconMd)) })
-	return e
+	return litecomponents.IconButton(design(), label, icon)
 }
 
 func dangerIconButton(label, icon string) ui.Element {
-	d := design()
-	e := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(controlHeight), s.Height(controlHeight), s.Align(s.Center), s.Justify(s.Center), s.Radius(controlRadius))
-	e.Style(s.Background(s.Transparent), s.TextColor(d.Text3),
-		s.Hover(s.Background(d.DangerSoft), s.TextColor(d.Danger)),
-		s.Pressed(s.Background(mix(d.Canvas, d.Danger, 0.22)), s.TextColor(d.Danger)),
-		ui.Animate(&ui.Transition{Animation: animHoverOut, Colors: true}))
-	applyPressScale(e)
-	e.Children(func() { ui.Icon(iconSVG(icon)).Style(s.FontSize(iconMd)) })
-	return e
+	return litecomponents.DangerIconButton(design(), label, icon)
 }
 
 func statusPill(state wsl.State, label string) {
@@ -700,11 +313,6 @@ func sectionHeading(title, description, _ string) {
 }
 
 func bindTextInput(input ui.Element, value *string, model *ui.Signal[string]) ui.Element {
-	// 键入由原生控件持有焦点，只写回业务字段；revision 仅在外部操作时刷新显示。
-	return input.OnChange(func() { *value = model.Peek() })
-}
-
-func bindTextArea(input ui.Element, value *string, model *ui.Signal[string]) ui.Element {
 	return input.OnChange(func() { *value = model.Peek() })
 }
 
@@ -754,9 +362,7 @@ func separator() {
 }
 
 func insetSeparator() {
-	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Padding(0, 14)).Children(func() {
-		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(design().Line1))
-	})
+	litecomponents.InsetDivider(design())
 }
 
 const noticeDisplayLimit = 8 << 10
@@ -773,22 +379,11 @@ func truncateNotice(text string) string {
 }
 
 func notice(text string, failure bool) {
-	if text == "" {
-		return
-	}
-	d := design()
-	bg, fg, icon, border := d.AccentSoft, d.Accent, "info", mix(d.AccentSoft, d.Accent, 0.22)
-	if failure {
-		bg, fg, icon, border = d.DangerSoft, d.Danger, "alert", mix(d.DangerSoft, d.Danger, 0.22)
-	}
-	ui.Row().Style(s.Gap(8), s.Padding(8, 12), s.Radius(rowRadius), s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Align(s.Start), errorBannerTransition()).Children(func() {
-		ui.Icon(iconSVG(icon)).Style(s.FontSize(iconSm), s.TextColor(fg), s.NoShrink(true))
-		ui.Text(truncateNotice(text)).Style(s.Grow(1), s.FontSize(metaSize), s.TextColor(fg), s.LineHeight(1.4))
-	})
+	litecomponents.Notice(design(), truncateNotice(text), failure)
 }
 
 func badge(text string, fg, bg s.Color) {
-	ui.Text(text).Style(s.SingleLine(true), s.FontSize(captionSize), s.FontWeight(500), s.Padding(2, 7), s.Radius(pillRadius), s.TextColor(fg), s.Background(bg), s.NoShrink(true))
+	litecomponents.Badge(text, fg, bg)
 }
 
 func tabs(key string, index *int, labels ...string) {
