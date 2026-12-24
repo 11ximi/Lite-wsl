@@ -151,6 +151,15 @@ func main() {
 		if e := win.SetIcon(app.WindowIcon()); e != nil {
 			log.Println("窗口图标不可用:", e)
 		}
+		a.MaterialApply = func(mode string, _ float64) {
+			if !alive.Load() {
+				return
+			}
+			vib := windowVibrancyFor(mode, kitplatform.SupportsSystemMaterial())
+			win.SetVibrancy(vib)
+			bg := windowBackgroundFor(mode, runtime.GOOS != "linux", kitplatform.SupportsSystemMaterial())
+			win.SetBackgroundColor(bg)
+		}
 		a.Dispatch = func(f func()) {
 			if !alive.Load() {
 				return
@@ -431,18 +440,43 @@ func themeSource(name string) mygo.ThemeSource {
 	return mygo.ThemeLight
 }
 
-// mainWindowOptions 保留原生窗口边缘、阴影与三键，使用 36px 简洁顶栏与清晰黑曜石底板。
-// Windows 11 22H2+ 使用原生 Acrylic 材质；不支持材质的系统由视图自动回退到不透明主题底色。
+func windowVibrancyFor(mode string, systemMaterial bool) mygo.Vibrancy {
+	if (mode == "" || mode == "glass") && systemMaterial {
+		return mygo.VibrancyGlass
+	}
+	return mygo.VibrancyNone
+}
+
+func windowBackgroundFor(mode string, materialAvail, systemMaterial bool) string {
+	if mode == "" {
+		mode = "glass"
+	}
+	if materialAvail && (mode == "transparent" || (mode == "glass" && systemMaterial)) {
+		return "#00000000"
+	}
+	return ""
+}
+
+// mainWindowOptions 保留原生窗口边缘、阴影与三键，使用 36px 简洁顶栏并对齐 lite-music 的透明玻璃配置。
+// Windows 11 22H2+ 默认启用原生 Glass/Acrylic 材质；Win10/Win11 21H2 由窗口内着色器玻璃或透明模式承接。
 func mainWindowOptions(a *app.App) mygo.WindowOptions {
+	mode := "glass"
+	if a != nil && a.Settings.WindowMaterial != "" {
+		mode = a.Settings.WindowMaterial
+	}
+	sysMat := kitplatform.SupportsSystemMaterial()
+	matAvail := runtime.GOOS != "linux"
 	return mygo.WindowOptions{
-		Title:          "Lite WSL",
-		TitleBarStyle:  mygo.TitleBarHidden,
-		TitleBarHeight: 36,
-		Width:          1220,
-		Height:         800,
-		MinWidth:       960,
-		MinHeight:      640,
-		Vibrancy:       mygo.VibrancyAcrylic,
-		Content:        mainContent(a),
+		Title:           "Lite WSL",
+		TitleBarStyle:   mygo.TitleBarHidden,
+		TitleBarHeight:  36,
+		Width:           1220,
+		Height:          800,
+		MinWidth:        960,
+		MinHeight:       640,
+		Vibrancy:        windowVibrancyFor(mode, sysMat),
+		Transparent:     matAvail,
+		BackgroundColor: windowBackgroundFor(mode, matAvail, sysMat),
+		Content:         mainContent(a),
 	}
 }

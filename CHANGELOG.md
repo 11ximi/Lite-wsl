@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.1
+
+- 升级到 `github.com/egoist/mygo v1.0.0-beta.15` 与 `github.com/11ximi/lite-ui v0.6.0`，同步清理 `THIRD_PARTY_NOTICES.txt` 中随 MyGo 升级移除的 `golang.org/x/net`。
+- **统一透明玻璃质感与 Windows 10 / 低版本 Windows 11 兜底**：对齐 `lite-music` 的单层全窗磨砂外壳（Dark 0.27 / Light 0.66 混白 25%）、通透工作区（0.60 / 0.70）与半透明磨砂卡片（0.56 / 0.76）；弹窗、设置模态与侧栏浮层改用 MyGo `glass.Glass` 液态玻璃材质；设置 → 外观新增「窗口材质（玻璃 / 透明 / 不透明）」与「材质不透明度（50%–95%）」即时保存控件；无系统 DWM 材质的 Windows 10 / Windows 11 21H2 在玻璃模式下启用着色器玻璃兜底并新增 `TestGlassWin10FallbackAndMaterialModes` 回归测试。
+- **修复安装向导实机问题**：通过 `lite-ui v0.6.0` 修复 Windows 11 标题栏右上角三键重影（保留 `WS_THICKFRAME` 并以 `Min/MaxWidth/Height + DisableMaximize` 锁定尺寸）、修复「更改…」按钮首帧禁用态、选择目录（如 `D:\` 或 `D:\Apps`）时自动生成 `LiteWsl` 子目录；修正 NSIS 引导脚本与发布脚本硬编码 `D:\LiteWsl` 的问题，改为标准 Windows 默认路径 `$LOCALAPPDATA\Programs\LiteWsl`。
+- 已执行 `gofmt -l .`、`go vet ./...`、`mygo@v1.0.0-beta.15 vet .`、`go test ./... -count=1`（全部 13 包）与 Windows amd64 交叉编译；未在真实 Windows 10/11 实机上验证玻璃观感、标题栏三键与安装器目录选择，详见 [v0.6.1 发行说明](docs/releases/v0.6.1.md)。
+
 ## v0.6.0
 
 - 引入共享 UI 库 `github.com/11ximi/lite-ui v0.5.1`：语义令牌与中性玻璃、动效曲线/过渡、线形图标库与 Arc 组件原语（`tokens` / `motion` / `icons` / `components`），本仓库 `design.go`、`motion.go`、`icons.go`、`titlebar.go` 改为薄适配，视觉常量（含玻璃层级 0.16/0.60、0.52/0.64 等）与既有观感保持不变；同步 `THIRD_PARTY_NOTICES.txt`。

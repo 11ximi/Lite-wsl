@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -72,9 +71,12 @@ func (a *App) View() {
 				themeName += ":light"
 			}
 		}
-		return fmt.Sprintf("%s|%s|%s|%s|%s|%t|%.2f|%t", a.Page, themeName,
+		prefs := c.Preferences()
+		return fmt.Sprintf("%s|%s|%s|%s|%s|%s|%.2f|%t|%.2f|%t|%t|%t", a.Page, themeName,
 			a.Settings.AccentColor, a.Settings.FontFamily, a.Lang,
-			a.SidebarCollapsed, width, c.Vibrancy().Get())
+			a.windowMaterialMode(), a.materialOpacityValue(),
+			a.SidebarCollapsed, width, c.Vibrancy().Get(),
+			prefs.ReduceTransparency, prefs.HighContrast)
 	}, func(string) {
 		a.viewRoot(c)
 	})
@@ -177,22 +179,35 @@ func (a *App) viewRoot(c *ui.Context) {
 	showDockedSidebar := width >= workbenchBreakpoint && !a.SidebarCollapsed
 	const cardInsetLeft float32 = 8
 
+	fallbackMat := fallbackShellMaterial(d)
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
-	if vibrancy {
-		// The implicit window root must be transparent for acrylic to show through.
+	if windowRootTransparent(c) {
+		// The implicit window root must be transparent for acrylic/transparent to show through.
 		c.Root().Style(style.Background(style.Transparent))
 		root.Style(style.Background(style.Transparent))
 	} else {
+		c.Root().Style(style.Background(shellChrome(d)))
 		root.Style(style.Background(shellChrome(d)))
 	}
 	root.Children(func() {
+		// 与 lite-music 一致的单层全窗壳层：Win11 22H2+ / 透明模式下提供连续半透底色，
+		// Win10 / 低版本 Win11 在玻璃模式下叠加着色器玻璃兜底，顶栏与正文行均透明承接。
+		shellSurface := ui.Box().Key("shell-surface").Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+		)
+		if fallbackMat != nil {
+			shellSurface.Material(fallbackMat)
+		} else {
+			shellSurface.Style(style.Background(shellChrome(d)))
+		}
+
 		a.viewApplicationTitleBar()
 		workspaceBg := workspacePaneBg(d)
-		if a.Page == "settings" && vibrancy {
+		if a.Page == "settings" && vibrancy && a.windowMaterialMode() == "glass" {
 			workspaceBg = settingsGlassBg(d)
 		}
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
-			style.Align(style.Stretch), style.Background(shellChrome(d))).Children(func() {
+			style.Align(style.Stretch), style.Background(style.Transparent)).Children(func() {
 			if showDockedSidebar {
 				a.viewDistroDirectory(false)
 			}
@@ -258,7 +273,7 @@ func (a *App) viewRoot(c *ui.Context) {
 				style.Radius(workspaceRadius), style.Overflow(style.Clip), style.Background(modalSidebarBg(d)),
 				style.BorderWidth(1), style.BorderColor(d.Line2),
 				style.Shadow(style.BoxShadow{X: 0, Y: 14, Blur: 38, Spread: -6, Color: style.RGBA(0, 0, 0, 0.36)}))
-			flyout.Material(glass.Blur{Radius: 22}).Style(ui.Animate(&ui.Transition{
+			flyout.Material(panelGlassMaterial(d)).Style(ui.Animate(&ui.Transition{
 				Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}, ExitDuration: 130 * time.Millisecond,
 			}), style.Enter(style.X(-16), style.Opacity(0)), style.Exit(style.X(-10), style.Opacity(0)))
 			flyout.Children(func() { a.viewDistroDirectory(false) })

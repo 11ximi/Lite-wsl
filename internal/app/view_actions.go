@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/actions"
@@ -125,7 +124,7 @@ func (a *App) viewActionEditor() {
 		if d.Dark {
 			p.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true}))
 		}
-		p.Material(glass.Blur{Radius: 24})
+		p.Material(panelGlassMaterial(d))
 		ui.Row().Style(s.Align(s.Center)).Children(func() {
 			ui.Text(a.t("Create action")).Style(s.FontSize(sectionSize), s.FontWeight(600))
 			ui.Spacer()

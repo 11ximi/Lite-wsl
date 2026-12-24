@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"sync"
 	"unicode/utf8"
 
@@ -11,6 +12,12 @@ import (
 	"lite-wsl/internal/theme"
 	"lite-wsl/internal/wsl"
 )
+
+// windowMaterialAvailable 标记平台是否支持窗口材质调节（Windows/macOS）；测试可替换。
+var windowMaterialAvailable = runtime.GOOS != "linux"
+
+// glassFallback 标记 Windows 10 / 低版本 Windows 11 无系统材质时启用着色器玻璃兜底；测试可替换。
+var glassFallback = runtime.GOOS == "windows"
 
 // designTokens 直接复用 github.com/11ximi/lite-ui/tokens.Tokens 语义令牌体系。
 type designTokens = litetokens.Tokens
@@ -178,9 +185,73 @@ func shellBaseFor(shell, accent s.Color, dark bool) s.Color {
 	return litetokens.SidebarBase(shell, accent, dark)
 }
 func sidebarSurface(d designTokens) s.Color { return litetokens.SidebarBase(d.Shell, d.Accent, d.Dark) }
-func shellChrome(d designTokens) s.Color    { return litetokens.ShellChrome(ui.Current(), d) }
+func activeMaterialParams(c *ui.Context) (mode string, opacity float64, vibrancy, fallbackGlass, allowTransparent bool) {
+	mode = litetokens.MaterialGlass
+	opacity = litetokens.MaterialDefaultOpacity
+	if a := currentApp(); a != nil {
+		mode = a.windowMaterialMode()
+		opacity = a.materialOpacityValue()
+	}
+	if c == nil {
+		return mode, opacity, false, false, false
+	}
+	prefs := ui.Untrack(func() ui.Preferences { return c.Preferences() })
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return litetokens.MaterialOpaque, opacity, false, false, false
+	}
+	vibrancy = c.Vibrancy().Peek()
+	fallbackGlass = glassFallback && !vibrancy
+	allowTransparent = windowMaterialAvailable
+	return mode, opacity, vibrancy, fallbackGlass, allowTransparent
+}
+
+func shellChrome(d designTokens) s.Color {
+	mode, op, vib, _, allowTrans := activeMaterialParams(ui.Current())
+	return litetokens.ShellChromeWith(d, mode, op, vib, allowTrans)
+}
+
 func workspacePaneBg(d designTokens) s.Color {
-	return litetokens.WorkspacePaneBg(ui.Current(), d)
+	mode, _, vib, fallback, _ := activeMaterialParams(ui.Current())
+	return litetokens.WorkspacePaneBgWith(d, mode, vib, fallback)
+}
+
+func cardGlassBg(d designTokens) s.Color {
+	mode, _, vib, fallback, _ := activeMaterialParams(ui.Current())
+	return litetokens.CardGlassBg(d, mode, vib, fallback)
+}
+
+func panelGlassMaterial(d designTokens) ui.Material {
+	c := ui.Current()
+	mode := litetokens.MaterialGlass
+	if a := currentApp(); a != nil {
+		mode = a.windowMaterialMode()
+	}
+	var reduceTrans, highContrast bool
+	if c != nil {
+		prefs := ui.Untrack(func() ui.Preferences { return c.Preferences() })
+		reduceTrans, highContrast = prefs.ReduceTransparency, prefs.HighContrast
+	}
+	return litetokens.PanelGlassMaterial(d, mode, reduceTrans, highContrast)
+}
+
+func fallbackShellMaterial(d designTokens) ui.Material {
+	mode, op, vib, fallback, _ := activeMaterialParams(ui.Current())
+	if vib || !fallback {
+		return nil
+	}
+	return litetokens.FallbackShellMaterial(d, mode, op)
+}
+
+func windowRootTransparent(c *ui.Context) bool {
+	mode, _, vib, _, allowTrans := activeMaterialParams(c)
+	switch mode {
+	case litetokens.MaterialGlass:
+		return vib
+	case litetokens.MaterialTransparent:
+		return allowTrans
+	default:
+		return false
+	}
 }
 
 // tintedSurface 为页面内整块区域提供带透明度的主题色；系统材质可用时只叠加半透明底色，
@@ -213,9 +284,9 @@ func applyWorkspaceCard(e ui.Element, d designTokens, bg s.Color) ui.Element {
 	return e.Style(attrs...)
 }
 
-// applyCardChrome 为分组面板与卡片提供 1 DIP 发丝线与克制立体感。
+// applyCardChrome 为分组面板与卡片提供 1 DIP 发丝线与半透明磨砂玻璃底（无材质时自动回退实底）。
 func applyCardChrome(e ui.Element, d designTokens) ui.Element {
-	attrs := []s.Attr{s.Radius(cardRadius), s.Background(d.Surface), s.BorderWidth(1), s.BorderColor(d.Line1)}
+	attrs := []s.Attr{s.Radius(cardRadius), s.Background(cardGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line1)}
 	if !d.Dark {
 		attrs = append(attrs, s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Color: d.CardShadow}))
 	}

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"lite-wsl/internal/wsl"
@@ -257,7 +256,7 @@ func (a *App) viewCommandPalette() {
 		d := design()
 		// Declare the panel's glass material before the long callback body so
 		// the modal-style regression check finds it beside the dialog root.
-		p.Material(glass.Blur{Radius: 24}).Style(s.Background(modalGlassBg(d)))
+		p.Material(panelGlassMaterial(d)).Style(s.Background(modalGlassBg(d)))
 		height := c.Size().Peek().Height
 		maxH := min(float32(460), max(float32(280), height-100))
 

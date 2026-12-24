@@ -8,7 +8,6 @@ import (
 	"github.com/11ximi/lite-ui/languageui"
 	"github.com/11ximi/lite-ui/startupui"
 	"github.com/11ximi/lite-ui/updateui"
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -37,7 +36,7 @@ func (a *App) viewSettingsModal() {
 		c := ui.Current()
 		modalH := func() float32 { return min(float32(600), max(float32(420), c.Size().Get().Height-60)) }
 		backdrop.Style(s.Background(d.ModalBackdrop), backdropTransition())
-		p.Key("settings-modal").Material(glass.Blur{Radius: 24}).Style(s.Width(780), s.MaxWidth(s.Percent(92)), s.Height(modalH), s.MaxHeight(s.Percent(88)),
+		p.Key("settings-modal").Material(panelGlassMaterial(d)).Style(s.Width(780), s.MaxWidth(s.Percent(92)), s.Height(modalH), s.MaxHeight(s.Percent(88)),
 			s.Radius(dialogRadius), s.Overflow(s.Clip), s.Background(settingsGlassBg(d)), s.BorderWidth(1), s.BorderColor(d.Line2),
 			s.Shadow(s.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: s.RGBA(0, 0, 0, 0.48)}), modalTransition())
 		if d.Dark {
@@ -114,7 +113,7 @@ func (a *App) viewSettingsTwoPane(isModal bool) {
 			ui.Dynamic(func() { _ = a.revisionSignal().Get(); a.settingsCategories(d) })
 			ui.Spacer()
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(34), s.Padding(0, 6, 0, 8), s.Align(s.Center)).Children(func() {
-				ui.Text(a.t("v0.6.0 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
+				ui.Text(a.t("v0.6.1 · settings.json")).Style(s.Font(monoFont), s.FontSize(10), s.TextColor(d.Text4), s.SingleLine(true))
 			})
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -166,7 +165,7 @@ func (a *App) settingsSections(d designTokens, pathInputWidth float32) {
 	showGeneral := searching || a.SettingsTab == 0
 	showTools := searching || a.SettingsTab == 3
 	showDiagnostics := searching || a.SettingsTab == 4
-	if showAppearance && a.settingsMatchesQuery(a.t("Appearance"), a.t("Color mode"), a.t("Accent color"), a.t("Overrides the accent; reset restores the theme's own color."), a.t("Interface font"), a.t("Choose an installed font; empty uses the built-in stack."), "主题", "theme", "light", "dark", "accent", "color", "font") {
+	if showAppearance && a.settingsMatchesQuery(a.t("Appearance"), a.t("Color mode"), a.t("Accent color"), a.t("Overrides the accent; reset restores the theme's own color."), a.t("Interface font"), a.t("Choose an installed font; empty uses the built-in stack."), "主题", "theme", "light", "dark", "accent", "color", "font", "material", "glass", "transparent", "opacity", "材质", "玻璃", "透明") {
 		matched++
 		a.viewSettingsAppearanceSection()
 	}
@@ -457,6 +456,18 @@ func (a *App) viewSettingsAppearanceSection() {
 			a.viewAccentSetting()
 			insetSeparator()
 			a.viewFontSetting()
+			if windowMaterialAvailable {
+				insetSeparator()
+				appearanceui.MaterialRows(appearanceui.MaterialConfig{
+					Tokens:          design(),
+					Lang:            a.Lang,
+					Mode:            func() string { return a.windowMaterialMode() },
+					Opacity:         func() float64 { return a.materialOpacityValue() },
+					Watch:           func() uint64 { return a.revisionSignal().Get() },
+					OnModeChange:    func(mode string) { a.SetWindowMaterial(mode) },
+					OnOpacityChange: func(op float64) { a.SetMaterialOpacity(op) },
+				})
+			}
 		})
 	})
 }

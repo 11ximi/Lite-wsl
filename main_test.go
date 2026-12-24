@@ -89,7 +89,16 @@ func TestMainWindowKeepsNativeFrameWithHiddenTitleBar(t *testing.T) {
 	if opts.Frameless || opts.HideWindowButtons || opts.DisableShadow {
 		t.Fatal("不应移除原生边缘、阴影或窗口按钮")
 	}
-	if opts.Vibrancy != mygo.VibrancyAcrylic {
-		t.Fatalf("主窗口应启用 Acrylic 原生玻璃材质: %q", opts.Vibrancy)
+	if got := windowVibrancyFor("glass", true); got != mygo.VibrancyGlass {
+		t.Fatalf("支持系统材质时 glass 模式应启用 VibrancyGlass: %q", got)
+	}
+	if got := windowVibrancyFor("opaque", true); got != mygo.VibrancyNone {
+		t.Fatalf("opaque 模式不应启用系统材质: %q", got)
+	}
+	if got := windowVibrancyFor("glass", false); got != mygo.VibrancyNone {
+		t.Fatalf("Win10/无系统材质时不应请求 DWM Vibrancy: %q", got)
+	}
+	if got := windowBackgroundFor("transparent", true, false); got != "#00000000" {
+		t.Fatalf("Windows 透明模式应设透明背景: %q", got)
 	}
 }

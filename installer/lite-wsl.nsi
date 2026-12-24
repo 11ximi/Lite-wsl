@@ -7,7 +7,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.6.0"
+  !define APP_VERSION "0.6.1"
 !endif
 !ifndef OUTDIR
   !define OUTDIR "D:\LiteWsl"
@@ -16,7 +16,7 @@ Unicode true
   !define STAGE_WIN "."
 !endif
 !ifndef INSTDIR_ROOT
-  !define INSTDIR_ROOT "D:\LiteWsl"
+  !define INSTDIR_ROOT "$LOCALAPPDATA\Programs\LiteWsl"
 !endif
 !ifndef APP_ARCH_SUFFIX
   !define APP_ARCH_SUFFIX ""
@@ -29,7 +29,7 @@ Unicode true
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "${OUTDIR}\LiteWSL-Setup-${APP_VERSION}${APP_ARCH_SUFFIX}.exe"
 InstallDir "${INSTDIR_ROOT}"
-InstallDirRegKey HKCU "Software\LiteWSL" "InstallDir"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\io.lite-wsl.desktop" "InstallLocation"
 RequestExecutionLevel user
 SilentInstall silent
 SetCompressor /SOLID lzma

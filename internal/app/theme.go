@@ -131,6 +131,68 @@ func (a *App) SetFontFamily(value string) {
 	a.invalidate()
 }
 
+// windowMaterialMode 返回规范化的窗口材质设置（glass / transparent / opaque）。
+func (a *App) windowMaterialMode() string {
+	switch strings.ToLower(strings.TrimSpace(a.Settings.WindowMaterial)) {
+	case "transparent":
+		return "transparent"
+	case "opaque":
+		return "opaque"
+	default:
+		return "glass"
+	}
+}
+
+// materialOpacityValue 返回限制在可读范围 [0.50, 0.95] 内的材质不透明度。
+func (a *App) materialOpacityValue() float64 {
+	if a.Settings.MaterialOpacity <= 0 {
+		return 0.72
+	}
+	if a.Settings.MaterialOpacity < 0.50 {
+		return 0.50
+	}
+	if a.Settings.MaterialOpacity > 0.95 {
+		return 0.95
+	}
+	return a.Settings.MaterialOpacity
+}
+
+// ApplyMaterial 通过注入回调更新窗口底层材质与背景色。
+func (a *App) ApplyMaterial() {
+	if a.MaterialApply != nil {
+		a.MaterialApply(a.windowMaterialMode(), a.materialOpacityValue())
+	}
+}
+
+// SetWindowMaterial 即时切换窗口材质（glass / transparent / opaque）并持久化。
+func (a *App) SetWindowMaterial(mode string) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "transparent":
+		a.Settings.WindowMaterial = "transparent"
+	case "opaque":
+		a.Settings.WindowMaterial = "opaque"
+	default:
+		a.Settings.WindowMaterial = "glass"
+	}
+	a.persistTheme()
+	a.ApplyMaterial()
+	a.invalidate()
+}
+
+// SetMaterialOpacity 即时更新材质不透明度（0.50–0.95）并持久化。
+func (a *App) SetMaterialOpacity(opacity float64) {
+	if opacity < 0.50 {
+		opacity = 0.50
+	}
+	if opacity > 0.95 {
+		opacity = 0.95
+	}
+	a.Settings.MaterialOpacity = opacity
+	a.persistTheme()
+	a.ApplyMaterial()
+	a.invalidate()
+}
+
 func (a *App) persistTheme() {
 	if a.Store == nil {
 		return
